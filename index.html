@@ -13912,6 +13912,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                     if (matchedKey !== null) {
                         updates[matchedKey + '/active'] = false;
                         updates[matchedKey + '/endTime'] = endTime;
+                        if (resF.description) updates[matchedKey + '/description'] = resF.description;
                     } else {
                         var pushKey = db.ref('faults_log').push().key;
                         updates[pushKey] = resF;
@@ -13921,6 +13922,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                         if (idx !== -1) {
                             appData.faultsLog[idx].active = false;
                             appData.faultsLog[idx].endTime = endTime;
+                            if (resF.description) appData.faultsLog[idx].description = resF.description;
                         } else {
                             appData.faultsLog.push(resF);
                         }
@@ -15722,7 +15724,7 @@ function saveDataInternal(options = {}) {
         if (options.resolveTarget === 'currentFault') {
             if (safeOldFault1) { 
                 changesDetails.push(`✅ إصلاح: ${safeOldFault1}`);
-                resolvedFaultEntries.push({ station: sName, type: safeOldFault1, startTime: faultStartTime, endTime: stationFullDateTime, active: false });
+                resolvedFaultEntries.push({ station: sName, type: safeOldFault1, description: oldData.fault1Desc || '', startTime: faultStartTime, endTime: stationFullDateTime, active: false });
             }
             finalFault = null; finalFaultDesc = null; 
             if (finalFaultSec && !secondaryFaultStartTime) {
@@ -15732,7 +15734,7 @@ function saveDataInternal(options = {}) {
         } else if (options.resolveTarget === 'secondaryFault') {
             if (safeOldFault2) { 
                 changesDetails.push(`✅ إصلاح: ${safeOldFault2}`);
-                resolvedFaultEntries.push({ station: sName, type: safeOldFault2, startTime: secondaryFaultStartTime || faultStartTime, endTime: stationFullDateTime, active: false });
+                resolvedFaultEntries.push({ station: sName, type: safeOldFault2, description: oldData.fault2Desc || '', startTime: secondaryFaultStartTime || faultStartTime, endTime: stationFullDateTime, active: false });
             }
             finalFaultSec = null; finalFaultSecDesc = null; 
             secondaryFaultStartTime = null;
@@ -15750,12 +15752,12 @@ function saveDataInternal(options = {}) {
             if (finalFault !== safeOldFault1) {
                 if (finalFault) { 
                     changesDetails.push(`⚠️ تسجيل عطل 1: ${finalFault}`);
-                    newFaultEntries.push({ station: sName, type: finalFault, startTime: stationFullDateTime, endTime: null, active: true }); 
+                    newFaultEntries.push({ station: sName, type: finalFault, description: finalFaultDesc || '', startTime: stationFullDateTime, endTime: null, active: true }); 
                     if(!safeOldFault1) faultStartTime = stationFullDateTime;
                 } else { 
                     if (safeOldFault1) { 
                         changesDetails.push(`✅ إصلاح: ${safeOldFault1}`);
-                        resolvedFaultEntries.push({ station: sName, type: safeOldFault1, startTime: faultStartTime, endTime: stationFullDateTime, active: false });
+                        resolvedFaultEntries.push({ station: sName, type: safeOldFault1, description: oldData.fault1Desc || '', startTime: faultStartTime, endTime: stationFullDateTime, active: false });
                     } 
                     if (finalFaultSec && !secondaryFaultStartTime) {
                         secondaryFaultStartTime = faultStartTime;
@@ -15766,12 +15768,12 @@ function saveDataInternal(options = {}) {
             if (finalFaultSec !== safeOldFault2) {
                 if (finalFaultSec) { 
                     changesDetails.push(`⚠️ تسجيل عطل 2: ${finalFaultSec}`);
-                    newFaultEntries.push({ station: sName, type: finalFaultSec, startTime: stationFullDateTime, endTime: null, active: true });
+                    newFaultEntries.push({ station: sName, type: finalFaultSec, description: finalFaultSecDesc || '', startTime: stationFullDateTime, endTime: null, active: true });
                     if (!secondaryFaultStartTime) secondaryFaultStartTime = stationFullDateTime;
                 } else { 
                     if (safeOldFault2) { 
                         changesDetails.push(`✅ إصلاح: ${safeOldFault2}`);
-                        resolvedFaultEntries.push({ station: sName, type: safeOldFault2, startTime: secondaryFaultStartTime || faultStartTime, endTime: stationFullDateTime, active: false });
+                        resolvedFaultEntries.push({ station: sName, type: safeOldFault2, description: oldData.fault2Desc || '', startTime: secondaryFaultStartTime || faultStartTime, endTime: stationFullDateTime, active: false });
                     } 
                     secondaryFaultStartTime = null;
                 }
@@ -19464,9 +19466,14 @@ function renderFaultsLog() {
     const historyRows = [];
     displayedFaults.forEach(f => {
         const icon = faultIcons[f.type] || '⚠️';
+        const rawDesc = f.description || f.desc || f.faultDesc || '';
+        const descHtml = rawDesc ? ` <div style="font-size:0.8rem; color:#666; margin-top:2px;">(${rawDesc})</div>` : '';
         historyRows.push(`<tr>
             <td>${f.station}</td>
-            <td>${icon} ${f.type}</td>
+            <td>
+                ${icon} ${f.type}
+                ${descHtml}
+            </td>
             <td>${f.startTime || '-'}</td>
             <td style="direction: ltr;">${f.endTime || '-'}</td>
             <td style="color:green; font-weight:bold;">تم الإصلاح</td>
@@ -27446,7 +27453,7 @@ window.exportWorkOrdersArchive = function() {
     });
 };
 
-// دالة تصدير أرشيف الأعطال السابقة إلى Excel
+// دالة تصدير أرشيف الأعطال السابقة إلى Excel (بناءً على الفلاتر المحددة)
 window.exportFaultsArchive = function() {
     if (!appData.faultsLog || appData.faultsLog.length === 0) {
         loadFaultsLog(function() {
@@ -27458,54 +27465,100 @@ window.exportFaultsArchive = function() {
         });
         return;
     }
-    // تصدير سجل الأعطال التي تم حلها
+
+    // قراءة قيم الفلاتر الحالية
+    const fZoneElem = document.getElementById('fault-archive-zone-filter');
+    const fStationElem = document.getElementById('fault-archive-station-filter');
+    const fTypeElem = document.getElementById('fault-archive-type-filter');
+    const fDateFromElem = document.getElementById('fault-archive-date-from');
+    const fDateToElem = document.getElementById('fault-archive-date-to');
+
+    const fZone = fZoneElem ? fZoneElem.value : 'all';
+    const fStation = fStationElem ? fStationElem.value : 'all';
+    const fType = fTypeElem ? fTypeElem.value : 'all';
+    const fDateFrom = fDateFromElem ? fDateFromElem.value : '';
+    const fDateTo = fDateToElem ? fDateToElem.value : '';
+
+    // تصدير سجل الأعطال التي تم حلها بناءً على الفلاتر
     const data = [];
     
     // إضافة رأس الجدول
-    data.push(["المحطة", "نوع العطل", "وقت البدء", "وقت الإصلاح", "المدة", "الحالة"]);
+    data.push(["المحطة", "نوع العطل", "وصف العطل", "وقت البدء", "وقت الإصلاح", "المدة", "الحالة"]);
     
-    // جلب البيانات من appData.faultsLog
-    if (appData.faultsLog && appData.faultsLog.length > 0) {
-        // فلترة الأعطال غير النشطة (تم حلها) - active: false أو undefined
-        const resolvedFaults = appData.faultsLog.filter(f => !f.active);
-        
-        resolvedFaults.forEach(fault => {
-            // حساب المدة
-            let duration = '-';
-            if (fault.startTime && fault.endTime) {
-                const start = parseCustomDate(fault.startTime);
-                const end = parseCustomDate(fault.endTime);
-                if (start && end) {
-                    const diffMs = end - start;
-                    const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
-                    const diffMinutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
-                    const diffDays = Math.floor(diffHours / 24);
-                    const hours = diffHours % 24;
-                    
-                    if (diffDays > 0) {
-                        duration = diffDays + " يوم و " + hours + " ساعة";
-                    } else if (diffHours > 0) {
-                        duration = diffHours + " ساعة و " + diffMinutes + " دقيقة";
-                    } else {
-                        duration = diffMinutes + " دقيقة";
-                    }
-                }
-            }
-            
-            data.push([
-                fault.station || '-',
-                fault.type || '-',
-                fault.startTime || '-',
-                fault.endTime || '-',
-                duration,
-                'تم الإصلاح'
-            ]);
+    // جلب وتصفية البيانات من appData.faultsLog بنفس منطق العرض
+    let resolvedFaults = (Array.isArray(appData.faultsLog) ? appData.faultsLog : []).filter(f => f && !f.active);
+    var stationZoneMap = getStationZoneMap();
+    if (fZone !== 'all') {
+        resolvedFaults = resolvedFaults.filter(function(f) {
+            return stationZoneMap[f.station] === fZone;
         });
     }
+    if (window.matchStationFilter) {
+        resolvedFaults = resolvedFaults.filter(f => window.matchStationFilter('fault-archive-station-filter', f.station));
+    } else if (fStation !== 'all') {
+        resolvedFaults = resolvedFaults.filter(f => f.station === fStation);
+    }
+    if (fType !== 'all') {
+        resolvedFaults = resolvedFaults.filter(f => f.type === fType);
+    }
+    if (fDateFrom || fDateTo) {
+        var fromDate = fDateFrom ? normalizeDate(new Date(fDateFrom + 'T00:00:00')) : null;
+        var toDate = fDateTo ? normalizeDate(new Date(fDateTo + 'T00:00:00')) : null;
+        resolvedFaults = resolvedFaults.filter(function(f) {
+            var t = f.endTime || f.startTime || '';
+            var d = parseCustomDate(t);
+            var day = normalizeDate(d);
+            if (!day) return false;
+            if (fromDate && day < fromDate) return false;
+            if (toDate && day > toDate) return false;
+            return true;
+        });
+    }
+
+    // ترتيب تنازلي (الأحدث أولاً)
+    resolvedFaults.sort((a, b) => {
+        const dateA = parseCustomDate(a.endTime);
+        const dateB = parseCustomDate(b.endTime);
+        return dateB - dateA;
+    });
+
+    resolvedFaults.forEach(fault => {
+        // حساب المدة
+        let duration = '-';
+        if (fault.startTime && fault.endTime) {
+            const start = parseCustomDate(fault.startTime);
+            const end = parseCustomDate(fault.endTime);
+            if (start && end) {
+                const diffMs = end - start;
+                const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+                const diffMinutes = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+                const diffDays = Math.floor(diffHours / 24);
+                const hours = diffHours % 24;
+                
+                if (diffDays > 0) {
+                    duration = diffDays + " يوم و " + hours + " ساعة";
+                } else if (diffHours > 0) {
+                    duration = diffHours + " ساعة و " + diffMinutes + " دقيقة";
+                } else {
+                    duration = diffMinutes + " دقيقة";
+                }
+            }
+        }
+        
+        data.push([
+            fault.station || '-',
+            fault.type || '-',
+            fault.description || fault.desc || fault.faultDesc || '-',
+            fault.startTime || '-',
+            fault.endTime || '-',
+            duration,
+            'تم الإصلاح'
+        ]);
+    });
     
     // التحقق من وجود بيانات
     if (data.length <= 1) {
-        alert('⚠️ لا توجد أعطال سابقة لتصديرها');
+        alert('⚠️ لا توجد أعطال مطابقة للفلاتر المحددة لتصديرها');
         return;
     }
     
@@ -27516,6 +27569,7 @@ window.exportFaultsArchive = function() {
     const cols = [
         { wch: 15 }, // المحطة
         { wch: 25 }, // نوع العطل
+        { wch: 30 }, // وصف العطل
         { wch: 20 }, // وقت البدء
         { wch: 20 }, // وقت الإصلاح
         { wch: 25 }, // المدة
