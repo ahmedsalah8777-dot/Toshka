@@ -13848,7 +13848,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             }
             var oldest = getOldestHistoryDate();
             if (oldest && oldest <= startDate) { if (cb) cb(); return; }
-            if (tries > 40) { if (cb) cb(); return; }
+            if (tries > 250) { if (cb) cb(); return; }
             loadMoreHistoryFromDb(function(){ ensureHistoryCoversDateRange(startDate, endDate, cb, tries + 1); });
         }
         function loadFaultsLog(cb, options) {
@@ -29727,7 +29727,18 @@ function openDeleteHistoryModal() {
     document.getElementById('modal-delete-history').classList.add('show');
 }
 
-// دالة لحساب عدد السجلات في الفترة المحددة
+// دالة مساعدة لاستخراج تاريخ السجل بدقة
+function getHistoryRecordDate(record) {
+    if (!record) return null;
+    const dateStr = record.timestamp || (record.date && record.time ? `${record.date} ${record.time}` : (record.date || ''));
+    let recordDate = typeof parseCustomDate === 'function' ? parseCustomDate(dateStr) : null;
+    if ((!recordDate || isNaN(recordDate.getTime())) && record.date && typeof parseDateSimple === 'function') {
+        recordDate = parseDateSimple(record.date);
+    }
+    return (recordDate && !isNaN(recordDate.getTime())) ? recordDate : null;
+}
+
+// دالة لحساب عدد السجلات في الفترة المحددة (مع تحميل السجلات الأقدم تلقائياً لتغطية الفترة)
 window.calculateDeleteCount = function() {
     const fromDateStr = document.getElementById('delete-from-date').value;
     const toDateStr = document.getElementById('delete-to-date').value;
@@ -29744,29 +29755,87 @@ window.calculateDeleteCount = function() {
     
     const [ty, tm, td] = toDateStr.split('-').map(Number);
     const toDate = new Date(ty, tm - 1, td, 23, 59, 59, 999);
+
+    if (fromDate > toDate) {
+        countDisplay.textContent = '0';
+        return;
+    }
+
+    const oldest = typeof getOldestHistoryDate === 'function' ? getOldestHistoryDate() : null;
+    if (!appData.historyFullyLoaded && (!oldest || fromDate < oldest) && typeof ensureHistoryCoversDateRange === 'function') {
+        countDisplay.textContent = '...';
+        ensureHistoryCoversDateRange(fromDate, toDate, function() {
+            const curFrom = document.getElementById('delete-from-date').value;
+            const curTo = document.getElementById('delete-to-date').value;
+            if (curFrom !== fromDateStr || curTo !== toDateStr) return;
+            const count = (appData.operationHistory || []).filter(record => {
+                const recordDate = getHistoryRecordDate(record);
+                return recordDate && recordDate >= fromDate && recordDate <= toDate;
+            }).length;
+            countDisplay.textContent = count;
+        });
+        return;
+    }
     
-    // فلترة السجلات
-    const count = appData.operationHistory.filter(record => {
-        const dateStr = record.timestamp || (record.date && record.time ? `${record.date} ${record.time}` : '');
-        const recordDate = parseCustomDate(dateStr);
+    // فلترة السجلات بناءً على التاريخ فقط
+    const count = (appData.operationHistory || []).filter(record => {
+        const recordDate = getHistoryRecordDate(record);
         return recordDate && recordDate >= fromDate && recordDate <= toDate;
     }).length;
     
     countDisplay.textContent = count;
 };
 
-// دالة لتأكيد الحذف (مع حفظ بيانات تقييم المناطق في Google Drive قبل مسح السجل العام لعدم مسح بيانات شاشات المشرف)
+// دالة لتأكيد الحذف (حذف السجلات المطابقة للتاريخ فقط عبر مفاتيحها في Firebase دون مساس بباقي السجلات أو ترتيبها)
 async function confirmDeleteHistory() {
     const fromDateStr = document.getElementById('delete-from-date').value;
     const toDateStr = document.getElementById('delete-to-date').value;
     const countDisplay = document.getElementById('delete-count-display');
-    const countToDelete = parseInt(countDisplay.textContent);
     
     if (!fromDateStr || !toDateStr) {
         alert('يرجى تحديد فترة التاريخ من وإلى');
         return;
     }
+
+    // إنشاء كائنات التاريخ بالتوقيت المحلي
+    const [fy, fm, fd] = fromDateStr.split('-').map(Number);
+    const fromDate = new Date(fy, fm - 1, fd, 0, 0, 0, 0);
     
+    const [ty, tm, td] = toDateStr.split('-').map(Number);
+    const toDate = new Date(ty, tm - 1, td, 23, 59, 59, 999);
+
+    if (fromDate > toDate) {
+        alert('تاريخ البداية يجب أن يكون قبل أو مساوياً لتاريخ النهاية');
+        return;
+    }
+
+    const confirmBtn = document.getElementById('btn-confirm-delete');
+    const originalText = confirmBtn.innerHTML;
+
+    // التأكد من تحميل كل السجلات التي تغطي الفترة المحددة قبل الحذف
+    const oldest = typeof getOldestHistoryDate === 'function' ? getOldestHistoryDate() : null;
+    if (!appData.historyFullyLoaded && (!oldest || fromDate < oldest) && typeof ensureHistoryCoversDateRange === 'function') {
+        confirmBtn.innerHTML = '<span class="loading-spinner"></span> جاري تحميل سجلات الفترة المحددة...';
+        confirmBtn.disabled = true;
+        await new Promise(resolve => ensureHistoryCoversDateRange(fromDate, toDate, resolve));
+        confirmBtn.innerHTML = originalText;
+        confirmBtn.disabled = false;
+    }
+
+    // فصل السجلات المراد حذفها بناءً على التاريخ فقط (وليس التسلسل)
+    const recordsToBeDeleted = [];
+    const deletedKeys = new Set();
+    (appData.operationHistory || []).forEach(record => {
+        const recordDate = getHistoryRecordDate(record);
+        if (recordDate && recordDate >= fromDate && recordDate <= toDate) {
+            recordsToBeDeleted.push(record);
+            if (record._key) deletedKeys.add(record._key);
+        }
+    });
+
+    const countToDelete = recordsToBeDeleted.length;
+    countDisplay.textContent = countToDelete;
+
     if (countToDelete === 0) {
         alert('لا توجد سجلات للحذف في هذه الفترة');
         return;
@@ -29776,66 +29845,60 @@ async function confirmDeleteHistory() {
         return;
     }
     
-    const confirmBtn = document.getElementById('btn-confirm-delete');
-    const originalText = confirmBtn.innerHTML;
     confirmBtn.innerHTML = '<span class="loading-spinner"></span> جاري حفظ بيانات تقييم المشرفين في Drive ثم الحذف...';
     confirmBtn.disabled = true;
-    
-    // إنشاء كائنات التاريخ بالتوقيت المحلي
-    const [fy, fm, fd] = fromDateStr.split('-').map(Number);
-    const fromDate = new Date(fy, fm - 1, fd, 0, 0, 0, 0);
-    
-    const [ty, tm, td] = toDateStr.split('-').map(Number);
-    const toDate = new Date(ty, tm - 1, td, 23, 59, 59, 999);
-    
-    // فصل السجلات المراد حذفها عن السجلات المتبقية
-    const recordsToBeDeleted = [];
-    const updatedHistory = appData.operationHistory.filter(record => {
-        const dateStr = record.timestamp || (record.date && record.time ? `${record.date} ${record.time}` : '');
-        const recordDate = parseCustomDate(dateStr);
-        const shouldKeep = !recordDate || recordDate < fromDate || recordDate > toDate;
-        if (!shouldKeep) recordsToBeDeleted.push(record);
-        return shouldKeep;
-    });
 
-    // حفظ النسخة الاحتياطية لتقييم المناطق وسجلات التقييم المستقلة قبل مسح السجل العام
-    if (typeof window.backupSupervisorEvaluationsBeforeHistoryDelete === 'function') {
-        try {
-            await window.backupSupervisorEvaluationsBeforeHistoryDelete(fromDate, toDate, recordsToBeDeleted);
-        } catch (bErr) {
-            console.warn('Backup before history delete warning:', bErr);
-        }
-    }
-    
-    // حفظ السجلات المحدثة في Firebase
-    db.ref('history').set(updatedHistory.slice().reverse()) // إعادة ترتيب من الأحدث للأقدم
-        .then(() => {
-            // تحديث البيانات المحلية
-            appData.operationHistory = updatedHistory;
-            
-            // تحديث الواجهة
-            if (document.getElementById('history-screen').classList.contains('active')) {
-                renderHistoryTable(true);
+    try {
+        // حفظ النسخة الاحتياطية لتقييم المناطق وسجلات التقييم المستقلة قبل مسح السجل العام
+        if (typeof window.backupSupervisorEvaluationsBeforeHistoryDelete === 'function') {
+            try {
+                await window.backupSupervisorEvaluationsBeforeHistoryDelete(fromDate, toDate, recordsToBeDeleted);
+            } catch (bErr) {
+                console.warn('Backup before history delete warning:', bErr);
             }
-            
-            // إظهار رسالة نجاح
-            alert(`✅ تم حفظ بيانات شاشات المشرف في Google Drive وحذف ${countToDelete} سجل من السجل العام بنجاح`);
-            
-            // إغلاق النافذة
-            closeModal('modal-delete-history');
-            
-            // إعادة تعيين الزر
-            confirmBtn.innerHTML = originalText;
-            confirmBtn.disabled = false;
-        })
-        .catch(error => {
-            console.error('Error deleting history:', error);
-            alert(`❌ فشل حذف السجلات: ${error.message}`);
-            
-            // إعادة تعيين الزر
-            confirmBtn.innerHTML = originalText;
-            confirmBtn.disabled = false;
+        }
+
+        // حذف المفاتيح المطابقة للتاريخ فقط في Firebase على دفعات من 500 مفتاح (يدعم أي عدد مثل 20,000+ سجل بدون تجاوز حد الطلب الواحد)
+        const keysArray = Array.from(deletedKeys);
+        const BATCH_SIZE = 500;
+        for (let i = 0; i < keysArray.length; i += BATCH_SIZE) {
+            const batchUpdates = {};
+            const slice = keysArray.slice(i, i + BATCH_SIZE);
+            slice.forEach(k => { batchUpdates[k] = null; });
+            const doneCount = Math.min(i + slice.length, keysArray.length);
+            confirmBtn.innerHTML = `<span class="loading-spinner"></span> جاري الحذف... (${doneCount} / ${keysArray.length})`;
+            await db.ref('history').update(batchUpdates);
+        }
+
+        // تحديث البيانات المحلية بحذف السجلات المطابقة فقط مع الإبقاء على باقي السجلات كما هي
+        appData.operationHistory = (appData.operationHistory || []).filter(record => {
+            if (record && record._key && deletedKeys.has(record._key)) return false;
+            const recordDate = getHistoryRecordDate(record);
+            return !recordDate || recordDate < fromDate || recordDate > toDate;
         });
+
+        if (typeof updateHistoryOldestKey === 'function') {
+            updateHistoryOldestKey();
+        }
+        
+        // تحديث الواجهة
+        if (document.getElementById('history-screen').classList.contains('active')) {
+            renderHistoryTable(true);
+        }
+        
+        // إظهار رسالة نجاح
+        alert(`✅ تم حفظ بيانات شاشات المشرف في Google Drive وحذف ${countToDelete} سجل من السجل العام بنجاح`);
+        
+        // إغلاق النافذة
+        closeModal('modal-delete-history');
+    } catch (error) {
+        console.error('Error deleting history:', error);
+        alert(`❌ فشل حذف السجلات: ${error.message}`);
+    } finally {
+        // إعادة تعيين الزر
+        confirmBtn.innerHTML = originalText;
+        confirmBtn.disabled = false;
+    }
 }
 
 // دالة إغلاق النافذة
