@@ -10700,6 +10700,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
         <button id="wo-refresh-btn" class="btn btn-primary">تحديث القائمة 🔄</button>
         <button id="btn-go-to-archive" class="btn btn-success">📂 أرشيف الإصلاحات</button>
         <button id="btn-go-to-dashboard" class="btn btn-warning">📊 لوحة تحكم الأقسام</button>
+        <button id="btn-delete-selected-active-wo" class="btn btn-danger" style="display: none;" onclick="deleteSelectedWorkOrders('active')">🗑️ حذف أمر شغل (<span id="selected-active-wo-count">0</span>)</button>
     </div>
 
     <div style="margin-top: 20px;">
@@ -10731,7 +10732,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
             <table class="reports-table">
                 <thead>
                     <tr>
-                        <th>تاريخ الاستلام</th><th>الموقع</th><th>الأقسام المختصة</th><th>العطل</th><th>الوصف</th><th>الصادر عنه</th><th>المدة</th><th>الإجراء</th>
+                        <th id="wo-select-th" style="width: 40px; text-align: center; display: none;"><input type="checkbox" id="wo-select-all-active" onchange="toggleSelectAllWorkOrders('active', this.checked)" title="تحديد الكل" style="width: 17px; height: 17px; cursor: pointer;"></th><th>تاريخ الاستلام</th><th>الموقع</th><th>الأقسام المختصة</th><th>العطل</th><th>الوصف</th><th>الصادر عنه</th><th>المدة</th><th>الإجراء</th>
                     </tr>
                 </thead>
                 <tbody id="active-work-orders-body"></tbody>
@@ -10742,7 +10743,10 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
 </div>
 <div id="archive-work-orders-screen" class="screen">
     <h2 style="color: #27ae60;">✅ أرشيف الإصلاحات (تم الإغلاق)</h2>
-    <button id="back-from-archive" class="btn btn-outline">عودة لإدارة الأوامر</button>
+    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+        <button id="back-from-archive" class="btn btn-outline">عودة لإدارة الأوامر</button>
+        <button id="btn-delete-selected-archive-wo" class="btn btn-danger" style="display: none;" onclick="deleteSelectedWorkOrders('archive')">🗑️ حذف أمر شغل (<span id="selected-archive-wo-count">0</span>)</button>
+    </div>
 
     <div style="margin-top: 20px;">
         <div class="filters-container" style="background: #fff; padding: 15px; border-radius: 8px; border: 1px solid #ddd; margin-bottom: 15px; display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 10px;">
@@ -10769,7 +10773,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
             <table class="reports-table">
                 <thead>
                     <tr>
-                        <th>تواريخ</th><th>المدة</th><th>الموقع</th><th>القسم</th><th>العطل</th><th>الإصلاح وقطع الغيار</th><th>القائم بالإصلاح</th>
+                        <th id="archive-wo-select-th" style="width: 40px; text-align: center; display: none;"><input type="checkbox" id="wo-select-all-archive" onchange="toggleSelectAllWorkOrders('archive', this.checked)" title="تحديد الكل" style="width: 17px; height: 17px; cursor: pointer;"></th><th>تواريخ</th><th>المدة</th><th>الموقع</th><th>القسم</th><th>العطل</th><th>الإصلاح وقطع الغيار</th><th>القائم بالإصلاح</th>
                     </tr>
                 </thead>
                 <tbody id="archive-work-orders-body"></tbody>
@@ -25404,17 +25408,23 @@ function getDriveAppsScriptSource() {
         "      return jsonOut({ ok: true, sheetUrl: ss.getUrl(), folderUrl: folderUrl });",
         "    }",
         "    if (action === 'deleteReportData') {",
-        "      if (body.folderId) { try { DriveApp.getFolderById(body.folderId).setTrashed(true); } catch (err) {} }",
+        "      const allFolderIds = (body.folderIds || []).slice();",
+        "      if (body.folderId) allFolderIds.push(body.folderId);",
+        "      allFolderIds.forEach(fid => { if (fid) { try { DriveApp.getFolderById(fid).setTrashed(true); } catch (err) {} } });",
         "      (body.fileIds || []).forEach(fid => { if (fid) { try { DriveApp.getFileById(fid).setTrashed(true); } catch (err) {} } });",
-        "      if (body.key) {",
+        "      const allKeys = (body.keys || []).slice();",
+        "      if (body.key) allKeys.push(body.key);",
+        "      if (allKeys.length) {",
         "        try {",
+        "          const keySet = {};",
+        "          allKeys.forEach(k => { keySet[String(k)] = true; });",
         "          const ss = getOrCreateLogSpreadsheet(root);",
         "          const sh = ss.getSheets()[0];",
         "          const vals = sh.getDataRange().getValues();",
-        "          for (let i = vals.length - 1; i >= 1; i--) { if (String(vals[i][0]) === String(body.key)) sh.deleteRow(i + 1); }",
+        "          for (let i = vals.length - 1; i >= 1; i--) { if (keySet[String(vals[i][0])]) sh.deleteRow(i + 1); }",
         "        } catch (err) {}",
         "      }",
-        "      return jsonOut({ ok: true });",
+        "      return jsonOut({ ok: true, batch: true });",
         "    }",
         "    if (action === 'getFileBase64') {",
         "      try {",
@@ -27357,6 +27367,197 @@ async function deleteWorkOrderDriveData(order, woKey) {
     }
 }
 
+window.updateSelectedWorkOrdersUI = function(scope) {
+    const isAdmin = !!(appData.currentUser && appData.currentUser.type === 'admin');
+    const scopes = scope ? [scope] : ['active', 'archive'];
+    scopes.forEach(sc => {
+        const cbSelector = sc === 'active' ? '.wo-select-cb-active' : '.wo-select-cb-archive';
+        const selectAllId = sc === 'active' ? 'wo-select-all-active' : 'wo-select-all-archive';
+        const btnId = sc === 'active' ? 'btn-delete-selected-active-wo' : 'btn-delete-selected-archive-wo';
+        const countId = sc === 'active' ? 'selected-active-wo-count' : 'selected-archive-wo-count';
+
+        const allCbs = Array.from(document.querySelectorAll(cbSelector));
+        const checkedCbs = allCbs.filter(cb => cb.checked);
+        const selectAllEl = document.getElementById(selectAllId);
+        const btnEl = document.getElementById(btnId);
+        const countEl = document.getElementById(countId);
+
+        if (selectAllEl) {
+            selectAllEl.checked = allCbs.length > 0 && checkedCbs.length === allCbs.length;
+            selectAllEl.indeterminate = checkedCbs.length > 0 && checkedCbs.length < allCbs.length;
+        }
+        if (countEl) {
+            countEl.textContent = String(checkedCbs.length);
+        }
+        if (btnEl) {
+            btnEl.style.display = (isAdmin && checkedCbs.length > 0) ? 'inline-flex' : 'none';
+        }
+    });
+};
+
+window.toggleSelectAllWorkOrders = function(scope, checked) {
+    if (!(appData.currentUser && appData.currentUser.type === 'admin')) return;
+    const cbSelector = scope === 'active' ? '.wo-select-cb-active' : '.wo-select-cb-archive';
+    document.querySelectorAll(cbSelector).forEach(cb => {
+        cb.checked = !!checked;
+    });
+    window.updateSelectedWorkOrdersUI(scope);
+};
+
+window.deleteSelectedWorkOrders = async function(scope) {
+    if (!(appData.currentUser && appData.currentUser.type === 'admin')) {
+        alert('⚠️ هذه الصلاحية متاحة للمدير فقط');
+        return;
+    }
+
+    const cbSelector = scope === 'active' ? '.wo-select-cb-active:checked' : '.wo-select-cb-archive:checked';
+    const selectedKeys = Array.from(document.querySelectorAll(cbSelector))
+        .map(cb => cb.getAttribute('data-wo-key'))
+        .filter(Boolean);
+
+    if (selectedKeys.length === 0) {
+        alert('يرجى تحديد أمر شغل واحد على الأقل للحذف.');
+        return;
+    }
+
+    const confirmMsg = selectedKeys.length === 1
+        ? 'هل أنت متأكد من حذف أمر الشغل المحدد نهائياً مع كافة مرفقاته من قاعدة البيانات و Google Drive؟'
+        : `هل أنت متأكد من حذف (${selectedKeys.length}) أوامر شغل محددة نهائياً مع كافة مرفقاتها من قاعدة البيانات و Google Drive؟`;
+
+    if (!confirm(confirmMsg)) return;
+
+    const btnId = scope === 'active' ? 'btn-delete-selected-active-wo' : 'btn-delete-selected-archive-wo';
+    const btnEl = document.getElementById(btnId);
+    const originalBtnHtml = btnEl ? btnEl.innerHTML : '';
+    if (btnEl) {
+        btnEl.disabled = true;
+        btnEl.innerHTML = '⏳ جاري الحذف...';
+    }
+
+    // التأكد من تحميل إعدادات Google Drive إذا لم تكن محمّلة بعد
+    if ((typeof DRIVE_UPLOAD_URL === 'undefined' || !DRIVE_UPLOAD_URL) && typeof ensureSupDriveReady === 'function') {
+        try { await ensureSupDriveReady(); } catch (e) {}
+    }
+
+    let deletedCount = 0;
+    let driveErrors = 0;
+    const BATCH_SIZE = 5;
+
+    try {
+        const driveReady = (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL && typeof driveCall === 'function');
+        const folderIdSet = new Set();
+        const fileIdSet = new Set();
+        const reportKeySet = new Set();
+
+        // المرحلة 1: تجميع بيانات المرفقات وتنظيف البلاغات في Firebase (بالتوازي على دفعات)
+        const collectOrder = async (woKey) => {
+            let order = (appData.workOrders && appData.workOrders[woKey]) ? appData.workOrders[woKey] : null;
+            if (!order && typeof db !== 'undefined') {
+                try {
+                    const snap = await db.ref('work_orders/' + woKey).once('value');
+                    order = snap.val();
+                } catch (e) {}
+            }
+            if (!order) return;
+
+            if (order.driveFolderId) folderIdSet.add(order.driveFolderId);
+            if (order.pdfFileId) fileIdSet.add(order.pdfFileId);
+            let media = order.media || [];
+            if (!Array.isArray(media)) media = Object.values(media);
+            media.forEach(m => { if (m && m.id) fileIdSet.add(m.id); });
+            if (order.reportId) reportKeySet.add(order.reportId);
+
+            if (order.reportId && typeof db !== 'undefined') {
+                try {
+                    const rSnap = await db.ref('fault_reports/' + order.reportId).once('value');
+                    const rep = rSnap.val();
+                    if (rep) {
+                        if (rep.driveFolderId) folderIdSet.add(rep.driveFolderId);
+                        let rMedia = rep.media || [];
+                        if (!Array.isArray(rMedia)) rMedia = Object.values(rMedia);
+                        rMedia.forEach(m => { if (m && m.id) fileIdSet.add(m.id); });
+                        await db.ref('fault_reports/' + order.reportId).update({
+                            media: null,
+                            driveFolderId: null,
+                            driveFolderUrl: null,
+                            driveSheetUrl: null
+                        });
+                        if (appData.cachedFaultReports && appData.cachedFaultReports[order.reportId]) {
+                            delete appData.cachedFaultReports[order.reportId].media;
+                            delete appData.cachedFaultReports[order.reportId].driveFolderId;
+                            delete appData.cachedFaultReports[order.reportId].driveFolderUrl;
+                            delete appData.cachedFaultReports[order.reportId].driveSheetUrl;
+                        }
+                    }
+                } catch (e) {
+                    console.warn('Fault report attachment cleanup warning:', e);
+                }
+            }
+        };
+
+        for (let i = 0; i < selectedKeys.length; i += BATCH_SIZE) {
+            await Promise.all(selectedKeys.slice(i, i + BATCH_SIZE).map(collectOrder));
+        }
+
+        // المرحلة 2: طلب Google Drive واحد مجمّع لكل الأوامر المحددة
+        const folderIds = Array.from(folderIdSet);
+        const fileIds = Array.from(fileIdSet);
+        const keys = Array.from(reportKeySet);
+
+        if (driveReady && (folderIds.length || fileIds.length || keys.length)) {
+            try {
+                const res = await driveCall({
+                    action: 'deleteReportData',
+                    folderId: '',
+                    key: '',
+                    folderIds: folderIds,
+                    fileIds: fileIds,
+                    keys: keys
+                });
+                // سكريبت Drive القديم لا يدعم الحذف المجمّع (لا يرجع batch)، فنكمل المجلدات والمفاتيح بطلبات متوازية
+                if (!res || !res.batch) {
+                    const legacy = [];
+                    folderIds.forEach(f => legacy.push({ action: 'deleteReportData', folderId: f, fileIds: [], key: '' }));
+                    keys.forEach(k => legacy.push({ action: 'deleteReportData', folderId: '', fileIds: [], key: k }));
+                    for (let i = 0; i < legacy.length; i += BATCH_SIZE) {
+                        await Promise.all(legacy.slice(i, i + BATCH_SIZE).map(p => driveCall(p).catch(e => { driveErrors++; console.warn('Drive legacy delete warning:', e); })));
+                    }
+                }
+            } catch (e) {
+                driveErrors++;
+                console.warn('Drive batch deletion warning:', e);
+            }
+        }
+
+        // المرحلة 3: حذف أوامر الشغل من Firebase بالتوازي
+        for (let i = 0; i < selectedKeys.length; i += BATCH_SIZE) {
+            await Promise.all(selectedKeys.slice(i, i + BATCH_SIZE).map(async (woKey) => {
+                await db.ref('work_orders/' + woKey).remove();
+                if (appData.workOrders && appData.workOrders[woKey]) {
+                    delete appData.workOrders[woKey];
+                }
+                deletedCount++;
+            }));
+        }
+
+        renderWorkOrdersTables(false, true);
+        if (driveErrors > 0) {
+            alert(`✅ تم حذف (${deletedCount}) أمر شغل من قاعدة البيانات، مع تعذر حذف بعض المرفقات من Google Drive.`);
+        } else {
+            alert(`✅ تم حذف (${deletedCount}) أمر شغل مع كافة المرفقات بنجاح.`);
+        }
+    } catch (err) {
+        console.error('Error deleting work orders:', err);
+        alert('❌ حدث خطأ أثناء الحذف: ' + (err && err.message ? err.message : err));
+    } finally {
+        if (btnEl) {
+            btnEl.disabled = false;
+            btnEl.innerHTML = originalBtnHtml;
+        }
+        window.updateSelectedWorkOrdersUI(scope);
+    }
+};
+
 document.getElementById('btn-confirm-fix').addEventListener('click', () => {
     if(!currentReportId) return;
     const fixDesc = document.getElementById('fix-desc').value;
@@ -27762,6 +27963,11 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
     const activeBody = document.getElementById('active-work-orders-body');
     const archiveBody = document.getElementById('archive-work-orders-body');
     const isAdmin = !!(appData.currentUser && appData.currentUser.type === 'admin');
+
+    const activeSelectTh = document.getElementById('wo-select-th');
+    if (activeSelectTh) activeSelectTh.style.display = isAdmin ? '' : 'none';
+    const archiveSelectTh = document.getElementById('archive-wo-select-th');
+    if (archiveSelectTh) archiveSelectTh.style.display = isAdmin ? '' : 'none';
     
     // التأكد من وجود العناصر قبل البدء لتجنب الأخطاء
     if (!activeBody || !archiveBody) return;
@@ -27808,6 +28014,10 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
     if (typeof appData.archiveOrdersLimit === 'undefined') appData.archiveOrdersLimit = 100;
 
     const renderContent = (allReports, workOrdersMap) => {
+        // حفظ التحديد الحالي قبل إعادة رسم الجداول (لتفادي ضياعه عند التحديث اللحظي)
+        const __prevSelActive = new Set(Array.from(document.querySelectorAll('.wo-select-cb-active:checked')).map(cb => cb.getAttribute('data-wo-key')));
+        const __prevSelArchive = new Set(Array.from(document.querySelectorAll('.wo-select-cb-archive:checked')).map(cb => cb.getAttribute('data-wo-key')));
+        setTimeout(() => {}, 0);
         activeBody.innerHTML = '';
         archiveBody.innerHTML = '';
         let allOrders = [];
@@ -27869,7 +28079,7 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
 
         // --- عرض الأوامر الجارية (Active) ---
         if (activeOrders.length === 0) {
-            activeBody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:15px; color:#777;">لا توجد أوامر شغل مطابقة للفلاتر</td></tr>';
+            activeBody.innerHTML = `<tr><td colspan="${isAdmin ? 9 : 8}" style="text-align:center; padding:15px; color:#777;">لا توجد أوامر شغل مطابقة للفلاتر</td></tr>`;
             const btnLoadMore = document.getElementById('load-more-active-wo');
             if(btnLoadMore) btnLoadMore.style.display = 'none';
         } else {
@@ -28003,8 +28213,13 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                     }
                 }
 
+                const activeSelectCell = isAdmin
+                    ? `<td style="text-align:center; vertical-align:middle;"><input type="checkbox" class="wo-select-cb-active" data-wo-key="${order.key}" onchange="updateSelectedWorkOrdersUI('active')" style="width:17px; height:17px; cursor:pointer;"></td>`
+                    : '';
+
                 activeBody.innerHTML += `
                     <tr id="wo-row-${order.key}" data-wo-key="${order.key}" class="${rowClass}" style="${rowStyle}">
+                        ${activeSelectCell}
                         <td>${order.startDate || '-'}${urgentBadge}</td>
                         <td>
                             ${order.zone || ''}<br>
@@ -28046,7 +28261,7 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
         }
 
         if (archiveOrders.length === 0) {
-            archiveBody.innerHTML = '<tr><td colspan="7" style="text-align:center; padding:15px; color:#777;">لا توجد نتائج في الأرشيف</td></tr>';
+            archiveBody.innerHTML = `<tr><td colspan="${isAdmin ? 8 : 7}" style="text-align:center; padding:15px; color:#777;">لا توجد نتائج في الأرشيف</td></tr>`;
             const btnLoadMoreArch = document.getElementById('load-more-archive-wo');
             if(btnLoadMoreArch) btnLoadMoreArch.style.display = 'none';
         } else {
@@ -28067,8 +28282,13 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                     });
                 }
 
+                const archiveSelectCell = isAdmin
+                    ? `<td style="text-align:center; vertical-align:middle;"><input type="checkbox" class="wo-select-cb-archive" data-wo-key="${order.key}" onchange="updateSelectedWorkOrdersUI('archive')" style="width:17px; height:17px; cursor:pointer;"></td>`
+                    : '';
+
                 archiveBody.innerHTML += `
                     <tr>
+                        ${archiveSelectCell}
                         <td>
                             <div style="font-size:0.8rem">البدء: ${order.startDate || '-'}</div>
                             <div style="font-size:0.8rem; color:green">الإصلاح: ${order.fixDate || '-'}</div>
@@ -28114,6 +28334,13 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                     btnLoadMoreArch.style.display = 'none';
                 }
             }
+        }
+
+        // استعادة التحديد بعد إعادة الرسم
+        document.querySelectorAll('.wo-select-cb-active').forEach(cb => { if (__prevSelActive.has(cb.getAttribute('data-wo-key'))) cb.checked = true; });
+        document.querySelectorAll('.wo-select-cb-archive').forEach(cb => { if (__prevSelArchive.has(cb.getAttribute('data-wo-key'))) cb.checked = true; });
+        if (typeof window.updateSelectedWorkOrdersUI === 'function') {
+            window.updateSelectedWorkOrdersUI();
         }
 
         // الوقوف على العطل نفسه إذا تم الفتح من زر (تم / تعليق) ولم يتم إغلاقه وتحويله إلى الأرشيف
