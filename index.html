@@ -25365,6 +25365,16 @@ function getDriveAppsScriptSource() {
         "      try { f.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW); } catch (err) {}",
         "      return jsonOut({ ok: true, folderId: f.getId(), folderUrl: f.getUrl() });",
         "    }",
+        "    if (action === 'trashEmptyFolders') {",
+        "      const dry = body.dryRun !== false;",
+        "      const found = [];",
+        "      const it = root.getFolders();",
+        "      while (it.hasNext()) {",
+        "        const f = it.next();",
+        "        if (!f.getFiles().hasNext() && !f.getFolders().hasNext()) { found.push({ id: f.getId(), name: f.getName() }); if (!dry) f.setTrashed(true); }",
+        "      }",
+        "      return jsonOut({ ok: true, dryRun: dry, count: found.length, folders: found });",
+        "    }",
         "    if (action === 'upload') {",
         "      const folder = body.folderId ? DriveApp.getFolderById(body.folderId) : root;",
         "      const bytes = Utilities.base64Decode(body.data || '');",
@@ -25659,6 +25669,7 @@ async function submitReportWithMedia(report) {
             });
             folderId = folder.folderId;
             folderUrl = folder.folderUrl || (folderId ? `https://drive.google.com/drive/folders/${folderId}` : '');
+            try {
             for (let i = 0; i < reportMediaFiles.length; i++) {
                 const m = reportMediaFiles[i];
                 let blob = m.file, name = m.file.name, mime = m.file.type || (m.kind === 'image' ? 'image/jpeg' : 'video/mp4');
@@ -25675,6 +25686,11 @@ async function submitReportWithMedia(report) {
                     setReportUploadProgress(true, msg, overallPct);
                 });
                 media.push(item);
+            }
+            } catch (uploadErr) {
+                // فشل الرفع: احذف المجلد الفارغ/الناقص حتى لا تتكرر مجلدات البلاغ
+                if (folderId) { try { await driveCall({ action: 'deleteReportData', folderId, key }); } catch (e2) {} }
+                throw uploadErr;
             }
         } else {
             for (let i = 0; i < reportMediaFiles.length; i++) {
