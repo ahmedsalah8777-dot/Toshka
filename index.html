@@ -9029,7 +9029,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                     <label for="remember-me">تذكرني</label>
                 </div>
                 <button id="login-btn" class="btn" style="width: 100%; background-color: #bdc3c7; color: #fff; cursor: not-allowed;" disabled>جاري الاتصال بالنظام...</button>
-                <div class="signature">Implemented by Ahmed Salah Ibrahim 2025 V1.6.6.1</div>
+                <div class="signature">Implemented by Ahmed Salah Ibrahim 2025 V1.6.6.2</div>
             </div>
         </div>
 
@@ -10152,8 +10152,13 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                 <!-- شريط اختيار المنطقة (متاح للمشرف والمدير) + أدوات إكسيل والإضافة -->
                 <div class="performance-card">
                     <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; justify-content:space-between;">
-                        <!-- اختيار المنطقة -->
-                        <div style="display:flex; align-items:center; gap:8px; min-width:260px; flex:1;">
+                        <!-- اختيار المشرف والمنطقة -->
+                        <div style="display:flex; align-items:center; gap:8px; min-width:220px; flex:1;">
+                            <label style="font-weight:700; white-space:nowrap;">👤 المشرف:</label>
+                            <select id="serki-settings-supervisor-select" style="flex:1; padding:9px 12px; border:1px solid #cbd5e1; border-radius:8px; font-weight:700;">
+                            </select>
+                        </div>
+                        <div style="display:flex; align-items:center; gap:8px; min-width:240px; flex:1;">
                             <label style="font-weight:700; white-space:nowrap;">📍 منطقة الإشراف:</label>
                             <select id="serki-settings-zone-select" style="flex:1; padding:9px 12px; border:1px solid #cbd5e1; border-radius:8px; font-weight:700;">
                             </select>
@@ -10255,8 +10260,13 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
             <div class="container">
                 <div class="performance-card">
                     <div class="serki-att-toolbar-top">
-                        <!-- اختيار المنطقة وتاريخ السركي -->
+                        <!-- اختيار المشرف والمنطقة وتاريخ السركي -->
                         <div class="serki-att-controls">
+                            <div class="serki-att-field">
+                                <label style="font-weight:700; font-size:0.95rem; white-space:nowrap;">👤 المشرف:</label>
+                                <select id="serki-attendance-supervisor-select" style="padding:8px 12px; border-radius:6px; border:1px solid #cbd5e1; font-weight:700; font-size:0.95rem;">
+                                </select>
+                            </div>
                             <div class="serki-att-field">
                                 <label style="font-weight:700; font-size:0.95rem; white-space:nowrap;">📍 المنطقة:</label>
                                 <select id="serki-attendance-zone-select" style="padding:8px 12px; border-radius:6px; border:1px solid #cbd5e1; font-weight:700; font-size:0.95rem;">
@@ -10419,11 +10429,11 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
             </div>
         </div>
 
-        <!-- شاشة نتائج مناطق الإشراف والمحطات وتقارير PDF -->
+        <!-- شاشة النتائج: تقييم المشرفين + نتائج مناطق الإشراف والمحطات (PDF) -->
         <div id="supervisor-history-screen" class="screen">
             <div class="screen-header">
-                <h2>📊 نتائج مناطق الإشراف والمحطات (تقارير PDF)</h2>
-                <button class="btn btn-outline" id="back-to-supervisor-dashboard-from-history">عودة لشاشة المشرف</button>
+                <h2>📊 النتائج وتقييم المشرفين</h2>
+                <button class="btn btn-outline" id="back-to-supervisor-dashboard-from-history">عودة لمناطق الإشراف</button>
             </div>
             
             <div class="container">
@@ -10438,6 +10448,12 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                     </div>
                 </div>
 
+                <!-- تبويبات شاشة النتائج: تقييم المشرفين (منفصلة) + نتائج مناطق الإشراف والمحطات -->
+                <div class="sup-zones-tabs-bar" style="margin-bottom:14px; display:flex; gap:10px; flex-wrap:wrap;">
+                    <button type="button" id="sup-results-tab-btn-supervisors" class="sup-zone-tab-btn active" onclick="window.switchSupResultsTab('supervisors')" style="font-weight:800; padding:10px 18px;">🧑‍💼 تقييم المشرف</button>
+                    <button type="button" id="sup-results-tab-btn-zones" class="sup-zone-tab-btn" onclick="window.switchSupResultsTab('zones')" style="font-weight:800; padding:10px 18px;">📍 نتائج مناطق الإشراف والمحطات (PDF)</button>
+                </div>
+
                 <!-- شريط معلومات تقسيمة الحفظ في Google Drive وحالة الأرشفة التلقائية (مخفي حسب الطلب) -->
                 <div id="sup-results-drive-info-bar" class="sup-auto-archive-bar" style="display:none !important; margin-bottom:14px;">
                     <div>
@@ -10448,15 +10464,32 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                     <div id="sup-hist-status" style="font-size:0.84rem; font-weight:800;"></div>
                 </div>
 
-                <!-- بطاقة نتائج المشرف نفسه (تظهر عند الدخول بحساب مشرف) -->
-                <div id="sup-results-self-container"></div>
-                
-                <div class="performance-card">
-                    <div class="performance-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                        <div class="performance-title" id="sup-results-list-title">📊 نتائج المناطق والمحطات</div>
-                        <div id="sup-results-summary-badges" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+                <!-- التابة 1: شاشة تقييم المشرف المنفصلة (مرجّح بعدد المحطات وبحسب فترة الإشراف + غير المسندة) -->
+                <div id="sup-results-panel-supervisors">
+                    <div class="performance-card" style="margin-bottom:14px;">
+                        <div class="performance-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                            <div class="performance-title" id="sup-results-sup-panel-title">🧑‍💼 تقييم المشرفين (مرجّح بعدد المحطات خلال فترة الإشراف)</div>
+                            <div id="sup-results-sup-select-wrap" style="display:flex; align-items:center; gap:8px; min-width:260px;">
+                                <label style="font-weight:700; white-space:nowrap;">👤 المشرف:</label>
+                                <select id="sup-results-supervisor-select" style="flex:1; padding:8px 12px; border:1px solid #cbd5e1; border-radius:8px; font-weight:700;" onchange="window.onSupResultsSupervisorSelectChange()"></select>
+                            </div>
+                        </div>
+                        <div id="sup-results-supervisor-eval-content" style="margin-top:12px;"></div>
                     </div>
-                    <div id="sup-hist-results" style="margin-top:12px;"></div>
+                </div>
+
+                <!-- التابة 2: نتائج مناطق الإشراف والمحطات وتقارير PDF -->
+                <div id="sup-results-panel-zones" style="display:none;">
+                    <!-- بطاقة نتائج المشرف نفسه (تظهر عند الدخول بحساب مشرف) -->
+                    <div id="sup-results-self-container"></div>
+                    
+                    <div class="performance-card">
+                        <div class="performance-header" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                            <div class="performance-title" id="sup-results-list-title">📊 نتائج المناطق والمحطات</div>
+                            <div id="sup-results-summary-badges" style="display:flex; gap:8px; flex-wrap:wrap;"></div>
+                        </div>
+                        <div id="sup-hist-results" style="margin-top:12px;"></div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -21202,27 +21235,68 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             const val = snap.val();
             if (val && typeof val === 'object' && Object.keys(val).length > 0) {
                 const normalized = {};
-                Object.keys(val).forEach(zid => {
+                const rawKeys = Object.keys(val).sort((a, b) => {
+                    const za = val[a] || {}, zb = val[b] || {};
+                    const da = String(za.startDate || '9999-99-99'), db_ = String(zb.startDate || '9999-99-99');
+                    return da.localeCompare(db_) || a.localeCompare(b);
+                });
+                const usedNums = new Set();
+                rawKeys.forEach(zid => {
+                    const z = val[zid];
+                    if (!z || typeof z !== 'object') return;
+                    const m = /^منطقة\s+إشراف\s+(\d+)$/.exec(String(z.name || '').trim());
+                    if (m) usedNums.add(parseInt(m[1], 10));
+                });
+                const nextZoneNum = () => {
+                    let n = 1;
+                    while (usedNums.has(n)) n++;
+                    usedNums.add(n);
+                    return n;
+                };
+                const renameUpdates = {};
+                rawKeys.forEach(zid => {
                     const z = val[zid];
                     if (!z || typeof z !== 'object') return;
                     const stations = Array.isArray(z.stations) ? z.stations : Object.keys(z.stations || {}).filter(k => z.stations[k]);
                     const history = Array.isArray(z.supervisorHistory) ? z.supervisorHistory : Object.values(z.supervisorHistory || {});
+                    const stationsLog = Array.isArray(z.stationsLog) ? z.stationsLog : Object.values(z.stationsLog || {});
+                    const supKey = String(z.supervisor || '').trim();
+                    const supDisp = supKey ? (z.supervisorName || getSupervisorDisplayName(supKey)) : '';
+                    let zName = String(z.name || '').trim();
+                    const alreadyNumbered = /^منطقة\s+إشراف\s+\d+$/.test(zName);
+                    const looksLegacySupName = !z.legacyNameMigrated && !z.nameCustom && (
+                        !zName ||
+                        (!alreadyNumbered && /^منطقة\s+إشراف\s+/.test(zName))
+                    );
+                    if (looksLegacySupName) {
+                        zName = `منطقة إشراف ${nextZoneNum()}`;
+                        renameUpdates[`supervisionZones/${zid}/name`] = zName;
+                        renameUpdates[`supervisionZones/${zid}/legacyNameMigrated`] = true;
+                    } else if (!zName) {
+                        zName = `منطقة إشراف ${nextZoneNum()}`;
+                    }
                     normalized[zid] = {
                         id: zid,
-                        name: z.name || (`منطقة إشراف ${getSupervisorDisplayName(z.supervisor)}`),
-                        supervisor: z.supervisor || '',
-                        supervisorName: z.supervisorName || getSupervisorDisplayName(z.supervisor),
-                        startDate: normalizeDateToIso(z.startDate),
+                        name: zName,
+                        nameCustom: !!z.nameCustom,
+                        legacyNameMigrated: true,
+                        supervisor: supKey,
+                        supervisorName: supDisp,
+                        startDate: supKey ? normalizeDateToIso(z.startDate) : (z.startDate ? normalizeDateToIso(z.startDate) : ''),
                         stations: stations,
-                        supervisorHistory: history.length ? history : (z.supervisor ? [{
-                            supervisor: z.supervisor,
-                            supervisorName: z.supervisorName || getSupervisorDisplayName(z.supervisor),
+                        stationsLog: stationsLog,
+                        supervisorHistory: history.length ? history : (supKey ? [{
+                            supervisor: supKey,
+                            supervisorName: supDisp,
                             startDate: normalizeDateToIso(z.startDate),
                             endDate: null
                         }] : []),
                         updatedAt: z.updatedAt || ''
                     };
                 });
+                if (Object.keys(renameUpdates).length > 0 && typeof db !== 'undefined' && navigator.onLine) {
+                    db.ref().update(renameUpdates).catch(() => {});
+                }
                 appData.supervisionZones = normalized;
                 appData.supervisionZonesLoaded = true;
                 try { localStorage.setItem('toshka_supervision_zones_cache', JSON.stringify(normalized)); } catch (_) {}
@@ -21275,7 +21349,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
 
         function getSupervisionZonesList() {
         const zonesObj = appData.supervisionZones || {};
-        const list = Object.values(zonesObj).filter(z => z && z.id && z.id !== 'zone_all_stations').sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar'));
+        const list = Object.values(zonesObj).filter(z => z && z.id && z.id !== 'zone_all_stations').sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'ar', { numeric: true }));
 
         const allStList = (typeof getAllStationsList === 'function')
             ? getAllStationsList()
@@ -21293,17 +21367,53 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         return [allZone, ...list];
     }
 
+    function isZoneUnassigned(zone) {
+        if (!zone || zone.id === 'zone_all_stations') return false;
+        return !String(zone.supervisor || '').trim();
+    }
+
+    function getNextDefaultSupervisionZoneName() {
+        const zones = getSupervisionZonesList().filter(z => z && z.id !== 'zone_all_stations');
+        const used = new Set();
+        zones.forEach(z => {
+            const m = /^منطقة\s+إشراف\s+(\d+)$/.exec(String(z.name || '').trim());
+            if (m) used.add(parseInt(m[1], 10));
+        });
+        let n = 1;
+        while (used.has(n)) n++;
+        return `منطقة إشراف ${n}`;
+    }
+
+    function getZonesOwnedByUser(user) {
+        if (!user) return [];
+        return getSupervisionZonesList().filter(z => z && z.id !== 'zone_all_stations' && typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, user));
+    }
+
+    function getZonesAccessibleBySupervisor(user) {
+        if (!user) return [];
+        return getSupervisionZonesList().filter(z => z && z.id !== 'zone_all_stations' && (isZoneUnassigned(z) || (typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, user))));
+    }
+
+    function syncSupervisorStationsFromAllZones(supervisorUsername) {
+        const supKey = String(supervisorUsername || '').trim();
+        if (!supKey) return Promise.resolve();
+        const zones = getSupervisionZonesList().filter(z => z && z.id !== 'zone_all_stations' && String(z.supervisor || '').trim().toLowerCase() === supKey.toLowerCase());
+        const stationSet = new Set();
+        zones.forEach(z => (z.stations || []).forEach(s => { if (s) stationSet.add(s); }));
+        return saveSupervisorStations(supKey, Array.from(stationSet)).catch(() => {});
+    }
+
     function getStationOwnerMap(excludeZoneId) {
         const map = {};
         getSupervisionZonesList().forEach(z => {
             if (z.id === 'zone_all_stations') return;
             if (excludeZoneId && z.id === excludeZoneId) return;
-            const supDisp = z.supervisorName || getSupervisorDisplayName(z.supervisor) || 'مشرف';
+            const supDisp = isZoneUnassigned(z) ? 'غير مسندة' : (z.supervisorName || getSupervisorDisplayName(z.supervisor) || 'مشرف');
             (z.stations || []).forEach(stName => {
                 map[stName] = {
                     zoneId: z.id,
-                    zoneName: z.name || `منطقة إشراف ${supDisp}`,
-                    supervisor: z.supervisor,
+                    zoneName: z.name || `منطقة إشراف`,
+                    supervisor: z.supervisor || '',
                     supervisorName: supDisp
                 };
             });
@@ -21312,28 +21422,26 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
     }
 
     function getSupervisorOwnerZoneMap(excludeZoneId) {
+        // يُرجع خريطة إعلامية بجميع المناطق التي يشرف عليها كل مشرف (لم يعد يمنع تعدد المناطق)
         const map = {};
+        const addEntry = (key, info) => {
+            if (!key) return;
+            if (!map[key]) map[key] = [];
+            if (!map[key].some(x => x.zoneId === info.zoneId)) map[key].push(info);
+        };
         getSupervisionZonesList().forEach(z => {
-            if (z.id === 'zone_all_stations') return;
+            if (z.id === 'zone_all_stations' || isZoneUnassigned(z)) return;
             if (excludeZoneId && z.id === excludeZoneId) return;
             const supKey = String(z.supervisor || '').trim();
             const supDisp = String(z.supervisorName || getSupervisorDisplayName(supKey) || '').trim();
-            if (supKey) {
-                map[supKey.toLowerCase()] = {
-                    zoneId: z.id,
-                    zoneName: z.name || `منطقة إشراف ${supDisp}`,
-                    supervisor: supKey,
-                    supervisorName: supDisp
-                };
-            }
-            if (supDisp) {
-                map[supDisp.toLowerCase()] = {
-                    zoneId: z.id,
-                    zoneName: z.name || `منطقة إشراف ${supDisp}`,
-                    supervisor: supKey,
-                    supervisorName: supDisp
-                };
-            }
+            const info = {
+                zoneId: z.id,
+                zoneName: z.name || 'منطقة إشراف',
+                supervisor: supKey,
+                supervisorName: supDisp
+            };
+            if (supKey) addEntry(supKey.toLowerCase(), info);
+            if (supDisp) addEntry(supDisp.toLowerCase(), info);
         });
         return map;
     }
@@ -21364,7 +21472,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         }
         if (preview.length || Object.keys(updatedZones).length) {
             const detail = preview.map(op => '• ' + (op.name || op.operatorName || 'بدون اسم') + ' (' + (op.station || op.stationName || '') + ')').join('\n');
-            if (!window.confirm('تأكيد نقل المحطة ومشغليها إلى سركي المشرف: ' + (zoneData.supervisorName || zoneData.supervisor) +
+            if (!window.confirm('تأكيد نقل المحطة ومشغليها إلى سركي المنطقة: ' + (zoneData.name || zoneData.supervisorName || zoneData.supervisor || 'منطقة الإشراف') +
                 '\n\nالمشغلون المنقولون (' + preview.length + '):\n' + (detail || 'لا يوجد مشغلون مرتبطون') +
                 '\n\nستبقى سجلات الحضور السابقة محفوظة دون تغيير. هل توافق؟')) return false;
         }
@@ -21412,7 +21520,11 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             try {localStorage.setItem('toshka_serki_operators_' + id,JSON.stringify(listForId));} catch(e){}
         }
         try {localStorage.setItem('toshka_supervision_zones_cache',JSON.stringify(appData.supervisionZones));} catch(e){}
-        await Promise.allSettled([saveSupervisorStations(zoneData.supervisor,zoneData.stations || []),...Object.values(updatedZones).map(z => saveSupervisorStations(z.supervisor,z.stations || []))]);
+        const affectedSups = new Set();
+        if (zoneData.supervisor) affectedSups.add(zoneData.supervisor);
+        if (prior && prior.supervisor) affectedSups.add(prior.supervisor);
+        Object.values(updatedZones).forEach(z => { if (z && z.supervisor) affectedSups.add(z.supervisor); });
+        await Promise.allSettled(Array.from(affectedSups).map(sup => syncSupervisorStationsFromAllZones(sup)));
         return true;
     }
 
@@ -21433,29 +21545,69 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         if (typeof db === 'undefined' || !navigator.onLine) return Promise.reject(new Error('Offline'));
         return db.ref('supervisionZones/' + zoneId).remove().then(() => {
             if (oldSup) {
-                const otherZonesForSup = getSupervisionZonesList().filter(z => z.supervisor === oldSup);
-                const remainingStations = [];
-                otherZonesForSup.forEach(z => (z.stations || []).forEach(s => remainingStations.push(s)));
-                return saveSupervisorStations(oldSup, remainingStations).catch(() => {});
+                return syncSupervisorStationsFromAllZones(oldSup);
             }
         });
     }
 
-    // تحديد المشرف المسؤول عن المنطقة في تاريخ معين بناءً على سجل فترات عمل المشرفين
+    // تحديد بيانات المشرف المسؤول عن المنطقة في تاريخ معين (بناءً على تاريخ تسجيل المشرف في المنطقة)
+    function getZoneSupervisorInfoAtDate(zone, refDate) {
+        if (!zone || zone.id === 'zone_all_stations') {
+            return { supervisor: '', supervisorName: 'بدون مشرف محدد', isUnassigned: true };
+        }
+        const d = (refDate instanceof Date) ? refDate : new Date(refDate || Date.now());
+        const targetIso = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+        const history = Array.isArray(zone.supervisorHistory) ? zone.supervisorHistory : [];
+        if (history.length) {
+            for (let i = history.length - 1; i >= 0; i--) {
+                const h = history[i];
+                if (!h || !String(h.supervisor || '').trim()) continue;
+                const sIso = normalizeDateToIso(h.startDate);
+                const eIso = h.endDate ? normalizeDateToIso(h.endDate) : '9999-12-31';
+                if (targetIso >= sIso && targetIso <= eIso) {
+                    return {
+                        supervisor: String(h.supervisor).trim(),
+                        supervisorName: h.supervisorName || getSupervisorDisplayName(h.supervisor),
+                        isUnassigned: false
+                    };
+                }
+            }
+            return { supervisor: '', supervisorName: 'غير مسندة', isUnassigned: true };
+        }
+        const supKey = String(zone.supervisor || '').trim();
+        if (!supKey) return { supervisor: '', supervisorName: 'غير مسندة', isUnassigned: true };
+        const sIso = zone.startDate ? normalizeDateToIso(zone.startDate) : '2025-01-01';
+        if (targetIso >= sIso) {
+            return { supervisor: supKey, supervisorName: zone.supervisorName || getSupervisorDisplayName(supKey), isUnassigned: false };
+        }
+        return { supervisor: '', supervisorName: 'غير مسندة', isUnassigned: true };
+    }
+
+    // تحديد اسم المشرف المسؤول عن المنطقة في تاريخ معين بناءً على سجل فترات عمل المشرفين
     function getZoneSupervisorAtDate(zone, refDate) {
         if (!zone) return 'غير محدد';
-        const history = Array.isArray(zone.supervisorHistory) ? zone.supervisorHistory : [];
-        if (!history.length) return zone.supervisorName || getSupervisorDisplayName(zone.supervisor);
-        const targetIso = `${refDate.getFullYear()}-${String(refDate.getMonth() + 1).padStart(2, '0')}-${String(refDate.getDate()).padStart(2, '0')}`;
-        for (let i = history.length - 1; i >= 0; i--) {
-            const h = history[i];
-            const sIso = normalizeDateToIso(h.startDate);
-            const eIso = h.endDate ? normalizeDateToIso(h.endDate) : '9999-12-31';
-            if (targetIso >= sIso && targetIso <= eIso) {
-                return h.supervisorName || getSupervisorDisplayName(h.supervisor);
-            }
+        const info = getZoneSupervisorInfoAtDate(zone, refDate);
+        return info.isUnassigned ? 'غير مسندة' : info.supervisorName;
+    }
+
+    // هل كان المشرف مسؤولاً عن هذه المنطقة في تاريخ معين (أو كانت غير مسندة فتُحتسب للجميع لحين الإسناد)؟
+    function isSupervisorResponsibleForZoneAtDate(zone, supUserOrKey, refDate) {
+        if (!zone || zone.id === 'zone_all_stations') return { responsible: false, isUnassigned: false };
+        const info = getZoneSupervisorInfoAtDate(zone, refDate);
+        if (info.isUnassigned) {
+            return { responsible: true, isUnassigned: true };
         }
-        return zone.supervisorName || getSupervisorDisplayName(zone.supervisor);
+        const norm = s => String(s || '').trim().toLowerCase();
+        const uKey = typeof supUserOrKey === 'string'
+            ? norm(supUserOrKey)
+            : norm((supUserOrKey && (supUserOrKey.username || supUserOrKey.id || supUserOrKey.name)) || '');
+        const uDisp = typeof supUserOrKey === 'string'
+            ? norm(getSupervisorDisplayName(supUserOrKey))
+            : norm(getSupervisorDisplayName((supUserOrKey && (supUserOrKey.username || supUserOrKey.name)) || ''));
+        const zSup = norm(info.supervisor);
+        const zDisp = norm(info.supervisorName);
+        const match = (uKey && (zSup === uKey || zDisp === uKey)) || (uDisp && (zSup === uDisp || zDisp === uDisp));
+        return { responsible: !!match, isUnassigned: false };
     }
 
     // ==================== حسابات التقييم الأسبوعي والشهري لمنطقة الإشراف ====================
@@ -22198,6 +22350,267 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         });
     }
 
+    // ==================== تقييم المشرف الإجمالي المرجّح بعدد المحطات خلال فترة الإشراف ====================
+    function isSupervisorResponsibleForZoneInWeek(zone, supUsername, week) {
+        if (!zone || zone.id === 'zone_all_stations' || !week) return { responsible: false, isUnassigned: false };
+        const nowMs = Date.now();
+        const startMs = week.start instanceof Date ? week.start.getTime() : new Date(week.start).getTime();
+        const endMs = week.end instanceof Date ? week.end.getTime() : new Date(week.end).getTime();
+        const checkMs = Math.min(nowMs, Math.round((startMs + endMs) / 2));
+        const checkDate = new Date(Math.max(startMs, checkMs));
+        return isSupervisorResponsibleForZoneAtDate(zone, supUsername, checkDate);
+    }
+
+    async function computeSupervisorOverallEvaluation(supUsername, year, monthIndex) {
+        const realZones = getSupervisionZonesList().filter(z => z && z.id && z.id !== 'zone_all_stations');
+        const supDisp = getSupervisorDisplayName(supUsername);
+        if (!realZones.length) {
+            return { empty: true, isSupervisorOverall: true, supervisor: supUsername, supervisorName: supDisp, zoneBreakdowns: [], weeks: [], monthlyStations: [], overall: null };
+        }
+
+        const zoneEvals = await Promise.all(realZones.map(async z => {
+            const ev = await computeZoneMonthlyAndWeeklyEvaluation(z, year, monthIndex);
+            return { zone: z, evalData: ev };
+        }));
+
+        const round1 = v => Math.round((Number(v) || 0) * 10) / 10;
+        let totalWeight = 0;
+        let wShiftSum = 0, wInspSum = 0, wApprSum = 0, wConsSum = 0;
+        const zoneBreakdowns = [];
+        const weekBuckets = new Map();
+        const combinedStationsMap = new Map();
+
+        zoneEvals.forEach(({ zone, evalData }) => {
+            if (!evalData || evalData.empty || !Array.isArray(evalData.weeks)) return;
+            const matchedWeeks = [];
+            let hasUnassignedWeek = false;
+            let hasAssignedWeek = false;
+
+            evalData.weeks.forEach(w => {
+                if (w.isFuture || w.totalScore === null) return;
+                const resp = isSupervisorResponsibleForZoneInWeek(zone, supUsername, w);
+                if (!resp.responsible) return;
+                if (resp.isUnassigned) hasUnassignedWeek = true;
+                else hasAssignedWeek = true;
+                matchedWeeks.push({ week: w, isUnassigned: resp.isUnassigned });
+
+                const weight = Math.max(0, Number(w.totalStations) || 0);
+                if (weight > 0) {
+                    totalWeight += weight;
+                    wShiftSum += (Number(w.shiftPct) || 0) * weight;
+                    wInspSum += (Number(w.inspPct) || 0) * weight;
+                    wApprSum += (Number(w.apprPct) || 0) * weight;
+                    wConsSum += (Number(w.consPct) || 0) * weight;
+                }
+
+                // تجميع الأسابيع على مستوى المشرف
+                if (!weekBuckets.has(w.weekIndex)) {
+                    weekBuckets.set(w.weekIndex, {
+                        weekIndex: w.weekIndex,
+                        weekLabel: w.weekLabel,
+                        dateRangeLabel: w.dateRangeLabel,
+                        start: w.start,
+                        end: w.end,
+                        isFuture: w.isFuture,
+                        isCurrent: w.isCurrent,
+                        supervisorName: supDisp,
+                        weight: 0,
+                        shiftSum: 0, inspSum: 0, apprSum: 0, consSum: 0,
+                        shiftDoneCount: 0, approvedCount: 0, inspDoneCount: 0, consDoneCount: 0,
+                        totalStations: 0,
+                        stationRows: []
+                    });
+                }
+                const wb = weekBuckets.get(w.weekIndex);
+                wb.weight += weight;
+                wb.shiftSum += (Number(w.shiftPct) || 0) * weight;
+                wb.inspSum += (Number(w.inspPct) || 0) * weight;
+                wb.apprSum += (Number(w.apprPct) || 0) * weight;
+                wb.consSum += (Number(w.consPct) || 0) * weight;
+                wb.shiftDoneCount += (Number(w.shiftDoneCount) || 0);
+                wb.approvedCount += (Number(w.approvedCount) || 0);
+                wb.inspDoneCount += (Number(w.inspDoneCount) || 0);
+                wb.consDoneCount += (Number(w.consDoneCount) || 0);
+                wb.totalStations += weight;
+                (w.stationRows || []).forEach(sr => {
+                    wb.stationRows.push(Object.assign({}, sr, {
+                        zone: sr.zone ? `${sr.zone} (${zone.name})` : zone.name
+                    }));
+                });
+            });
+
+            if (!matchedWeeks.length) return;
+
+            const zWeight = matchedWeeks.reduce((acc, m) => acc + (Number(m.week.totalStations) || 0), 0);
+            const zAvg = fn => zWeight > 0 ? round1(matchedWeeks.reduce((acc, m) => acc + (Number(fn(m.week)) || 0) * (Number(m.week.totalStations) || 0), 0) / zWeight) : 0;
+            const zShiftPct = zAvg(w => w.shiftPct);
+            const zInspPct = zAvg(w => w.inspPct);
+            const zApprPct = zAvg(w => w.apprPct);
+            const zConsPct = zAvg(w => w.consPct);
+            const zScore = round1(zShiftPct * 0.30 + zInspPct * 0.30 + zApprPct * 0.20 + zConsPct * 0.20);
+
+            zoneBreakdowns.push({
+                zoneId: zone.id,
+                zoneName: zone.name || 'منطقة إشراف',
+                isUnassigned: hasUnassignedWeek && !hasAssignedWeek,
+                isPartialUnassigned: hasUnassignedWeek && hasAssignedWeek,
+                matchedWeeksCount: matchedWeeks.length,
+                totalWeeksCount: evalData.activeWeeksCount || matchedWeeks.length,
+                stationCount: (zone.stations || []).length,
+                shiftPct: zShiftPct,
+                inspPct: zInspPct,
+                apprPct: zApprPct,
+                consPct: zConsPct,
+                score: zScore
+            });
+
+            (evalData.monthlyStations || []).forEach(st => {
+                if (!combinedStationsMap.has(st.name)) {
+                    combinedStationsMap.set(st.name, Object.assign({}, st, {
+                        zone: st.zone ? `${st.zone} (${zone.name})` : zone.name
+                    }));
+                }
+            });
+        });
+
+        if (!zoneBreakdowns.length) {
+            return { empty: true, isSupervisorOverall: true, supervisor: supUsername, supervisorName: supDisp, zoneBreakdowns: [], weeks: [], monthlyStations: [], overall: null };
+        }
+
+        const combinedWeeks = Array.from(weekBuckets.values()).sort((a, b) => a.weekIndex - b.weekIndex).map(wb => {
+            const shiftPct = wb.weight > 0 ? round1(wb.shiftSum / wb.weight) : 0;
+            const inspPct = wb.weight > 0 ? round1(wb.inspSum / wb.weight) : 0;
+            const apprPct = wb.weight > 0 ? round1(wb.apprSum / wb.weight) : 0;
+            const consPct = wb.weight > 0 ? round1(wb.consSum / wb.weight) : 0;
+            const shiftPts = round1(shiftPct * 0.30);
+            const inspPts = round1(inspPct * 0.30);
+            const apprPts = round1(apprPct * 0.20);
+            const consPts = round1(consPct * 0.20);
+            const totalScore = wb.weight > 0 ? round1(shiftPts + inspPts + apprPts + consPts) : null;
+            return {
+                weekIndex: wb.weekIndex,
+                weekLabel: wb.weekLabel,
+                dateRangeLabel: wb.dateRangeLabel,
+                start: wb.start,
+                end: wb.end,
+                isFuture: wb.isFuture,
+                isCurrent: wb.isCurrent,
+                supervisorName: supDisp,
+                shiftPct, inspPct, apprPct, consPct,
+                shiftPts, inspPts, apprPts, consPts,
+                totalScore,
+                shiftDoneCount: wb.shiftDoneCount,
+                approvedCount: wb.approvedCount,
+                inspDoneCount: wb.inspDoneCount,
+                consDoneCount: wb.consDoneCount,
+                totalStations: wb.totalStations,
+                stationRows: wb.stationRows
+            };
+        });
+
+        const overallShiftPct = totalWeight > 0 ? round1(wShiftSum / totalWeight) : 0;
+        const overallInspPct = totalWeight > 0 ? round1(wInspSum / totalWeight) : 0;
+        const overallApprPct = totalWeight > 0 ? round1(wApprSum / totalWeight) : 0;
+        const overallConsPct = totalWeight > 0 ? round1(wConsSum / totalWeight) : 0;
+        const overallShiftPts = round1(overallShiftPct * 0.30);
+        const overallInspPts = round1(overallInspPct * 0.30);
+        const overallApprPts = round1(overallApprPct * 0.20);
+        const overallConsPts = round1(overallConsPct * 0.20);
+        const overallScore = totalWeight > 0 ? round1(overallShiftPts + overallInspPts + overallApprPts + overallConsPts) : null;
+
+        const monthlyStations = Array.from(combinedStationsMap.values()).sort((a, b) => (b.totalScore || 0) - (a.totalScore || 0) || String(a.name).localeCompare(String(b.name), 'ar'));
+        const avgWeekCount = fn => combinedWeeks.length ? Math.round(combinedWeeks.reduce((a, w) => a + (Number(fn(w)) || 0), 0) / combinedWeeks.length) : 0;
+
+        return {
+            empty: false,
+            isSupervisorOverall: true,
+            supervisor: supUsername,
+            supervisorName: supDisp,
+            zoneBreakdowns,
+            activeWeeksCount: combinedWeeks.length,
+            totalWeeksCount: combinedWeeks.length,
+            totalStations: monthlyStations.length,
+            overall: {
+                score: overallScore,
+                shiftPct: overallShiftPct,
+                inspPct: overallInspPct,
+                apprPct: overallApprPct,
+                consPct: overallConsPct,
+                shiftPts: overallShiftPts,
+                inspPts: overallInspPts,
+                apprPts: overallApprPts,
+                consPts: overallConsPts,
+                shiftDoneCount: monthlyStations.filter(s => s.shiftIsDone).length,
+                inspDoneCount: avgWeekCount(w => w.inspDoneCount),
+                approvedCount: avgWeekCount(w => w.approvedCount),
+                consDoneCount: avgWeekCount(w => w.consDoneCount),
+                totalStations: monthlyStations.length
+            },
+            weeks: combinedWeeks,
+            monthlyStations
+        };
+    }
+
+    function renderSupervisorOverallBanner(evalData, monthLbl) {
+        const bannerEl = document.getElementById('supervisor-zone-info-banner');
+        if (!bannerEl) return;
+        const supDisp = (evalData && evalData.supervisorName) || 'المشرف';
+        const bds = (evalData && Array.isArray(evalData.zoneBreakdowns)) ? evalData.zoneBreakdowns : [];
+        const assignedCount = bds.filter(b => !b.isUnassigned).length;
+        const unassignedCount = bds.filter(b => b.isUnassigned).length;
+        const totalSt = (evalData && evalData.totalStations) || 0;
+
+        const rowsHtml = bds.length ? `
+            <div style="margin-top:10px; overflow-x:auto;">
+                <table style="width:100%; border-collapse:collapse; font-size:0.84rem; background:rgba(255,255,255,0.85); border-radius:8px; overflow:hidden;">
+                    <thead>
+                        <tr style="background:#e2e8f0; color:#1e293b;">
+                            <th style="padding:6px 8px; text-align:right;">منطقة الإشراف</th>
+                            <th style="padding:6px 8px; text-align:center;">الحالة</th>
+                            <th style="padding:6px 8px; text-align:center;">المحطات (الوزن)</th>
+                            <th style="padding:6px 8px; text-align:center;">الأسابيع المحتسبة</th>
+                            <th style="padding:6px 8px; text-align:center;">التقييم</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${bds.map(b => `
+                            <tr style="border-top:1px solid #e2e8f0;">
+                                <td style="padding:6px 8px; font-weight:800;">🛡️ ${b.zoneName}</td>
+                                <td style="padding:6px 8px; text-align:center;">
+                                    ${b.isUnassigned
+                                        ? '<span style="background:#fef3c7; color:#92400e; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">غير مسندة (مشتركة)</span>'
+                                        : (b.isPartialUnassigned
+                                            ? '<span style="background:#e0f2fe; color:#0369a1; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">مسندة جزئياً</span>'
+                                            : '<span style="background:#dcfce7; color:#15803d; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">مسندة للمشرف</span>')}
+                                </td>
+                                <td style="padding:6px 8px; text-align:center; font-weight:700;">${b.stationCount} محطة</td>
+                                <td style="padding:6px 8px; text-align:center;">${b.matchedWeeksCount} / ${b.totalWeeksCount}</td>
+                                <td style="padding:6px 8px; text-align:center; font-weight:900; color:${getScoreColorHex(b.score)};" dir="ltr">${b.score}%</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+        ` : `<div style="margin-top:8px; color:#b45309; font-weight:700; font-size:0.88rem;">⚠️ لا توجد مناطق إشراف مسندة أو مشتركة لهذا المشرف في شهر ${monthLbl}.</div>`;
+
+        bannerEl.innerHTML = `
+            <div class="sup-zone-banner-top">
+                <div class="sup-zone-title-wrap">
+                    <div class="sup-zone-main-title">
+                        <span>🧑‍💼 التقييم الإجمالي للمشرف: ${supDisp}</span>
+                    </div>
+                    <div class="sup-zone-meta-pills">
+                        <span class="sup-meta-pill">🗂️ المناطق المسندة: ${assignedCount}</span>
+                        ${unassignedCount > 0 ? `<span class="sup-meta-pill" style="background:#fef3c7; color:#92400e; border:1px solid #fde68a;">⚠️ مناطق غير مسندة (مشتركة): ${unassignedCount}</span>` : ''}
+                        <span class="sup-meta-pill stations-cnt">🏭 إجمالي المحطات: ${totalSt} محطة (التقييم مرجّح بعدد المحطات)</span>
+                        <span class="sup-meta-pill">📅 ${monthLbl}</span>
+                    </div>
+                </div>
+            </div>
+            ${rowsHtml}
+        `;
+    }
+
     function getRatingBadgeInfo(score) {
         if (score === null || !isFinite(score)) return { text: 'لم يبدأ', bg: '#f1f5f9', color: '#64748b', cls: 'sup-rating-badge rating-none' };
         if (score >= 90) return { text: 'ممتاز 🌟', bg: '#dcfce7', color: '#15803d', cls: 'sup-rating-badge rating-exc' };
@@ -22240,15 +22653,16 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         const current = appData.currentUser || {};
         const isAdmin = current.type === 'admin';
         const isSupervisor = current.type === 'supervisor';
+        const canManageZones = (isAdmin || current.type === 'engineer' || isSupervisor);
 
         if (!zone) {
             bannerEl.innerHTML = `
                 <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px;">
                     <div>
                         <div style="font-size:1.1rem; font-weight:800; color:#dc2626;">⚠️ ${isSupervisor ? 'لا توجد منطقة إشراف مسندة لحسابك حالياً' : 'لا توجد مناطق إشراف مضافة حتى الآن'}</div>
-                        <div style="font-size:0.88rem; color:#64748b; margin-top:4px;">${isAdmin ? 'يمكنك إضافة منطقة إشراف جديدة وتحديد المشرف والمحطات التابعة لها من زر (إضافة منطقة إشراف).' : 'لم يتم إسناد منطقة إشراف لحسابك بعد من قِبل المدير.'}</div>
+                        <div style="font-size:0.88rem; color:#64748b; margin-top:4px;">${canManageZones ? 'يمكنك إضافة منطقة إشراف جديدة وتحديد المشرف والمحطات التابعة لها من زر (إضافة منطقة إشراف).' : 'لم يتم إسناد منطقة إشراف لحسابك بعد.'}</div>
                     </div>
-                    ${isAdmin ? `<button type="button" class="btn btn-success" onclick="window.openSupervisionZoneEditor('__new__')">➕ إضافة منطقة إشراف الآن</button>` : ''}
+                    ${canManageZones ? `<button type="button" class="btn btn-success" onclick="window.openSupervisionZoneEditor('__new__')">➕ إضافة منطقة إشراف الآن</button>` : ''}
                 </div>
             `;
             return;
@@ -22273,15 +22687,16 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             return;
         }
 
-        const supDisp = zone.supervisorName || getSupervisorDisplayName(zone.supervisor);
-        const startFormatted = formatIsoDateDisplay(zone.startDate);
-        const tenureDuration = calcTenureDaysText(zone.startDate, null);
+        const unassigned = isZoneUnassigned(zone);
+        const supDisp = unassigned ? 'غير مسندة (مشتركة لكل المشرفين لحين الإسناد)' : (zone.supervisorName || getSupervisorDisplayName(zone.supervisor));
+        const startFormatted = zone.startDate ? formatIsoDateDisplay(zone.startDate) : '—';
+        const tenureDuration = (!unassigned && zone.startDate) ? calcTenureDaysText(zone.startDate, null) : '';
         const history = Array.isArray(zone.supervisorHistory) && zone.supervisorHistory.length
             ? zone.supervisorHistory
-            : [{ supervisor: zone.supervisor, supervisorName: supDisp, startDate: zone.startDate, endDate: null }];
+            : (!unassigned ? [{ supervisor: zone.supervisor, supervisorName: supDisp, startDate: zone.startDate, endDate: null }] : []);
 
-        const historyHtml = history.map((h, idx) => {
-            const isCurr = !h.endDate || idx === history.length - 1;
+        const historyHtml = history.length ? history.map((h, idx) => {
+            const isCurr = !h.endDate && !unassigned && idx === history.length - 1;
             const hName = h.supervisorName || getSupervisorDisplayName(h.supervisor);
             const sTxt = formatIsoDateDisplay(h.startDate);
             const eTxt = h.endDate ? formatIsoDateDisplay(h.endDate) : 'حتى الآن';
@@ -22295,23 +22710,23 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                     ${dur ? `<span style="opacity:0.85;">(${dur})</span>` : ''}
                 </div>
             `;
-        }).join('');
+        }).join('') : `<div class="sup-tenure-item" style="color:#b45309; font-weight:700;">⚠️ لم يتم إسناد هذه المنطقة لمشرف بعد — تظهر وتُحتسب في تقييم جميع المشرفين لحين الإسناد.</div>`;
 
         bannerEl.innerHTML = `
             <div class="sup-zone-banner-top">
                 <div class="sup-zone-title-wrap">
                     <div class="sup-zone-main-title">
-                        <span>🛡️ ${zone.name || ('منطقة إشراف ' + supDisp)}</span>
+                        <span>🛡️ ${zone.name || 'منطقة إشراف'}</span>
                     </div>
                     <div class="sup-zone-meta-pills">
-                        <span class="sup-meta-pill">👤 المشرف المسؤول: ${supDisp}</span>
-                        <span class="sup-meta-pill tenure">📅 فترة عمل المشرف الحالي: من ${startFormatted} حتى الآن ${tenureDuration ? `(${tenureDuration})` : ''}</span>
+                        <span class="sup-meta-pill" ${unassigned ? 'style="background:#fef3c7; color:#92400e; border:1px solid #fde68a;"' : ''}>👤 المشرف المسؤول: ${supDisp}</span>
+                        ${!unassigned ? `<span class="sup-meta-pill tenure">📅 فترة عمل المشرف الحالي: من ${startFormatted} حتى الآن ${tenureDuration ? `(${tenureDuration})` : ''}</span>` : ''}
                         <span class="sup-meta-pill stations-cnt">🏭 عدد المحطات: ${(zone.stations || []).length} محطة</span>
                     </div>
                 </div>
-                ${isAdmin ? `
+                ${canManageZones ? `
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
-                    <button type="button" class="btn btn-outline" style="font-weight:700; border-color:#2563eb; color:#2563eb;" onclick="window.openReplaceZoneSupervisorModal('${zone.id}')">🔄 استبدال مشرف</button>
+                    <button type="button" class="btn btn-outline" style="font-weight:700; border-color:#2563eb; color:#2563eb;" onclick="window.openReplaceZoneSupervisorModal('${zone.id}')">${unassigned ? '➕ إسناد لمشرف' : '🔄 استبدال / تغيير المشرف'}</button>
                 </div>` : ''}
             </div>
             <div class="sup-history-timeline">
@@ -22649,8 +23064,8 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
 
     window.openSupervisionZoneEditor = function(zoneIdOrNew) {
         const current = appData.currentUser || {};
-        if (current.type !== 'admin') {
-            alert('⚠️ إضافة أو تعديل أو حذف مناطق الإشراف متاح بصلاحية المدير فقط.');
+        if (current.type !== 'admin' && current.type !== 'engineer' && current.type !== 'supervisor') {
+            alert('⚠️ إضافة أو تعديل أو حذف مناطق الإشراف متاح للمدير والمهندس والمشرف فقط.');
             return;
         }
         appData.editingSupervisionZoneId = zoneIdOrNew || '__new__';
@@ -22661,8 +23076,8 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
 
     window.openReplaceZoneSupervisorModal = function(zoneId) {
         const current = appData.currentUser || {};
-        if (current.type !== 'admin') {
-            alert('⚠️ استبدال المشرف متاح بصلاحية المدير فقط.');
+        if (current.type !== 'admin' && current.type !== 'engineer' && current.type !== 'supervisor') {
+            alert('⚠️ استبدال المشرف متاح للمدير والمهندس والمشرف فقط.');
             return;
         }
         const z = appData.supervisionZones && appData.supervisionZones[zoneId];
@@ -22673,24 +23088,21 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
 
         const supervisors = getSupervisorUsers();
         const supOwnerMap = getSupervisorOwnerZoneMap(zoneId);
-        const currSupDisp = z.supervisorName || getSupervisorDisplayName(z.supervisor);
+        const unassigned = isZoneUnassigned(z);
+        const currSupDisp = unassigned ? 'غير مسندة (مشتركة لكل المشرفين)' : (z.supervisorName || getSupervisorDisplayName(z.supervisor));
         const todayIso = getTodayIsoDate();
 
-        const availableSupervisors = supervisors.filter(u => {
-            if (u === z.supervisor) return false;
-            const dName = getSupervisorDisplayName(u);
-            return !supOwnerMap[String(u).toLowerCase()] && !supOwnerMap[String(dName).toLowerCase()];
-        });
-
-        const optionsHtml = '<option value="">-- اختر المشرف الجديد (غير المسجل بمنطقة أخرى) --</option>' +
+        const optionsHtml = '<option value="">-- اختر المشرف الجديد --</option>' +
+            (!unassigned ? '<option value="__unassign__">🔓 إلغاء الإسناد (جعل المنطقة غير مسندة - مشتركة للجميع)</option>' : '') +
             supervisors.map(u => {
                 const disp = getSupervisorDisplayName(u);
-                if (u === z.supervisor) {
+                if (!unassigned && u === z.supervisor) {
                     return `<option value="${u}" disabled>👤 ${disp} (${u}) — [المشرف الحالي لهذه المنطقة]</option>`;
                 }
-                const ownerInfo = supOwnerMap[String(u).toLowerCase()] || supOwnerMap[String(disp).toLowerCase()];
-                if (ownerInfo) {
-                    return `<option value="${u}" disabled>🔒 ${disp} (${u}) — [مسجل في: ${ownerInfo.zoneName}]</option>`;
+                const ownedList = supOwnerMap[String(u).toLowerCase()] || supOwnerMap[String(disp).toLowerCase()] || [];
+                if (ownedList.length > 0) {
+                    const zNames = ownedList.map(o => o.zoneName).join('، ');
+                    return `<option value="${u}">✅ ${disp} (${u}) — [يشرف حالياً على ${ownedList.length}: ${zNames}]</option>`;
                 }
                 return `<option value="${u}">✅ ${disp} (${u}) — [متاح]</option>`;
             }).join('');
@@ -22701,48 +23113,31 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         modalOverlay.innerHTML = `
             <div class="sup-replace-modal-card" style="background:#fff; border-radius:16px; width:100%; max-width:480px; box-shadow:0 20px 40px rgba(0,0,0,0.25); overflow:hidden; border:1px solid #e2e8f0; animation:fadeIn 0.2s ease;">
                 <div style="background:linear-gradient(135deg,#1e3a8a,#2563eb); color:#fff; padding:16px 20px; display:flex; align-items:center; justify-content:space-between;">
-                    <h3 style="margin:0; font-size:1.1rem; font-weight:800;">🔄 استبدال مشرف المنطقة</h3>
+                    <h3 style="margin:0; font-size:1.1rem; font-weight:800;">${unassigned ? '➕ إسناد المنطقة لمشرف' : '🔄 استبدال / تغيير مشرف المنطقة'}</h3>
                     <button type="button" onclick="document.getElementById('replace-zone-supervisor-modal').remove()" style="background:rgba(255,255,255,0.2); border:none; color:#fff; width:30px; height:30px; border-radius:8px; cursor:pointer; font-weight:800;">✕</button>
                 </div>
                 <div style="padding:20px;">
                     <div class="sup-replace-modal-info" style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px; margin-bottom:16px; font-size:0.9rem;">
-                        <div style="margin-bottom:6px; color:#334155;">🛡️ <b>المنطقة الحالية:</b> ${z.name || ('منطقة إشراف ' + currSupDisp)}</div>
-                        <div style="margin-bottom:6px; color:#334155;">👤 <b>المشرف الحالي:</b> <span style="color:#3b82f6; font-weight:700;">${currSupDisp}</span></div>
+                        <div style="margin-bottom:6px; color:#334155;">🛡️ <b>اسم المنطقة:</b> ${z.name || 'منطقة إشراف'} <small style="color:#64748b;">(يبقى الاسم كما هو دون تغيير)</small></div>
+                        <div style="margin-bottom:6px; color:#334155;">👤 <b>المشرف الحالي:</b> <span style="color:${unassigned ? '#d97706' : '#3b82f6'}; font-weight:700;">${currSupDisp}</span></div>
                         <div style="color:#64748b; font-size:0.82rem;">🏭 عدد محطات المنطقة: <b>${(z.stations || []).length} محطة</b> (تظل كما هي دون تغيير)</div>
                     </div>
 
-                    ${availableSupervisors.length === 0 ? `
-                        <div class="sup-rating-badge rating-poor" style="background:#fef2f2; border:1px solid #fecaca; color:#b91c1c; border-radius:10px; padding:10px 12px; margin-bottom:14px; font-size:0.85rem; font-weight:700;">
-                            ⚠️ لا يوجد حالياً مشرفون متاحون غير مسجلين بمناطق إشراف أخرى.
-                        </div>
-                    ` : ''}
-
                     <div style="margin-bottom:14px;">
-                        <label class="sup-replace-modal-label" style="display:block; font-weight:700; color:#1e293b; margin-bottom:6px; font-size:0.9rem;">👤 المشرف الجديد (غير مسجل بمنطقة أخرى)</label>
-                        <select id="replace-sup-modal-select" class="form-control" style="width:100%; font-weight:700;" onchange="
-                            var sel = this.value;
-                            var previewEl = document.getElementById('replace-sup-modal-zone-preview');
-                            if (previewEl) {
-                                var optTxt = this.options[this.selectedIndex] ? this.options[this.selectedIndex].text.replace(/^✅\\s*/, '').split(' (')[0] : '';
-                                previewEl.textContent = sel ? ('منطقة إشراف ' + optTxt) : '${z.name || ('منطقة إشراف ' + currSupDisp)}';
-                            }
-                        ">
+                        <label class="sup-replace-modal-label" style="display:block; font-weight:700; color:#1e293b; margin-bottom:6px; font-size:0.9rem;">👤 المشرف الجديد (يمكن للمشرف الإشراف على أكثر من منطقة)</label>
+                        <select id="replace-sup-modal-select" class="form-control" style="width:100%; font-weight:700;">
                             ${optionsHtml}
                         </select>
                     </div>
 
                     <div style="margin-bottom:14px;">
-                        <label class="sup-replace-modal-label" style="display:block; font-weight:700; color:#1e293b; margin-bottom:6px; font-size:0.9rem;">📅 تاريخ استبدال المشرف واستلام المنطقة</label>
+                        <label class="sup-replace-modal-label" style="display:block; font-weight:700; color:#1e293b; margin-bottom:6px; font-size:0.9rem;">📅 تاريخ الاستلام / الاستبدال (يُحتسب التقييم من هذا التاريخ)</label>
                         <input type="date" id="replace-sup-modal-date" class="form-control" value="${todayIso}" style="width:100%; font-weight:700;">
-                    </div>
-
-                    <div class="sup-replace-modal-preview" style="background:#eff6ff; border:1px dashed #93c5fd; border-radius:8px; padding:10px 12px; margin-bottom:18px; font-size:0.84rem; color:#1e3a8a;">
-                        🏷️ <b>اسم المنطقة بعد الاستبدال:</b> <span id="replace-sup-modal-zone-preview" style="font-weight:800;">${z.name || ('منطقة إشراف ' + currSupDisp)}</span>
                     </div>
 
                     <div style="display:flex; gap:10px; justify-content:flex-end;">
                         <button type="button" class="btn btn-outline" onclick="document.getElementById('replace-zone-supervisor-modal').remove()">إلغاء</button>
-                        <button type="button" id="replace-sup-modal-save-btn" class="btn btn-primary" style="font-weight:800;" onclick="window.confirmReplaceZoneSupervisor('${zoneId}')">💾 حفظ استبدال المشرف</button>
+                        <button type="button" id="replace-sup-modal-save-btn" class="btn btn-primary" style="font-weight:800;" onclick="window.confirmReplaceZoneSupervisor('${zoneId}')">💾 حفظ التغيير</button>
                     </div>
                 </div>
             </div>
@@ -22752,8 +23147,8 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
 
     window.confirmReplaceZoneSupervisor = function(zoneId) {
         const current = appData.currentUser || {};
-        if (current.type !== 'admin') {
-            alert('⚠️ استبدال المشرف متاح بصلاحية المدير فقط.');
+        if (current.type !== 'admin' && current.type !== 'engineer' && current.type !== 'supervisor') {
+            alert('⚠️ استبدال المشرف متاح للمدير والمهندس والمشرف فقط.');
             return;
         }
         const z = appData.supervisionZones && appData.supervisionZones[zoneId];
@@ -22763,82 +23158,81 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         const dateEl = document.getElementById('replace-sup-modal-date');
         const saveBtn = document.getElementById('replace-sup-modal-save-btn');
 
-        const newSup = selEl ? selEl.value.trim() : '';
-        if (!newSup) {
-            alert('⚠️ يرجى اختيار المشرف الجديد من القائمة.');
+        const newSupRaw = selEl ? selEl.value.trim() : '';
+        if (!newSupRaw) {
+            alert('⚠️ يرجى اختيار المشرف الجديد أو إلغاء الإسناد من القائمة.');
             return;
         }
-        if (newSup === z.supervisor) {
+        const isUnassignAction = (newSupRaw === '__unassign__');
+        const newSup = isUnassignAction ? '' : newSupRaw;
+
+        if (!isUnassignAction && newSup === z.supervisor) {
             alert('⚠️ هذا المشرف هو المشرف الحالي للمنطقة بالفعل.');
             return;
         }
 
-        const newDisp = getSupervisorDisplayName(newSup);
-        const supOwnerMap = getSupervisorOwnerZoneMap(zoneId);
-        const conflictZone = supOwnerMap[String(newSup).toLowerCase()] || supOwnerMap[String(newDisp).toLowerCase()];
-        if (conflictZone) {
-            alert(`❌ لا يمكن اختيار المشرف (${newDisp}) لأنه مسجل بالفعل في منطقة أخرى (${conflictZone.zoneName}).`);
-            return;
-        }
-
+        const newDisp = isUnassignAction ? '' : getSupervisorDisplayName(newSup);
         const repDate = (dateEl && dateEl.value) ? normalizeDateToIso(dateEl.value) : getTodayIsoDate();
-        const oldSupervisor = z.supervisor;
-        const currSupDisp = z.supervisorName || getSupervisorDisplayName(oldSupervisor);
+        const oldSupervisor = String(z.supervisor || '').trim();
+        const currSupDisp = oldSupervisor ? (z.supervisorName || getSupervisorDisplayName(oldSupervisor)) : '';
 
         let history = Array.isArray(z.supervisorHistory) && z.supervisorHistory.length
             ? JSON.parse(JSON.stringify(z.supervisorHistory))
-            : [{
+            : (oldSupervisor ? [{
                 supervisor: oldSupervisor,
                 supervisorName: currSupDisp,
                 startDate: normalizeDateToIso(z.startDate),
                 endDate: null
-            }];
+            }] : []);
 
-        if (history.length > 0) {
+        if (history.length > 0 && !history[history.length - 1].endDate) {
             history[history.length - 1].endDate = repDate;
         }
-        history.push({
-            supervisor: newSup,
-            supervisorName: newDisp,
-            startDate: repDate,
-            endDate: null
-        });
+        if (!isUnassignAction) {
+            history.push({
+                supervisor: newSup,
+                supervisorName: newDisp,
+                startDate: repDate,
+                endDate: null
+            });
+        }
 
         const updatedRecord = Object.assign({}, z, {
-            name: `منطقة إشراف ${newDisp}`,
+            // الاحتفاظ باسم المنطقة الحالي دون تغييره لاسم المشرف
+            name: z.name || getNextDefaultSupervisionZoneName(),
             supervisor: newSup,
             supervisorName: newDisp,
-            startDate: repDate,
+            startDate: isUnassignAction ? '' : repDate,
             supervisorHistory: history,
             updatedAt: getStandardDateTime().full
         });
 
         if (saveBtn) {
             saveBtn.disabled = true;
-            saveBtn.textContent = '⏳ جاري الاستبدال...';
-        }
-
-        if (oldSupervisor && oldSupervisor !== newSup) {
-            saveSupervisorStations(oldSupervisor, []).catch(() => {});
+            saveBtn.textContent = '⏳ جاري الحفظ...';
         }
 
         saveSupervisionZoneRecord(updatedRecord).then(() => {
             const modal = document.getElementById('replace-zone-supervisor-modal');
             if (modal) modal.remove();
-            alert(`✅ تم استبدال المشرف بنجاح إلى (${newDisp}) وتحديث اسم المنطقة إلى (${updatedRecord.name}).`);
+            if (isUnassignAction) {
+                alert(`✅ تم إلغاء إسناد (${updatedRecord.name}) — أصبحت غير مسندة وتظهر لجميع المشرفين لحين الإسناد.`);
+            } else {
+                alert(`✅ تم إسناد (${updatedRecord.name}) بنجاح إلى المشرف (${newDisp}) اعتباراً من ${repDate}.`);
+            }
             renderSupervisorDashboard();
         }).catch(() => {
             const modal = document.getElementById('replace-zone-supervisor-modal');
             if (modal) modal.remove();
-            alert(`✅ تم استبدال المشرف محلياً إلى (${newDisp}).`);
+            alert(isUnassignAction ? `✅ تم إلغاء الإسناد محلياً.` : `✅ تم تحديث المشرف محلياً إلى (${newDisp}).`);
             renderSupervisorDashboard();
         });
     };
 
     window.confirmDeleteSupervisionZone = function(zoneId) {
         const current = appData.currentUser || {};
-        if (current.type !== 'admin') {
-            alert('⚠️ حذف منطقة الإشراف متاح بصلاحية المدير فقط.');
+        if (current.type !== 'admin' && current.type !== 'engineer' && current.type !== 'supervisor') {
+            alert('⚠️ حذف منطقة الإشراف متاح للمدير والمهندس والمشرف فقط.');
             return;
         }
         const z = appData.supervisionZones && appData.supervisionZones[zoneId];
@@ -22865,16 +23259,18 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         const current = appData.currentUser;
         if (!current) return;
         const isAdmin = current.type === 'admin';
+        const isSupervisor = current.type === 'supervisor';
         const isStaffView = (current.type === 'admin' || current.type === 'engineer');
+        const canManageZones = (isAdmin || current.type === 'engineer' || isSupervisor);
 
         const addZoneBtn = document.getElementById('supervisor-add-zone-btn');
-        if (addZoneBtn) addZoneBtn.style.display = isAdmin ? 'inline-block' : 'none';
+        if (addZoneBtn) addZoneBtn.style.display = canManageZones ? 'inline-block' : 'none';
 
         const editBtn = document.getElementById('supervisor-edit-stations-btn');
-        if (editBtn) editBtn.style.display = isAdmin ? 'inline-block' : 'none';
+        if (editBtn) editBtn.style.display = canManageZones ? 'inline-block' : 'none';
 
         const historyBtn = document.getElementById('supervisor-history-btn');
-        if (historyBtn) historyBtn.style.display = isStaffView ? 'inline-block' : 'none';
+        if (historyBtn) historyBtn.style.display = (isStaffView || isSupervisor) ? 'inline-block' : 'none';
 
         const autoPdfBanner = document.getElementById('supervisor-auto-pdf-banner');
         if (autoPdfBanner && !isAdmin) autoPdfBanner.style.display = 'none';
@@ -22894,38 +23290,35 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             const wrapper = document.getElementById('supervisor-target-wrapper');
             const sel = document.getElementById('supervisor-target-select');
 
-            let visibleZones = zones;
-            // أولوية العرض دائماً لمنطقة المشرف الحالي عند فتح الشاشة
-            const ownZone = zones.find(z => typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, current));
-            if (ownZone) appData.selectedSupervisionZoneId = ownZone.id;
+            // المدير والمهندس والمشرف يمكنهم اختيار أي منطقة إشراف
+            const visibleZones = (isStaffView || isSupervisor)
+                ? zones
+                : zones.filter(z => z && z.id !== 'zone_all_stations' && (isZoneUnassigned(z) || (typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, current))));
+
             if (sel) {
                 if (visibleZones.length === 0) {
                     sel.innerHTML = '<option value="">لا توجد منطقة إشراف مسندة</option>';
                     appData.selectedSupervisionZoneId = '';
                 } else {
                     sel.innerHTML = visibleZones.map(z => {
-                        const supName = z.supervisorName || getSupervisorDisplayName(z.supervisor);
-                        return `<option value="${z.id}">${z.name} — (${supName} | ${(z.stations || []).length} محطة)</option>`;
+                        const supLabel = z.id === 'zone_all_stations'
+                            ? 'بدون مشرف محدد'
+                            : (isZoneUnassigned(z) ? 'غير مسندة - مشتركة' : (z.supervisorName || getSupervisorDisplayName(z.supervisor)));
+                        return `<option value="${z.id}">${z.name} — (${supLabel} | ${(z.stations || []).length} محطة)</option>`;
                     }).join('');
+
                     if (appData.selectedSupervisionZoneId && visibleZones.some(z => z.id === appData.selectedSupervisionZoneId)) {
                         sel.value = appData.selectedSupervisionZoneId;
                     } else {
-                        sel.value = visibleZones[0].id;
+                        const firstOwn = visibleZones.find(z => typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, current));
+                        sel.value = (firstOwn ? firstOwn.id : visibleZones[0].id);
                         appData.selectedSupervisionZoneId = sel.value;
                     }
                 }
-                sel.disabled = (!isStaffView && visibleZones.length <= 1);
+                sel.disabled = (!isStaffView && !isSupervisor && visibleZones.length <= 1);
             }
             if (wrapper) {
                 wrapper.style.display = 'block';
-            }
-
-            const selectedZone = getSelectedSupervisionZone();
-            renderZoneInfoBanner(selectedZone);
-
-            if (!selectedZone) {
-                renderSupervisorKpiAndTables({ empty: true });
-                return;
             }
 
             let targetYear, targetMonthIndex;
@@ -22937,6 +23330,14 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                 const now = new Date();
                 targetYear = now.getFullYear();
                 targetMonthIndex = now.getMonth();
+            }
+
+            const selectedZone = getSelectedSupervisionZone();
+            renderZoneInfoBanner(selectedZone);
+
+            if (!selectedZone) {
+                renderSupervisorKpiAndTables({ empty: true });
+                return;
             }
 
             computeZoneMonthlyAndWeeklyEvaluation(selectedZone, targetYear, targetMonthIndex).then(evalData => {
@@ -23036,7 +23437,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
 
         const assignSel = document.getElementById('supervisor-assign-select');
         const curSupUsername = assignSel ? assignSel.value : '';
-        const curSupDisp = curSupUsername ? getSupervisorDisplayName(curSupUsername) : 'المشرف المحدد';
+        const curSupDisp = curSupUsername ? getSupervisorDisplayName(curSupUsername) : 'غير مسندة (مشتركة)';
 
         const allStations = Object.values(appData.stations || {}).filter(s => s && s.name).sort((a, b) => String(a.name).localeCompare(String(b.name), 'ar'));
         const totalCount = allStations.length;
@@ -23133,15 +23534,15 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         bindSupervisorHandlers();
         const current = appData.currentUser;
         if (!current) return;
-        if (current.type !== 'admin') {
-            alert('⚠️ إدارة مناطق الإشراف (إضافة / تعديل / حذف) متاحة بصلاحية المدير فقط.');
+        if (current.type !== 'admin' && current.type !== 'engineer' && current.type !== 'supervisor') {
+            alert('⚠️ إدارة مناطق الإشراف (إضافة / تعديل / حذف) متاحة للمدير والمهندس والمشرف فقط.');
             showScreen('supervisor-dashboard');
             return;
         }
 
         ensureSupervisorPrerequisitesLoaded().then(() => loadSupervisionZones()).then(() => {
             // archive disabled
-            const zones = getSupervisionZonesList();
+            const zones = getSupervisionZonesList().filter(z => z && z.id && z.id !== 'zone_all_stations');
             const tabsContainer = document.getElementById('sup-zones-tabs-container');
             const deleteBtn = document.getElementById('supervisor-delete-zone-btn');
             const formTitle = document.getElementById('sup-zone-form-title');
@@ -23149,8 +23550,9 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             const zoneNameInp = document.getElementById('supervisor-zone-name-input');
             const replaceDateInp = document.getElementById('supervisor-replace-date-input');
 
-            if (!appData.editingSupervisionZoneId) {
-                appData.editingSupervisionZoneId = appData.selectedSupervisionZoneId || (zones[0] ? zones[0].id : '__new__');
+            if (!appData.editingSupervisionZoneId || appData.editingSupervisionZoneId === 'zone_all_stations') {
+                const preferred = (appData.selectedSupervisionZoneId && appData.selectedSupervisionZoneId !== 'zone_all_stations') ? appData.selectedSupervisionZoneId : '';
+                appData.editingSupervisionZoneId = preferred || (zones[0] ? zones[0].id : '__new__');
             }
             if (appData.editingSupervisionZoneId !== '__new__' && !zones.some(z => z.id === appData.editingSupervisionZoneId)) {
                 appData.editingSupervisionZoneId = zones[0] ? zones[0].id : '__new__';
@@ -23163,7 +23565,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             if (tabsContainer) {
                 let tHtml = zones.map(z => {
                     const active = !isNew && z.id === appData.editingSupervisionZoneId;
-                    const supDisp = z.supervisorName || getSupervisorDisplayName(z.supervisor);
+                    const supDisp = isZoneUnassigned(z) ? 'غير مسندة' : (z.supervisorName || getSupervisorDisplayName(z.supervisor));
                     return `<button type="button" class="sup-zone-tab-btn ${active ? 'active' : ''}" onclick="window.selectSupervisionZoneForEdit('${z.id}')">🛡️ ${z.name} <small style="opacity:0.85;">(${supDisp} • ${(z.stations || []).length} محطة)</small></button>`;
                 }).join('');
                 tHtml += `<button type="button" class="sup-zone-tab-btn add-new ${isNew ? 'active' : ''}" onclick="window.selectSupervisionZoneForEdit('__new__')">➕ منطقة إشراف جديدة</button>`;
@@ -23179,15 +23581,16 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                 formTitle.textContent = isNew ? '➕ إضافة منطقة إشراف جديدة' : `✏️ تعديل بيانات (${editingZone.name})`;
             }
 
-            // تعبئة قائمة المستخدمين المشرفين (مع منع اختيار مشرف مسجل بمنطقة أخرى)
+            // تعبئة قائمة المستخدمين المشرفين (متاح اختيار أي مشرف حتى لو يشرف على مناطق أخرى، أو تركها غير مسندة)
             const supervisors = getSupervisorUsers();
             const supOwnerMap = getSupervisorOwnerZoneMap(isNew ? null : (editingZone ? editingZone.id : null));
             if (assignSel) {
-                assignSel.innerHTML = '<option value="">-- اختر المشرف من قائمة المشرفين (غير المسجلين بمنطقة أخرى) --</option>' + supervisors.map(u => {
+                assignSel.innerHTML = '<option value="">-- بدون مشرف (غير مسندة — تظهر وتُحتسب لجميع المشرفين) --</option>' + supervisors.map(u => {
                     const disp = getSupervisorDisplayName(u);
-                    const ownerInfo = supOwnerMap[String(u).toLowerCase()] || supOwnerMap[String(disp).toLowerCase()];
-                    if (ownerInfo) {
-                        return `<option value="${u}" disabled>🔒 ${disp} (${u}) — [مسجل في: ${ownerInfo.zoneName}]</option>`;
+                    const ownedList = supOwnerMap[String(u).toLowerCase()] || supOwnerMap[String(disp).toLowerCase()] || [];
+                    if (ownedList.length > 0) {
+                        const zNames = ownedList.map(o => o.zoneName).join('، ');
+                        return `<option value="${u}">✅ ${disp} (${u}) — [يشرف على ${ownedList.length}: ${zNames}]</option>`;
                     }
                     return `<option value="${u}">✅ ${disp} (${u})</option>`;
                 }).join('');
@@ -23196,22 +23599,11 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             // تهيئة بيانات النموذج عند فتح المنطقة لأول مرة
             if (!appData.tempZoneSelectedStations) {
                 if (isNew) {
-                    const availableSups = supervisors.filter(u => {
-                        const d = getSupervisorDisplayName(u);
-                        return !supOwnerMap[String(u).toLowerCase()] && !supOwnerMap[String(d).toLowerCase()];
-                    });
-                    const defaultSup = availableSups[0] || '';
-                    if (assignSel) assignSel.value = defaultSup;
-                    const disp = defaultSup ? getSupervisorDisplayName(defaultSup) : '';
-                    if (zoneNameInp) zoneNameInp.value = disp ? `منطقة إشراف ${disp}` : 'منطقة إشراف ';
+                    if (assignSel) assignSel.value = '';
+                    if (zoneNameInp) zoneNameInp.value = getNextDefaultSupervisionZoneName();
                     if (replaceDateInp) replaceDateInp.value = getTodayIsoDate();
                     appData.tempZoneSelectedStations = new Set();
-                    appData.tempZoneHistory = defaultSup ? [{
-                        supervisor: defaultSup,
-                        supervisorName: disp,
-                        startDate: getTodayIsoDate(),
-                        endDate: null
-                    }] : [];
+                    appData.tempZoneHistory = [];
                 } else if (editingZone) {
                     if (assignSel) {
                         if (editingZone.supervisor && !supervisors.includes(editingZone.supervisor)) {
@@ -23222,18 +23614,18 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                         }
                         assignSel.value = editingZone.supervisor || '';
                     }
-                    if (zoneNameInp) zoneNameInp.value = editingZone.name || `منطقة إشراف ${getSupervisorDisplayName(editingZone.supervisor)}`;
-                    if (replaceDateInp) replaceDateInp.value = normalizeDateToIso(editingZone.startDate);
+                    if (zoneNameInp) zoneNameInp.value = editingZone.name || getNextDefaultSupervisionZoneName();
+                    if (replaceDateInp) replaceDateInp.value = editingZone.startDate ? normalizeDateToIso(editingZone.startDate) : getTodayIsoDate();
                     appData.tempZoneSelectedStations = new Set(editingZone.stations || []);
                     appData.tempZoneHistory = JSON.parse(JSON.stringify(
                         (Array.isArray(editingZone.supervisorHistory) && editingZone.supervisorHistory.length)
                             ? editingZone.supervisorHistory
-                            : [{
+                            : (editingZone.supervisor ? [{
                                 supervisor: editingZone.supervisor,
                                 supervisorName: editingZone.supervisorName || getSupervisorDisplayName(editingZone.supervisor),
                                 startDate: normalizeDateToIso(editingZone.startDate),
                                 endDate: null
-                            }]
+                            }] : [])
                     ));
                 }
             }
@@ -23295,16 +23687,12 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             if (appData.lastSupervisorEvalData) renderSupervisorKpiAndTables(appData.lastSupervisorEvalData);
         });
 
-        // عند تغيير المشرف في شاشة إضافة/تعديل المنطقة: يتحدث اسم المنطقة تلقائياً لـ "منطقة إشراف [اسم المشرف]" ويتحدث سجل الاستبدال
+        // عند تغيير المشرف في شاشة إضافة/تعديل المنطقة: يحتفظ باسم المنطقة دون تغييره لاسم المشرف ويتحدث سجل فترات الإشراف
         const assignSel = document.getElementById('supervisor-assign-select');
         if (assignSel) assignSel.addEventListener('change', () => {
             const newSup = assignSel.value;
             const newDisp = newSup ? getSupervisorDisplayName(newSup) : '';
-            const zoneNameInp = document.getElementById('supervisor-zone-name-input');
             const replaceDateInp = document.getElementById('supervisor-replace-date-input');
-            if (zoneNameInp && newDisp) {
-                zoneNameInp.value = `منطقة إشراف ${newDisp}`;
-            }
             const isNew = appData.editingSupervisionZoneId === '__new__';
             const editingZone = !isNew && appData.supervisionZones ? appData.supervisionZones[appData.editingSupervisionZoneId] : null;
             const repDate = (replaceDateInp && replaceDateInp.value) ? normalizeDateToIso(replaceDateInp.value) : getTodayIsoDate();
@@ -23320,17 +23708,24 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                 const baseHist = JSON.parse(JSON.stringify(
                     (Array.isArray(editingZone.supervisorHistory) && editingZone.supervisorHistory.length)
                         ? editingZone.supervisorHistory
-                        : [{
+                        : (editingZone.supervisor ? [{
                             supervisor: editingZone.supervisor,
                             supervisorName: editingZone.supervisorName || getSupervisorDisplayName(editingZone.supervisor),
                             startDate: normalizeDateToIso(editingZone.startDate),
                             endDate: null
-                        }]
+                        }] : [])
                 ));
-                if (newSup && newSup !== editingZone.supervisor) {
+                if (!newSup) {
+                    // إلغاء إسناد المنطقة: غلق الفترة المفتوحة بتاريخ اليوم
                     const todayIso = getTodayIsoDate();
                     if (replaceDateInp) replaceDateInp.value = todayIso;
-                    if (baseHist.length > 0) {
+                    if (baseHist.length > 0 && !baseHist[baseHist.length - 1].endDate) {
+                        baseHist[baseHist.length - 1].endDate = todayIso;
+                    }
+                } else if (newSup !== editingZone.supervisor) {
+                    const todayIso = getTodayIsoDate();
+                    if (replaceDateInp) replaceDateInp.value = todayIso;
+                    if (baseHist.length > 0 && !baseHist[baseHist.length - 1].endDate) {
                         baseHist[baseHist.length - 1].endDate = todayIso;
                     }
                     baseHist.push({
@@ -23394,21 +23789,17 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         const btnSave = document.getElementById('supervisor-save-assignments');
         if (btnSave) btnSave.addEventListener('click', () => {
             const current = appData.currentUser || {};
-            if (current.type !== 'admin') {
-                alert('⚠️ حفظ أو تعديل منطقة الإشراف متاح بصلاحية المدير فقط.');
+            if (current.type !== 'admin' && current.type !== 'engineer' && current.type !== 'supervisor') {
+                alert('⚠️ حفظ أو تعديل منطقة الإشراف متاح للمدير والمهندس والمشرف فقط.');
                 return;
             }
             const supSel = document.getElementById('supervisor-assign-select');
             const nameInp = document.getElementById('supervisor-zone-name-input');
             const dateInp = document.getElementById('supervisor-replace-date-input');
 
-            const supervisor = (supSel && supSel.value.trim()) || (appData.editingSupervisionZoneId !== '__new__' && appData.supervisionZones[appData.editingSupervisionZoneId] ? appData.supervisionZones[appData.editingSupervisionZoneId].supervisor : '');
-            if (!supervisor) {
-                alert('⚠️ يرجى اختيار اسم المشرف من قائمة المستخدمين المشرفين.');
-                return;
-            }
-            const supDisp = getSupervisorDisplayName(supervisor);
-            const zoneName = (nameInp && nameInp.value.trim()) ? nameInp.value.trim() : `منطقة إشراف ${supDisp}`;
+            const supervisor = supSel ? supSel.value.trim() : '';
+            const supDisp = supervisor ? getSupervisorDisplayName(supervisor) : '';
+            const zoneName = (nameInp && nameInp.value.trim()) ? nameInp.value.trim() : getNextDefaultSupervisionZoneName();
             const startDate = (dateInp && dateInp.value) ? normalizeDateToIso(dateInp.value) : getTodayIsoDate();
             const stations = Array.from(appData.tempZoneSelectedStations || []);
 
@@ -23418,32 +23809,62 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
 
             const isNew = appData.editingSupervisionZoneId === '__new__';
             const zoneId = isNew ? ('zone_' + Date.now()) : appData.editingSupervisionZoneId;
+            const prevZone = (!isNew && appData.supervisionZones) ? appData.supervisionZones[zoneId] : null;
 
-            // التحقق من عدم تسجيل المشرف في منطقة إشراف أخرى
-            const supOwnerMap = getSupervisorOwnerZoneMap(isNew ? null : zoneId);
-            const supConflict = supOwnerMap[String(supervisor).toLowerCase()] || supOwnerMap[String(supDisp).toLowerCase()];
-            if (supConflict) {
-                alert(`❌ المشرف "${supDisp}" مسجل بالفعل في (${supConflict.zoneName}). لا يمكن تسجيل مشرف في أكثر من منطقة إشراف.`);
-                return;
+            // بناء سجل فترات الإشراف (مع دعم عدم الإسناد وتعدد المناطق للمشرف)
+            let history = Array.isArray(appData.tempZoneHistory) ? JSON.parse(JSON.stringify(appData.tempZoneHistory)) : [];
+            if (supervisor) {
+                if (!history.length) {
+                    history = [{ supervisor, supervisorName: supDisp, startDate, endDate: null }];
+                } else {
+                    const last = history[history.length - 1];
+                    if (last.supervisor === supervisor && !last.endDate) {
+                        last.supervisorName = supDisp;
+                        last.startDate = startDate;
+                        last.endDate = null;
+                    } else {
+                        if (!last.endDate) last.endDate = startDate;
+                        history.push({ supervisor, supervisorName: supDisp, startDate, endDate: null });
+                    }
+                }
+            } else {
+                if (history.length > 0 && !history[history.length - 1].endDate) {
+                    history[history.length - 1].endDate = startDate;
+                }
             }
 
-            // المحطات التابعة لمنطقة أخرى ستُنقل مع مشغليها بعد عرض شاشة التأكيد.
-
-            let history = Array.isArray(appData.tempZoneHistory) && appData.tempZoneHistory.length
-                ? appData.tempZoneHistory
-                : [{ supervisor, supervisorName: supDisp, startDate, endDate: null }];
-            history[history.length - 1].supervisor = supervisor;
-            history[history.length - 1].supervisorName = supDisp;
-            history[history.length - 1].startDate = startDate;
-            history[history.length - 1].endDate = null;
+            // تحديث سجل تغيّر المحطات (stationsLog)
+            const todayIso = getTodayIsoDate();
+            const prevStations = (prevZone && Array.isArray(prevZone.stations)) ? prevZone.stations : [];
+            const stationsLog = (prevZone && Array.isArray(prevZone.stationsLog))
+                ? JSON.parse(JSON.stringify(prevZone.stationsLog))
+                : prevStations.map(st => ({ station: st, addedAt: (prevZone && prevZone.startDate) ? normalizeDateToIso(prevZone.startDate) : todayIso, removedAt: null }));
+            stations.forEach(st => {
+                if (!prevStations.includes(st)) {
+                    stationsLog.push({ station: st, addedAt: todayIso, removedAt: null });
+                }
+            });
+            prevStations.forEach(st => {
+                if (!stations.includes(st)) {
+                    for (let i = stationsLog.length - 1; i >= 0; i--) {
+                        if (stationsLog[i].station === st && !stationsLog[i].removedAt) {
+                            stationsLog[i].removedAt = todayIso;
+                            break;
+                        }
+                    }
+                }
+            });
 
             const record = {
                 id: zoneId,
                 name: zoneName,
+                nameCustom: true,
+                legacyNameMigrated: true,
                 supervisor,
                 supervisorName: supDisp,
-                startDate,
+                startDate: supervisor ? startDate : '',
                 stations,
+                stationsLog,
                 supervisorHistory: history,
                 updatedAt: getStandardDateTime().full
             };
@@ -23548,7 +23969,8 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
     }
 
     function wasZoneOwnedByUserInMonth(zone, user, year, monthIndex) {
-        if (!zone || !user) return false;
+        if (!zone || !user || zone.id === 'zone_all_stations') return false;
+        if (isZoneUnassigned(zone)) return true;
         if (isZoneOwnedByUser(zone, user)) return true;
         const norm = s => String(s || '').trim().toLowerCase();
         const uName = norm(user.username || user.id || user.name);
@@ -23570,9 +23992,11 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
 
     function getZoneSupervisorForMonth(zone, year, monthIndex) {
         if (!zone) return 'غير محدد';
+        if (zone.id === 'zone_all_stations') return 'بدون مشرف محدد';
         const lastDay = new Date(year, monthIndex + 1, 0).getDate();
         const refDate = new Date(year, monthIndex, Math.min(28, lastDay));
-        return getZoneSupervisorAtDate(zone, refDate) || zone.supervisorName || getSupervisorDisplayName(zone.supervisor);
+        const info = getZoneSupervisorInfoAtDate(zone, refDate);
+        return info.isUnassigned ? 'غير مسندة (مشتركة)' : info.supervisorName;
     }
 
     function buildSupPdfBlob(pages) {
@@ -24723,6 +25147,215 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         box.style.display = isHidden ? 'block' : 'none';
     };
 
+    window.switchSupResultsTab = function(tabName) {
+        const activeTab = (tabName === 'zones') ? 'zones' : 'supervisors';
+        appData.supResultsActiveTab = activeTab;
+        const pSup = document.getElementById('sup-results-panel-supervisors');
+        const pZones = document.getElementById('sup-results-panel-zones');
+        const bSup = document.getElementById('sup-results-tab-btn-supervisors');
+        const bZones = document.getElementById('sup-results-tab-btn-zones');
+        if (pSup) pSup.style.display = (activeTab === 'supervisors') ? 'block' : 'none';
+        if (pZones) pZones.style.display = (activeTab === 'zones') ? 'block' : 'none';
+        if (bSup) bSup.classList.toggle('active', activeTab === 'supervisors');
+        if (bZones) bZones.classList.toggle('active', activeTab === 'zones');
+    };
+
+    window.selectSupervisorInResultsEval = function(supKey) {
+        const sel = document.getElementById('sup-results-supervisor-select');
+        if (sel) sel.value = supKey || 'all';
+        appData.supResultsSelectedSupervisor = supKey || 'all';
+        window.switchSupResultsTab('supervisors');
+        window.onSupResultsSupervisorSelectChange();
+    };
+
+    window.onSupResultsSupervisorSelectChange = function() {
+        const sel = document.getElementById('sup-results-supervisor-select');
+        if (sel) appData.supResultsSelectedSupervisor = sel.value || 'all';
+        const cache = appData._lastSupResultsSupEvalCache;
+        if (cache) renderSupResultsSupervisorEvalHTML(cache.supSummaries, cache.monthLbl, cache.isStaffView);
+    };
+
+    function renderSupResultsSupervisorEvalHTML(supSummaries, monthLbl, isStaffView) {
+        const contentEl = document.getElementById('sup-results-supervisor-eval-content');
+        const titleEl = document.getElementById('sup-results-sup-panel-title');
+        if (!contentEl) return;
+
+        const selectedKey = appData.supResultsSelectedSupervisor || (isStaffView ? 'all' : ((appData.currentUser && (appData.currentUser.username || appData.currentUser.name)) || 'all'));
+        const validSups = (supSummaries || []).filter(s => s && !s.empty && s.overall).sort((a, b) => (b.overall.score || 0) - (a.overall.score || 0));
+
+        if (!validSups.length) {
+            contentEl.innerHTML = `<div style="text-align:center; padding:28px; color:#64748b; font-weight:700;">⚠️ لا توجد بيانات تقييم مشرفين لشهر ${monthLbl}</div>`;
+            return;
+        }
+
+        // عرض ملخص كل المشرفين
+        if (isStaffView && selectedKey === 'all') {
+            if (titleEl) titleEl.textContent = `🧑‍💼 تقييم جميع المشرفين — شهر ${monthLbl} (مرجّح بعدد المحطات)`;
+            contentEl.innerHTML = `
+                <div class="sup-eval-table-wrap">
+                    <table class="sup-eval-table">
+                        <thead>
+                            <tr>
+                                <th style="width:45px;">#</th>
+                                <th style="text-align:right;">المشرف</th>
+                                <th style="text-align:right;">مناطق الإشراف المحتسبة</th>
+                                <th>إجمالي المحطات</th>
+                                <th>التمام (30%)</th>
+                                <th>الفحص (30%)</th>
+                                <th>الاعتماد (20%)</th>
+                                <th>الاستهلاك (20%)</th>
+                                <th>التقييم الإجمالي</th>
+                                <th>التفاصيل</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${validSups.map((s, sIdx) => {
+                                const ov = s.overall;
+                                const rating = getRatingBadgeInfo(ov.score);
+                                const safeSup = String(s.supervisor || '').replace(/'/g, "\\'");
+                                const zBadges = (s.zoneBreakdowns || []).map(b =>
+                                    `<span style="display:inline-block; margin:2px; padding:2px 7px; border-radius:6px; font-size:0.75rem; font-weight:700; background:${b.isUnassigned ? '#fef3c7' : '#e0f2fe'}; color:${b.isUnassigned ? '#92400e' : '#0369a1'};">${b.zoneName} (${b.stationCount}${b.isUnassigned ? ' - غير مسندة' : ''})</span>`
+                                ).join('');
+                                return `
+                                    <tr>
+                                        <td style="font-weight:800;">${sIdx + 1}</td>
+                                        <td style="text-align:right; font-weight:800;">👤 ${s.supervisorName}</td>
+                                        <td style="text-align:right;">${zBadges}</td>
+                                        <td style="font-weight:800;">${ov.totalStations} محطة</td>
+                                        <td style="font-weight:700; color:${getScoreColorHex(ov.shiftPct)};" dir="ltr">${ov.shiftPct}%</td>
+                                        <td style="font-weight:700; color:${getScoreColorHex(ov.inspPct)};" dir="ltr">${ov.inspPct}%</td>
+                                        <td style="font-weight:700; color:${getScoreColorHex(ov.apprPct)};" dir="ltr">${ov.apprPct}%</td>
+                                        <td style="font-weight:700; color:${getScoreColorHex(ov.consPct)};" dir="ltr">${ov.consPct}%</td>
+                                        <td><span class="${rating.cls}" style="display:inline-block; padding:4px 10px; border-radius:8px; font-weight:900; background:${rating.bg}; color:${rating.color};" dir="ltr">${ov.score !== null ? ov.score + '%' : '-'} (${rating.text})</span></td>
+                                        <td><button type="button" class="btn btn-outline" style="padding:4px 10px; font-size:0.78rem; font-weight:700;" onclick="window.selectSupervisorInResultsEval('${safeSup}')">👁️ التفاصيل</button></td>
+                                    </tr>
+                                `;
+                            }).join('')}
+                        </tbody>
+                    </table>
+                </div>
+            `;
+            return;
+        }
+
+        // عرض تفصيلي لمشرف واحد
+        const target = validSups.find(s => String(s.supervisor || '').toLowerCase() === String(selectedKey || '').toLowerCase()) || validSups[0];
+        if (!target) {
+            contentEl.innerHTML = `<div style="text-align:center; padding:24px; color:#64748b;">لا توجد بيانات لهذا المشرف في شهر ${monthLbl}</div>`;
+            return;
+        }
+        const ov = target.overall;
+        const rating = getRatingBadgeInfo(ov.score);
+        const bds = target.zoneBreakdowns || [];
+        const assignedCnt = bds.filter(b => !b.isUnassigned).length;
+        const unassignedCnt = bds.filter(b => b.isUnassigned).length;
+        if (titleEl) titleEl.textContent = `🧑‍💼 تقييم المشرف: ${target.supervisorName} — شهر ${monthLbl}`;
+
+        contentEl.innerHTML = `
+            <div class="sup-results-self-card" style="margin-bottom:14px;">
+                <div class="sup-results-self-top">
+                    <div>
+                        <div style="font-size:0.84rem; color:#fdebd0; font-weight:700; margin-bottom:4px;">🧑‍💼 التقييم الشهري للمشرف (مرجّح بعدد المحطات خلال فترة الإشراف)</div>
+                        <div style="font-size:1.22rem; font-weight:900; display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+                            <span>👤 ${target.supervisorName}</span>
+                            <span style="background:rgba(255,255,255,0.18); padding:3px 12px; border-radius:999px; font-size:0.86rem;">🗂️ مناطق مسندة: ${assignedCnt}</span>
+                            ${unassignedCnt > 0 ? `<span style="background:rgba(254,243,199,0.28); padding:3px 12px; border-radius:999px; font-size:0.86rem;">⚠️ غير مسندة: ${unassignedCnt}</span>` : ''}
+                            <span style="background:rgba(255,255,255,0.18); padding:3px 12px; border-radius:999px; font-size:0.86rem;">🏭 ${ov.totalStations} محطة</span>
+                            <span style="background:rgba(255,255,255,0.18); padding:3px 12px; border-radius:999px; font-size:0.86rem;">📅 ${monthLbl}</span>
+                        </div>
+                    </div>
+                    <div class="sup-self-score-box" style="background:#ffffff; color:#0f2942; padding:10px 18px; border-radius:12px; text-align:center; min-width:130px; box-shadow:0 4px 12px rgba(0,0,0,0.15);">
+                        <div class="sup-self-score-label" style="font-size:0.75rem; font-weight:800; color:#475569;">الدرجة النهائية</div>
+                        <div style="font-size:1.55rem; font-weight:900; color:${ov.score !== null ? getScoreColorHex(ov.score) : '#64748b'};" dir="ltr">${ov.score !== null ? ov.score + '%' : 'لم يبدأ'}</div>
+                        <div style="font-size:0.78rem; font-weight:800; color:${rating.color};">${rating.text}</div>
+                    </div>
+                </div>
+                <div class="sup-results-self-kpis">
+                    <div class="sup-results-self-kpi-item">
+                        <div style="font-size:0.78rem; color:#d6eaf8;">🕒 التمام اليومي (30%)</div>
+                        <div style="font-size:1.1rem; font-weight:900; margin-top:2px;" dir="ltr">${ov.shiftPct}% <small style="font-size:0.8rem; opacity:0.9;">(${ov.shiftPts}/30)</small></div>
+                    </div>
+                    <div class="sup-results-self-kpi-item">
+                        <div style="font-size:0.78rem; color:#d6eaf8;">📋 الفحص الأسبوعي (30%)</div>
+                        <div style="font-size:1.1rem; font-weight:900; margin-top:2px;" dir="ltr">${ov.inspPct}% <small style="font-size:0.8rem; opacity:0.9;">(${ov.inspPts}/30)</small></div>
+                    </div>
+                    <div class="sup-results-self-kpi-item">
+                        <div style="font-size:0.78rem; color:#d6eaf8;">✅ اعتماد الفحص (20%)</div>
+                        <div style="font-size:1.1rem; font-weight:900; margin-top:2px;" dir="ltr">${ov.apprPct}% <small style="font-size:0.8rem; opacity:0.9;">(${ov.apprPts}/20)</small></div>
+                    </div>
+                    <div class="sup-results-self-kpi-item">
+                        <div style="font-size:0.78rem; color:#d6eaf8;">🔢 تسجيل الاستهلاكات (20%)</div>
+                        <div style="font-size:1.1rem; font-weight:900; margin-top:2px;" dir="ltr">${ov.consPct}% <small style="font-size:0.8rem; opacity:0.9;">(${ov.consPts}/20)</small></div>
+                    </div>
+                </div>
+            </div>
+
+            <div style="font-weight:800; margin:12px 0 8px; color:#1e293b;">📍 تفصيل مناطق الإشراف الداخلة في تقييم المشرف:</div>
+            <div class="sup-eval-table-wrap" style="margin-bottom:16px;">
+                <table class="sup-eval-table">
+                    <thead>
+                        <tr>
+                            <th style="text-align:right;">منطقة الإشراف</th>
+                            <th>الحالة</th>
+                            <th>عدد المحطات (الوزن)</th>
+                            <th>الأسابيع المحتسبة</th>
+                            <th>التمام (30%)</th>
+                            <th>الفحص (30%)</th>
+                            <th>الاعتماد (20%)</th>
+                            <th>الاستهلاك (20%)</th>
+                            <th>تقييم المنطقة</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${bds.map(b => `
+                            <tr>
+                                <td style="text-align:right; font-weight:800;">🛡️ ${b.zoneName}</td>
+                                <td>${b.isUnassigned
+                                    ? '<span style="background:#fef3c7; color:#92400e; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">غير مسندة (مشتركة)</span>'
+                                    : (b.isPartialUnassigned
+                                        ? '<span style="background:#e0f2fe; color:#0369a1; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">مسندة جزئياً</span>'
+                                        : '<span style="background:#dcfce7; color:#15803d; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">مسندة للمشرف</span>')}</td>
+                                <td style="font-weight:800;">${b.stationCount} محطة</td>
+                                <td>${b.matchedWeeksCount} / ${b.totalWeeksCount}</td>
+                                <td dir="ltr" style="font-weight:700; color:${getScoreColorHex(b.shiftPct)};">${b.shiftPct}%</td>
+                                <td dir="ltr" style="font-weight:700; color:${getScoreColorHex(b.inspPct)};">${b.inspPct}%</td>
+                                <td dir="ltr" style="font-weight:700; color:${getScoreColorHex(b.apprPct)};">${b.apprPct}%</td>
+                                <td dir="ltr" style="font-weight:700; color:${getScoreColorHex(b.consPct)};">${b.consPct}%</td>
+                                <td dir="ltr" style="font-weight:900; color:${getScoreColorHex(b.score)};">${b.score}%</td>
+                            </tr>
+                        `).join('')}
+                    </tbody>
+                </table>
+            </div>
+
+            ${(target.weeks && target.weeks.length) ? `
+                <div style="font-weight:800; margin:12px 0 8px; color:#1e293b;">🗓️ أداء المشرف أسبوعياً:</div>
+                <div class="sup-weeks-grid">
+                    ${target.weeks.map(w => {
+                        const bInfo = getRatingBadgeInfo(w.totalScore);
+                        return `
+                            <div class="sup-week-card">
+                                <div class="sup-week-head">
+                                    <div>
+                                        <div class="sup-week-title">${w.weekLabel}</div>
+                                        <div class="sup-week-dates">🗓️ ${w.dateRangeLabel} (${w.totalStations} محطة)</div>
+                                    </div>
+                                    <div class="sup-week-score-badge ${bInfo.cls}" style="background:${bInfo.bg}; color:${bInfo.color};" dir="ltr">${w.totalScore !== null ? w.totalScore + '%' : '-'}</div>
+                                </div>
+                                <div style="display:flex; gap:8px; flex-wrap:wrap; font-size:0.78rem; margin-top:6px;">
+                                    <span>🕒 تمام: <b dir="ltr">${w.shiftPct}%</b></span>
+                                    <span>📋 فحص: <b dir="ltr">${w.inspPct}%</b></span>
+                                    <span>✅ اعتماد: <b dir="ltr">${w.apprPct}%</b></span>
+                                    <span>🔢 استهلاك: <b dir="ltr">${w.consPct}%</b></span>
+                                </div>
+                            </div>
+                        `;
+                    }).join('')}
+                </div>
+            ` : ''}
+        `;
+    }
+
     // ==================== عرض شاشة النتائج (للمدير والمهندس والمشرف نفسه) ====================
     window.renderSupervisorHistory = function() {
         bindSupervisorHandlers();
@@ -24732,11 +25365,14 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         const isStaffView = (current.type === 'admin' || current.type === 'engineer');
         const isSupervisor = (current.type === 'supervisor');
 
-        if (!isStaffView) {
-            alert('هذه الصفحة متاحة للمدير والمهندس فقط');
+        if (!isStaffView && !isSupervisor) {
+            alert('هذه الصفحة متاحة للمدير والمهندس والمشرف فقط');
             showScreen('supervisor-dashboard');
             return;
         }
+
+        // تفعيل التابة الافتراضية (تقييم المشرفين) أو التابة المختارة حالياً
+        window.switchSupResultsTab(appData.supResultsActiveTab || 'supervisors');
 
         // إظهار زر الحفظ الجماعي في Google Drive للمدير فقط وإخفاء شريط تقسيمة Drive
         const saveAllDriveBtn = document.getElementById('sup-results-save-all-drive');
@@ -24761,6 +25397,10 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         const listTitleEl = document.getElementById('sup-results-list-title');
         const badgesEl = document.getElementById('sup-results-summary-badges');
         const statusEl = document.getElementById('sup-hist-status');
+        const supEvalContentEl = document.getElementById('sup-results-supervisor-eval-content');
+        if (supEvalContentEl) {
+            supEvalContentEl.innerHTML = '<div style="text-align:center; padding:24px; color:#64748b; font-weight:700;">⏳ جاري احتساب تقييم المشرفين لشهر ' + monthLbl + '...</div>';
+        }
 
         if (listTitleEl) {
             listTitleEl.textContent = isSupervisor
@@ -24891,6 +25531,37 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                     <span class="sup-stat-delayed" style="color:#d97706; white-space:nowrap;">● (${delayedCnt}/${totalCnt})</span>
                 </div>
             `;
+
+            // تعبئة تابة تقييم المشرفين المنفصلة داخل شاشة النتائج
+            if (typeof computeSupervisorOverallEvaluation === 'function') {
+                const targetSupUsers = isStaffView
+                    ? getSupervisorUsers()
+                    : [current.username || current.name || ''].filter(Boolean);
+                const supSummaries = await Promise.all(targetSupUsers.map(u => computeSupervisorOverallEvaluation(u, parts.year, parts.monthIndex)));
+                appData._lastSupResultsSupEvalCache = { supSummaries, monthLbl, isStaffView };
+
+                const supSel = document.getElementById('sup-results-supervisor-select');
+                const supSelWrap = document.getElementById('sup-results-sup-select-wrap');
+                if (supSel) {
+                    if (isStaffView) {
+                        if (supSelWrap) supSelWrap.style.display = 'flex';
+                        supSel.innerHTML = '<option value="all">👥 ملخص جميع المشرفين</option>' +
+                            targetSupUsers.map(u => `<option value="${u}">👤 ${getSupervisorDisplayName(u)}</option>`).join('');
+                        const prevSel = appData.supResultsSelectedSupervisor || 'all';
+                        supSel.value = Array.from(supSel.options).some(o => o.value === prevSel) ? prevSel : 'all';
+                        appData.supResultsSelectedSupervisor = supSel.value;
+                        supSel.disabled = false;
+                    } else {
+                        if (supSelWrap) supSelWrap.style.display = 'none';
+                        const myKey = current.username || current.name || '';
+                        supSel.innerHTML = `<option value="${myKey}">👤 ${getSupervisorDisplayName(myKey)}</option>`;
+                        supSel.value = myKey;
+                        appData.supResultsSelectedSupervisor = myKey;
+                        supSel.disabled = true;
+                    }
+                }
+                renderSupResultsSupervisorEvalHTML(supSummaries, monthLbl, isStaffView);
+            }
 
             // رسم بطاقات المناطق وبجانب كل منطقة زر معاينة PDF وزر إصدار PDF + جدول نتائج محطات المنطقة (بنفس عرض شاشة المشرف الرئيسية)
             let cardsHtml = '';
@@ -36706,16 +37377,19 @@ window.addEventListener('offline', function() {
         const attZoneSel = document.getElementById('serki-attendance-zone-select');
         const attScreen = document.getElementById('serki-attendance-screen');
         const domSelId = (attScreen && attScreen.classList.contains('active') && attZoneSel && attZoneSel.value) ? String(attZoneSel.value) : '';
-        const selId = domSelId || ((window.appData && window.appData.selectedSupervisionZoneId) ? String(window.appData.selectedSupervisionZoneId) : '');
+        const rawAppSel = (window.appData && window.appData.selectedSupervisionZoneId) ? String(window.appData.selectedSupervisionZoneId) : '';
+        const selId = domSelId || (rawAppSel.startsWith('sup_eval::') ? '' : rawAppSel);
         let z = selId ? (zones.find(x => x && x.id === selId) || null) : null;
         // في سركي الحضور لا نعتمد على منطقة "كافة المحطات" الشاملة، بل على منطقة إشراف فعلية
         if (!z || z.id === 'zone_all_stations') {
             const realZones = zones.filter(x => x && x.id && x.id !== 'zone_all_stations');
             let own = null;
             const user = (window.appData && window.appData.currentUser) || null;
-            if (user && realZones.length && typeof isZoneOwnedByUser === 'function') {
+            if (user && realZones.length) {
                 own = realZones.find(x => {
-                    try { return isZoneOwnedByUser(x, user); } catch (_) { return false; }
+                    try { return (typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(x, user)); } catch (_) { return false; }
+                }) || realZones.find(x => {
+                    try { return (typeof isZoneUnassigned === 'function' && isZoneUnassigned(x)); } catch (_) { return false; }
                 }) || null;
             }
             z = own || realZones[0] || z || null;
@@ -36791,17 +37465,91 @@ window.addEventListener('offline', function() {
         if (canManageSerkiSettings()) return true;
         const u = getCurrentUser();
         const zone = getAllSupervisionZones().find(z => z && String(z.id) === String(zoneId));
-        return !!(u && zone && typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(zone, u));
+        if (!zone) return false;
+        if (typeof isZoneUnassigned === 'function' && isZoneUnassigned(zone)) return true;
+        return !!(u && typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(zone, u));
     }
+
+    function getSerkiZonesForSupervisorFilter(supFilterVal) {
+        const realZones = getAllSupervisionZones().filter(z => z && z.id && z.id !== 'zone_all_stations');
+        const val = String(supFilterVal || 'all').trim();
+        if (!val || val === 'all') return realZones;
+        if (val === '__unassigned__') {
+            return realZones.filter(z => typeof isZoneUnassigned === 'function' && isZoneUnassigned(z));
+        }
+        return realZones.filter(z => {
+            if (typeof isZoneUnassigned === 'function' && isZoneUnassigned(z)) return true;
+            return typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, { username: val, name: val });
+        });
+    }
+
+    function populateSerkiSupervisorFilter(selectId) {
+        const sel = document.getElementById(selectId);
+        if (!sel) return 'all';
+        const u = getCurrentUser();
+        const isMgr = isSerkiManager();
+        const prevVal = sel.value;
+        const realZones = getAllSupervisionZones().filter(z => z && z.id && z.id !== 'zone_all_stations');
+        const supervisors = (typeof getSupervisorUsers === 'function') ? getSupervisorUsers() : [];
+        const unassignedCount = realZones.filter(z => typeof isZoneUnassigned === 'function' && isZoneUnassigned(z)).length;
+
+        const canSelectAnySup = isMgr || (u && ['supervisor', 'مشرف'].includes(String(u.type || u.role || '').toLowerCase().trim()));
+        sel.innerHTML = '';
+        if (canSelectAnySup) {
+            const allOpt = document.createElement('option');
+            allOpt.value = 'all';
+            allOpt.textContent = `👥 كل المشرفين (${realZones.length} منطقة)`;
+            sel.appendChild(allOpt);
+
+            supervisors.forEach(supKey => {
+                const disp = (typeof getSupervisorDisplayName === 'function') ? getSupervisorDisplayName(supKey) : supKey;
+                const cnt = realZones.filter(z => typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, { username: supKey, name: supKey })).length;
+                const opt = document.createElement('option');
+                opt.value = supKey;
+                opt.textContent = `👤 ${disp} (${cnt} منطقة${unassignedCount > 0 ? ' + ' + unassignedCount + ' غير مسندة' : ''})`;
+                sel.appendChild(opt);
+            });
+
+            if (unassignedCount > 0) {
+                const unOpt = document.createElement('option');
+                unOpt.value = '__unassigned__';
+                unOpt.textContent = `⚠️ مناطق غير مسندة فقط (${unassignedCount})`;
+                sel.appendChild(unOpt);
+            }
+
+            sel.disabled = false;
+            const myKey = String((u && (u.username || u.name)) || '').trim();
+            if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
+                sel.value = prevVal;
+            } else if (!isMgr && myKey && Array.from(sel.options).some(o => o.value === myKey)) {
+                sel.value = myKey;
+            } else {
+                sel.value = 'all';
+            }
+        } else {
+            const myKey = String((u && (u.username || u.name)) || '').trim();
+            const myDisp = (typeof getSupervisorDisplayName === 'function') ? getSupervisorDisplayName(myKey) : (myKey || 'المشرف الحالي');
+            const myCnt = realZones.filter(z => typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, u)).length;
+            const opt = document.createElement('option');
+            opt.value = myKey || 'all';
+            opt.textContent = `👤 ${myDisp} (${myCnt} منطقة${unassignedCount > 0 ? ' + ' + unassignedCount + ' غير مسندة' : ''})`;
+            sel.appendChild(opt);
+            sel.value = opt.value;
+            sel.disabled = true;
+        }
+        return sel.value;
+    }
+
     function enforceSerkiSettingsZone() {
+        const supVal = populateSerkiSupervisorFilter('serki-settings-supervisor-select');
         const sel = document.getElementById('serki-settings-zone-select');
         if (!sel) return;
         const prevValue = sel.value;
-        const zones = getAllSupervisionZones().filter(z => z && z.id && z.id !== 'zone_all_stations');
-        const allowed = canManageSerkiSettings() ? zones : zones.filter(z => canEditSerkiZone(z.id));
+        const filteredZones = getSerkiZonesForSupervisorFilter(supVal);
+        const allowed = canManageSerkiSettings() ? filteredZones : filteredZones.filter(z => canEditSerkiZone(z.id));
         sel.innerHTML = '';
         if (allowed.length) {
-            // خيار عرض كل المشغلين في كل المناطق (للبحث بالاسم ثم التعديل/التحويل)
+            // خيار عرض كل المشغلين في المناطق المعروضة (للبحث بالاسم ثم التعديل/التحويل)
             const allOpt = document.createElement('option');
             allOpt.value = SERKI_ALL_ZONES;
             allOpt.textContent = '👥 كل المشغلين (كافة المناطق)';
@@ -36810,7 +37558,8 @@ window.addEventListener('offline', function() {
         allowed.forEach(z => {
             const opt = document.createElement('option');
             opt.value = z.id;
-            opt.textContent = z.name || z.supervisorName || z.id;
+            const unTag = (typeof isZoneUnassigned === 'function' && isZoneUnassigned(z)) ? ' — [غير مسندة]' : (z.supervisorName ? ` — (${z.supervisorName})` : '');
+            opt.textContent = (z.name || z.id) + unTag;
             sel.appendChild(opt);
         });
         const current = window.appData && window.appData.selectedSupervisionZoneId;
@@ -36819,7 +37568,7 @@ window.addEventListener('offline', function() {
             sel.value = prevValue === SERKI_ALL_ZONES ? SERKI_ALL_ZONES : chosen.id;
             window.appData.selectedSupervisionZoneId = chosen.id;
         }
-        sel.disabled = !canManageSerkiSettings();
+        sel.disabled = (!canManageSerkiSettings() && allowed.length <= 1);
         const tools = document.getElementById('serki-admin-excel-tools');
         if (tools) {
             // زر الإضافة يبقى متاحاً للمشرف داخل منطقته، وأدوات إكسيل للمدير فقط.
@@ -37426,25 +38175,38 @@ function saveOperatorsForSpecificZone(targetZoneId, list) {
     }
 
     // تعبئة قائمة اختيار المناطق في شاشتي السركي والإعدادات
-    function populateZoneDropdown(selectId) {
+    function populateZoneDropdown(selectId, supFilterVal) {
         const sel = document.getElementById(selectId);
         if (!sel) return;
-        const zones = getAllSupervisionZones().filter(z => z && z.id && z.id !== 'zone_all_stations');
+        const supSel = (selectId === 'serki-attendance-zone-select')
+            ? document.getElementById('serki-attendance-supervisor-select')
+            : (selectId === 'serki-settings-zone-select' ? document.getElementById('serki-settings-supervisor-select') : null);
+        const activeSupFilter = (typeof supFilterVal !== 'undefined') ? supFilterVal : (supSel ? supSel.value : 'all');
+        const zones = getSerkiZonesForSupervisorFilter(activeSupFilter);
         const currentZoneId = getZoneId();
 
         sel.innerHTML = '';
         if (zones.length === 0) {
-            sel.innerHTML = '<option value="">لا توجد مناطق مسجلة</option>';
+            sel.innerHTML = '<option value="">لا توجد مناطق إشراف لهذا المشرف</option>';
             return;
         }
 
+        let matched = false;
         zones.forEach(z => {
             const opt = document.createElement('option');
             opt.value = z.id;
-            opt.textContent = z.name || (`منطقة إشراف ${z.supervisorName || ''}`);
-            if (z.id === currentZoneId) opt.selected = true;
+            const unTag = (typeof isZoneUnassigned === 'function' && isZoneUnassigned(z)) ? ' (غير مسندة)' : (z.supervisorName ? ` (${z.supervisorName})` : '');
+            opt.textContent = (z.name || 'منطقة إشراف') + unTag;
+            if (z.id === currentZoneId) {
+                opt.selected = true;
+                matched = true;
+            }
             sel.appendChild(opt);
         });
+        if (!matched && zones[0]) {
+            sel.value = zones[0].id;
+            if (window.appData) window.appData.selectedSupervisionZoneId = zones[0].id;
+        }
     }
 
     // تعبئة قائمة المناطق (ZONE) في نموذج المشغل لتسهيل فرز المحطات
@@ -37952,12 +38714,16 @@ function saveOperatorsForSpecificZone(targetZoneId, list) {
     // ------------------------------------------
     window.openSerkiAttendanceScreen = function() { ensureSerkiBaseData(openSerkiAttendanceScreenImpl); };
     function openSerkiAttendanceScreenImpl() {
+        const supFilterVal = populateSerkiSupervisorFilter('serki-attendance-supervisor-select');
+        const filteredZones = getSerkiZonesForSupervisorFilter(supFilterVal);
+        const curId = (window.appData && window.appData.selectedSupervisionZoneId) || '';
+        if (!filteredZones.some(z => z.id === curId) && filteredZones[0] && window.appData) {
+            window.appData.selectedSupervisionZoneId = filteredZones[0].id;
+        }
+        populateZoneDropdown('serki-attendance-zone-select', supFilterVal);
+
         const titleSpan = document.getElementById('serki-attendance-zone-name');
         if (titleSpan) titleSpan.textContent = getZoneName();
-
-        const ownZone = getAllSupervisionZones().find(z => z && z.id !== 'zone_all_stations' && typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, getCurrentUser()));
-        if (ownZone && window.appData) window.appData.selectedSupervisionZoneId = ownZone.id;
-        populateZoneDropdown('serki-attendance-zone-select');
 
         const dateInp = document.getElementById('serki-attendance-date');
         if (dateInp && !dateInp.value) {
@@ -39904,6 +40670,46 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
         if (gotoSettingsFromAtt && !gotoSettingsFromAtt._serkiBound) {
             gotoSettingsFromAtt._serkiBound = true;
             gotoSettingsFromAtt.addEventListener('click', () => window.openSerkiSettingsScreen());
+        }
+
+        // فلتر المشرف في شاشة إعدادات السركي (يُحدّث قائمة مناطق الإشراف تلقائياً)
+        const settingsSupSel = document.getElementById('serki-settings-supervisor-select');
+        if (settingsSupSel && !settingsSupSel._serkiBound) {
+            settingsSupSel._serkiBound = true;
+            settingsSupSel.addEventListener('change', () => {
+                enforceSerkiSettingsZone();
+                const zSel = document.getElementById('serki-settings-zone-select');
+                const titleSpan = document.getElementById('serki-settings-zone-name');
+                if (titleSpan) titleSpan.textContent = getZoneName();
+                if (zSel && zSel.value === SERKI_ALL_ZONES) {
+                    refreshSerkiSettingsOperators();
+                } else {
+                    loadRemoteOperators(() => { renderOperatorsTable(); });
+                }
+            });
+        }
+
+        // فلتر المشرف في شاشة سركي الحضور (يُحدّث قائمة مناطق الإشراف تلقائياً)
+        const attSupSel = document.getElementById('serki-attendance-supervisor-select');
+        if (attSupSel && !attSupSel._serkiBound) {
+            attSupSel._serkiBound = true;
+            attSupSel.addEventListener('change', () => {
+                if (serkiGuardContext(() => {}, () => attSupSel.dispatchEvent(new Event('change')))) return;
+                populateZoneDropdown('serki-attendance-zone-select', attSupSel.value);
+                const zSel = document.getElementById('serki-attendance-zone-select');
+                if (zSel && zSel.value && window.appData) {
+                    window.appData.selectedSupervisionZoneId = zSel.value;
+                }
+                const titleSpan = document.getElementById('serki-attendance-zone-name');
+                if (titleSpan) titleSpan.textContent = getZoneName();
+                const dateInp = document.getElementById('serki-attendance-date');
+                const dateStr = (dateInp && dateInp.value) ? dateInp.value : getTodayDateString();
+                loadRemoteOperators(() => {
+                    loadRemoteAttendance(dateStr, () => {
+                        renderAttendanceTable(dateStr);
+                    });
+                });
+            });
         }
 
         // اختيار المنطقة من شاشة إعدادات السركي
