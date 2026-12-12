@@ -1638,6 +1638,34 @@
             }
         }
 
+        #login-btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 44px;
+            transition: opacity 0.2s ease, transform 0.15s ease;
+        }
+        #login-btn.is-loading {
+            opacity: 0.92;
+            cursor: wait !important;
+            pointer-events: none;
+        }
+        .login-spinner {
+            display: inline-block;
+            width: 22px;
+            height: 22px;
+            border: 3px solid rgba(255, 255, 255, 0.28);
+            border-top-color: #ffffff;
+            border-right-color: rgba(255, 255, 255, 0.85);
+            border-radius: 50%;
+            animation: loginSpin 0.72s cubic-bezier(0.55, 0.15, 0.45, 0.85) infinite;
+            box-sizing: border-box;
+        }
+        @keyframes loginSpin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
         .station-details { 
             display: grid; 
             gap: 10px; 
@@ -9436,8 +9464,11 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                         </div>
                     </div>
                     <div style="display:flex; gap:10px; flex-wrap:wrap; align-items:center;">
+                        <select id="serki-view-supervisor-select" style="padding:8px 12px; border-radius:8px; border:1.5px solid #94a3b8; font-weight:700; font-size:0.9rem; background:#fff; min-width:210px;">
+                            <option value="">-- اختر المشرف أو كل المشرفين --</option>
+                        </select>
                         <button type="button" class="btn btn-primary" id="serki-view-refresh-btn" style="padding:8px 16px; font-weight:700; display:inline-flex; align-items:center; gap:6px;">
-                            <span>🔄</span> تحديث البيانات
+                            <span>🔄</span> عرض
                         </button>
                         <button type="button" class="btn btn-outline" id="back-to-hub-from-serki-view" onclick="showScreen('reports-hub')" style="font-weight:700;">عودة للسجلات</button>
                     </div>
@@ -12757,7 +12788,7 @@ function updateNetworkStatus() {
     }
 
     // منطق زر الدخول
-    if(loginBtn) {
+    if(loginBtn && !loginBtn.classList.contains('is-loading')) {
         const hasUsers = appData.users && Object.keys(appData.users).length > 0;
         if (navigator.onLine || hasUsers) {
             loginBtn.disabled = false;
@@ -14600,6 +14631,14 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             }
 
             if (screenId === 'supervisor-dashboard') {
+                const uType = appData.currentUser ? appData.currentUser.type : '';
+                const isStaff = (uType === 'admin' || uType === 'engineer');
+                const selEl = document.getElementById('supervisor-target-select');
+                if (isStaff && (!selEl || !selEl.value)) {
+                    alert('⚠️ يرجى اختيار منطقة الإشراف أو المشرف أولاً ثم الضغط على تحديث');
+                    finishRefresh();
+                    return;
+                }
                 loadStations(function() {
                     const monthInput = document.getElementById('supervisor-month');
                     let monthKey;
@@ -14609,17 +14648,18 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                         const now = new Date();
                         monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
                     }
+                    if (isStaff) appData._supDashManualTriggered = true;
                     if (appData.evaluationAggregates) delete appData.evaluationAggregates[monthKey];
                     if (typeof loadEvaluationAggregates === 'function') {
                         loadEvaluationAggregates(monthKey).then(() => {
-                            if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard();
+                            if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard(true);
                             finishRefresh();
                         }).catch(() => {
-                            if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard();
+                            if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard(true);
                             finishRefresh();
                         });
                     } else {
-                        if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard();
+                        if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard(true);
                         finishRefresh();
                     }
                 }, { forceReload: true });
@@ -14929,25 +14969,35 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 }
             }
             if(screenId === 'supervisor-dashboard') {
-                loadStations(function() { 
-                    const monthInput = document.getElementById('supervisor-month');
-                    let monthKey;
-                    if (monthInput && monthInput.value) {
-                        monthKey = monthInput.value;
-                    } else {
-                        const now = new Date();
-                        monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-                    }
-                    if (typeof loadEvaluationAggregates === 'function') {
-                        loadEvaluationAggregates(monthKey).then(() => {
-                            if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard();
-                        }).catch(() => {
-                            if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard();
-                        });
-                    } else {
-                        if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard();
-                    }
-                });
+                const uType = appData.currentUser ? appData.currentUser.type : '';
+                const isStaff = (uType === 'admin' || uType === 'engineer');
+                if (isStaff) {
+                    // للمدير والمهندس: عدم تحميل أي محطة أو منطقة تلقائياً حتى يختار المنطقة ويضغط على "تحديث"
+                    appData.selectedSupervisionZoneId = '';
+                    appData._supDashManualTriggered = false;
+                    appData.lastSupervisorEvalData = null;
+                    if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard(false);
+                } else {
+                    loadStations(function() { 
+                        const monthInput = document.getElementById('supervisor-month');
+                        let monthKey;
+                        if (monthInput && monthInput.value) {
+                            monthKey = monthInput.value;
+                        } else {
+                            const now = new Date();
+                            monthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+                        }
+                        if (typeof loadEvaluationAggregates === 'function') {
+                            loadEvaluationAggregates(monthKey).then(() => {
+                                if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard(true);
+                            }).catch(() => {
+                                if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard(true);
+                            });
+                        } else {
+                            if (typeof renderSupervisorDashboard === 'function') renderSupervisorDashboard(true);
+                        }
+                    });
+                }
             }
             if(screenId === 'supervisor-stations') {
                 loadStations(function() { 
@@ -15102,12 +15152,24 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             // جلب بيانات هذا المستخدم فقط من Firebase (~200 بايت) بدلاً من تحميل جدول كل المستخدمين
             if (navigator.onLine) {
                 const origTxt = loginBtnEl ? loginBtnEl.textContent : 'دخول';
-                if (loginBtnEl) { loginBtnEl.disabled = true; loginBtnEl.textContent = 'جاري التحقق...'; }
+                const setLoginLoading = (loading) => {
+                    if (!loginBtnEl) return;
+                    if (loading) {
+                        loginBtnEl.disabled = true;
+                        loginBtnEl.classList.add('is-loading');
+                        loginBtnEl.innerHTML = '<span class="login-spinner" aria-label="جاري التحميل"></span>';
+                    } else {
+                        loginBtnEl.classList.remove('is-loading');
+                        loginBtnEl.disabled = false;
+                        loginBtnEl.textContent = origTxt;
+                    }
+                };
+                setLoginLoading(true);
                 db.ref('users/' + u).once('value').then(snap => {
-                    if (loginBtnEl) { loginBtnEl.disabled = false; loginBtnEl.textContent = origTxt; }
+                    setLoginLoading(false);
                     proceedWithUser(snap.val() || (appData.users && appData.users[u]) || null);
                 }).catch(() => {
-                    if (loginBtnEl) { loginBtnEl.disabled = false; loginBtnEl.textContent = origTxt; }
+                    setLoginLoading(false);
                     proceedWithUser((appData.users && appData.users[u]) || null);
                 });
             } else {
@@ -21071,7 +21133,22 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
 
     function getSupervisorUsers() {
         const users = appData.users || {};
-        return Object.keys(users).filter(u => users[u] && users[u].type === 'supervisor' && users[u].active !== false).sort((a, b) => a.localeCompare(b, 'ar'));
+        const supSet = new Set();
+        Object.keys(users).forEach(u => {
+            if (users[u] && users[u].type === 'supervisor' && users[u].active !== false) {
+                supSet.add(u);
+            }
+        });
+        // تضمين أي مشرف مسجل على مناطق الإشراف كاحتياط (حتى لو في وضع الأوفلاين)
+        if (appData.supervisionZones && typeof appData.supervisionZones === 'object') {
+            Object.values(appData.supervisionZones).forEach(z => {
+                if (z && z.supervisor && String(z.supervisor).trim()) {
+                    const sk = String(z.supervisor).trim();
+                    if (!users[sk] || users[sk].active !== false) supSet.add(sk);
+                }
+            });
+        }
+        return Array.from(supSet).sort((a, b) => a.localeCompare(b, 'ar'));
     }
 
     function calculateApprovalPerformanceData(targetYear, targetMonthIndex, stations, applyCutoff) {
@@ -21449,15 +21526,16 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         }
     }
 
-    function ensureSupervisorPrerequisitesLoaded() {
+    function ensureSupervisorPrerequisitesLoaded(opts) {
+        const options = opts || {};
         const tasks = [];
-        if ((!appData.users || Object.keys(appData.users).length === 0) && typeof loadUsers === 'function') {
+        if (!appData.allUsersLoadedInSession && typeof loadUsers === 'function') {
             tasks.push(new Promise(res => { try { loadUsers(() => res()); } catch (_) { res(); } }));
         }
         if ((!appData.userProfiles || Object.keys(appData.userProfiles).length === 0) && typeof loadUserProfiles === 'function') {
             tasks.push(new Promise(res => { try { loadUserProfiles(() => res()); } catch (_) { res(); } }));
         }
-        if ((!appData.operationHistory || appData.operationHistory.length === 0) && typeof loadHistory === 'function') {
+        if (!options.skipHistory && (!appData.operationHistory || appData.operationHistory.length === 0) && typeof loadHistory === 'function') {
             tasks.push(new Promise(res => { try { loadHistory(() => res()); } catch (_) { res(); } }));
         }
         return Promise.all(tasks);
@@ -23068,8 +23146,14 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             if (barInsp) barInsp.style.width = '0%';
             if (barAppr) barAppr.style.width = '0%';
             if (barCons) barCons.style.width = '0%';
-            if (weeksEl) weeksEl.innerHTML = '<div style="text-align:center; padding:20px; color:#64748b;">لا توجد محطات مضافة في منطقة الإشراف هذه</div>';
-            if (summaryEl) summaryEl.innerHTML = '<div style="text-align:center; padding:20px; color:#64748b;">يرجى إضافة محطات لمنطقة الإشراف لعرض التقييم</div>';
+            const emptyMsg = (evalData && evalData.awaitingSelection)
+                ? '📍 يرجى اختيار منطقة الإشراف / المشرف وتحديد الشهر ثم الضغط على زر «🔄 تحديث» لتحميل التقييم'
+                : 'لا توجد محطات مضافة في منطقة الإشراف هذه';
+            const emptySubMsg = (evalData && evalData.awaitingSelection)
+                ? 'لم يتم تحميل أي محطات بعد — اضغط «🔄 تحديث» بعد اختيار المنطقة لعرض التفاصيل'
+                : 'يرجى إضافة محطات لمنطقة الإشراف لعرض التقييم';
+            if (weeksEl) weeksEl.innerHTML = `<div style="text-align:center; padding:24px; color:#1e40af; background:#eff6ff; border:1px dashed #93c5fd; border-radius:10px; font-weight:700;">${emptyMsg}</div>`;
+            if (summaryEl) summaryEl.innerHTML = `<div style="text-align:center; padding:20px; color:#64748b; font-weight:600;">${emptySubMsg}</div>`;
             if (filterBarEl) filterBarEl.innerHTML = '';
             const bmb = document.getElementById('sup-back-to-month-btn'); if (bmb) bmb.style.display = 'none';
             return;
@@ -23543,7 +23627,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         });
     };
 
-    window.renderSupervisorDashboard = function() {
+    window.renderSupervisorDashboard = function(triggerLoad = false) {
         bindSupervisorHandlers();
         const current = appData.currentUser;
         if (!current) return;
@@ -23570,7 +23654,8 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             monthInput.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
         }
 
-        ensureSupervisorPrerequisitesLoaded().then(() => loadSupervisionZones()).then(() => {
+        const skipHistOnOpen = isStaffView && (!triggerLoad || !appData._supDashManualTriggered);
+        ensureSupervisorPrerequisitesLoaded({ skipHistory: skipHistOnOpen }).then(() => loadSupervisionZones()).then(() => {
             // archive disabled
             if (typeof checkAndRunAutoDay2SupervisorPdfs === 'function') {
                 checkAndRunAutoDay2SupervisorPdfs();
@@ -23589,25 +23674,44 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                     sel.innerHTML = '<option value="">لا توجد منطقة إشراف مسندة</option>';
                     appData.selectedSupervisionZoneId = '';
                 } else {
-                    sel.innerHTML = visibleZones.map(z => {
+                    const optionsHtml = visibleZones.map(z => {
                         const supLabel = z.id === 'zone_all_stations'
                             ? 'بدون مشرف محدد'
                             : (isZoneUnassigned(z) ? 'غير مسندة - مشتركة' : (z.supervisorName || getSupervisorDisplayName(z.supervisor)));
                         return `<option value="${z.id}">${z.name} — (${supLabel} | ${(z.stations || []).length} محطة)</option>`;
                     }).join('');
 
-                    if (appData.selectedSupervisionZoneId && visibleZones.some(z => z.id === appData.selectedSupervisionZoneId)) {
-                        sel.value = appData.selectedSupervisionZoneId;
+                    if (isStaffView) {
+                        sel.innerHTML = '<option value="">-- اختر منطقة الإشراف / المشرف ثم اضغط تحديث --</option>' + optionsHtml;
+                        if (appData.selectedSupervisionZoneId && visibleZones.some(z => z.id === appData.selectedSupervisionZoneId)) {
+                            sel.value = appData.selectedSupervisionZoneId;
+                        } else {
+                            sel.value = '';
+                            appData.selectedSupervisionZoneId = '';
+                        }
                     } else {
-                        const firstOwn = visibleZones.find(z => typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, current));
-                        sel.value = (firstOwn ? firstOwn.id : visibleZones[0].id);
-                        appData.selectedSupervisionZoneId = sel.value;
+                        sel.innerHTML = optionsHtml;
+                        if (appData.selectedSupervisionZoneId && visibleZones.some(z => z.id === appData.selectedSupervisionZoneId)) {
+                            sel.value = appData.selectedSupervisionZoneId;
+                        } else {
+                            const firstOwn = visibleZones.find(z => typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, current));
+                            sel.value = (firstOwn ? firstOwn.id : visibleZones[0].id);
+                            appData.selectedSupervisionZoneId = sel.value;
+                        }
                     }
                 }
                 sel.disabled = (!isStaffView && !isSupervisor && visibleZones.length <= 1);
             }
             if (wrapper) {
                 wrapper.style.display = 'block';
+            }
+
+            // للمهندس والمدير: لا يتم تحميل أو حساب أي محطة أو منطقة إلا بعد الاختيار والضغط على زر "تحديث"
+            if (isStaffView && (!triggerLoad || !appData._supDashManualTriggered || !appData.selectedSupervisionZoneId)) {
+                const bannerEl = document.getElementById('supervisor-zone-info-banner');
+                if (bannerEl) bannerEl.innerHTML = '';
+                renderSupervisorKpiAndTables({ empty: true, awaitingSelection: true });
+                return;
             }
 
             let targetYear, targetMonthIndex;
@@ -23625,7 +23729,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             renderZoneInfoBanner(selectedZone);
 
             if (!selectedZone) {
-                renderSupervisorKpiAndTables({ empty: true });
+                renderSupervisorKpiAndTables({ empty: true, awaitingSelection: isStaffView });
                 return;
             }
 
@@ -23829,7 +23933,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             return;
         }
 
-        ensureSupervisorPrerequisitesLoaded().then(() => loadSupervisionZones()).then(() => {
+        ensureSupervisorPrerequisitesLoaded({ skipHistory: true }).then(() => loadSupervisionZones()).then(() => {
             // archive disabled
             const zones = getSupervisionZonesList().filter(z => z && z.id && z.id !== 'zone_all_stations');
             const tabsContainer = document.getElementById('sup-zones-tabs-container');
@@ -23940,7 +24044,31 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
 
         const refreshBtn = document.getElementById('supervisor-refresh-btn');
         if (refreshBtn) refreshBtn.addEventListener('click', () => {
-            loadSupervisionZones(true).then(() => renderSupervisorDashboard());
+            const cur = appData.currentUser;
+            const isStaff = cur && (cur.type === 'admin' || cur.type === 'engineer');
+            const tSel = document.getElementById('supervisor-target-select');
+            if (isStaff && (!tSel || !tSel.value)) {
+                alert('⚠️ يرجى اختيار منطقة الإشراف أو المشرف أولاً ثم الضغط على تحديث');
+                return;
+            }
+            if (tSel && tSel.value) appData.selectedSupervisionZoneId = tSel.value;
+            appData._supDashManualTriggered = true;
+            const mInp = document.getElementById('supervisor-month');
+            const now = new Date();
+            const monthKey = (mInp && mInp.value) ? mInp.value : `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+            const origText = refreshBtn.innerHTML;
+            refreshBtn.disabled = true;
+            refreshBtn.innerHTML = '<span class="loading-spinner"></span>';
+            loadStations(() => {
+                Promise.all([
+                    loadSupervisionZones(true),
+                    (typeof loadEvaluationAggregates === 'function') ? loadEvaluationAggregates(monthKey) : Promise.resolve()
+                ]).finally(() => {
+                    refreshBtn.disabled = false;
+                    refreshBtn.innerHTML = origText;
+                    renderSupervisorDashboard(true);
+                });
+            });
         });
 
         const addZoneBtn = document.getElementById('supervisor-add-zone-btn');
@@ -23962,13 +24090,31 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         if (targetSel) targetSel.addEventListener('change', () => {
             appData.selectedSupervisionZoneId = targetSel.value;
             appData.supSelectedWeekFilter = 'all';
-            renderSupervisorDashboard();
+            const cur = appData.currentUser;
+            const isStaff = cur && (cur.type === 'admin' || cur.type === 'engineer');
+            if (isStaff) {
+                appData._supDashManualTriggered = false;
+                const bannerEl = document.getElementById('supervisor-zone-info-banner');
+                if (bannerEl) bannerEl.innerHTML = '';
+                renderSupervisorKpiAndTables({ empty: true, awaitingSelection: true });
+            } else {
+                renderSupervisorDashboard(true);
+            }
         });
 
         const monthInput = document.getElementById('supervisor-month');
         if (monthInput) monthInput.addEventListener('change', () => {
             appData.supSelectedWeekFilter = 'all';
-            renderSupervisorDashboard();
+            const cur = appData.currentUser;
+            const isStaff = cur && (cur.type === 'admin' || cur.type === 'engineer');
+            if (isStaff) {
+                appData._supDashManualTriggered = false;
+                const bannerEl = document.getElementById('supervisor-zone-info-banner');
+                if (bannerEl) bannerEl.innerHTML = '';
+                renderSupervisorKpiAndTables({ empty: true, awaitingSelection: true });
+            } else {
+                renderSupervisorDashboard(true);
+            }
         });
 
         const dashSearch = document.getElementById('sup-dashboard-station-search');
@@ -37834,12 +37980,15 @@ window.addEventListener('offline', function() {
         });
     }
 
-    function populateSerkiSupervisorFilter(selectId) {
+    function populateSerkiSupervisorFilter(selectId, opts) {
         const sel = document.getElementById(selectId);
         if (!sel) return 'all';
+        const options = opts || {};
+        const requireExplicit = !!options.requireExplicitSelect;
+        const resetToEmpty = !!options.resetToEmpty;
         const u = getCurrentUser();
         const isMgr = isSerkiManager();
-        const prevVal = sel.value;
+        const prevVal = resetToEmpty ? '' : sel.value;
         const realZones = getAllSupervisionZones().filter(z => z && z.id && z.id !== 'zone_all_stations');
         const supervisors = (typeof getSupervisorUsers === 'function') ? getSupervisorUsers() : [];
         const unassignedCount = realZones.filter(z => typeof isZoneUnassigned === 'function' && isZoneUnassigned(z)).length;
@@ -37847,6 +37996,12 @@ window.addEventListener('offline', function() {
         const canSelectAnySup = isMgr || (u && ['supervisor', 'مشرف'].includes(String(u.type || u.role || '').toLowerCase().trim()));
         sel.innerHTML = '';
         if (canSelectAnySup) {
+            if (requireExplicit) {
+                const phOpt = document.createElement('option');
+                phOpt.value = '';
+                phOpt.textContent = '-- اختر المشرف أو كل المشرفين --';
+                sel.appendChild(phOpt);
+            }
             const allOpt = document.createElement('option');
             allOpt.value = 'all';
             allOpt.textContent = `👥 كل المشرفين (${realZones.length} منطقة)`;
@@ -37870,8 +38025,12 @@ window.addEventListener('offline', function() {
 
             sel.disabled = false;
             const myKey = String((u && (u.username || u.name)) || '').trim();
-            if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
+            if (requireExplicit && resetToEmpty) {
+                sel.value = '';
+            } else if (prevVal && Array.from(sel.options).some(o => o.value === prevVal)) {
                 sel.value = prevVal;
+            } else if (requireExplicit) {
+                sel.value = '';
             } else if (!isMgr && myKey && Array.from(sel.options).some(o => o.value === myKey)) {
                 sel.value = myKey;
             } else {
@@ -38533,6 +38692,10 @@ function saveOperatorsForSpecificZone(targetZoneId, list) {
             ? document.getElementById('serki-attendance-supervisor-select')
             : (selectId === 'serki-settings-zone-select' ? document.getElementById('serki-settings-supervisor-select') : null);
         const activeSupFilter = (typeof supFilterVal !== 'undefined') ? supFilterVal : (supSel ? supSel.value : 'all');
+        if (activeSupFilter === '') {
+            sel.innerHTML = '<option value="">-- اختر المشرف أولاً --</option>';
+            return;
+        }
         const zones = getSerkiZonesForSupervisorFilter(activeSupFilter);
         const currentZoneId = getZoneId();
 
@@ -38578,18 +38741,25 @@ function saveOperatorsForSpecificZone(targetZoneId, list) {
         sel.value = selectedId || '';
         if (sel.value !== (selectedId || '')) sel.value = '';
     }
-    // تحميل المناطق والمحطات أولاً قبل فتح شاشات السركي (حتى لا تنتظر فتح شاشة تقييم المناطق)
+    // تحميل المناطق والمستخدمين والمحطات أولاً قبل فتح شاشات السركي لضمان ظهور قائمة المشرفين كاملة
     function ensureSerkiBaseData(cb) {
         let finished = false;
         const done = () => { if (finished) return; finished = true; try { cb(); } catch (e) { console.error(e); } };
         setTimeout(done, 7000);
         try {
-            const pz = (typeof loadSupervisionZones === 'function') ? Promise.resolve(loadSupervisionZones()) : Promise.resolve();
-            pz.catch(() => {}).then(() => new Promise(resolve => {
+            const pZones = (typeof loadSupervisionZones === 'function') ? Promise.resolve(loadSupervisionZones()).catch(() => {}) : Promise.resolve();
+            const pUsers = (!window.appData || !window.appData.allUsersLoadedInSession) && typeof window.loadUsers === 'function'
+                ? new Promise(resolve => { try { window.loadUsers(() => resolve()); } catch (_) { resolve(); } })
+                : Promise.resolve();
+            const pProfiles = (!window.appData || !window.appData.userProfiles || Object.keys(window.appData.userProfiles).length === 0) && typeof loadUserProfiles === 'function'
+                ? new Promise(resolve => { try { loadUserProfiles(() => resolve()); } catch (_) { resolve(); } })
+                : Promise.resolve();
+            const pStations = new Promise(resolve => {
                 const hasSt = window.appData && window.appData.stations && Object.keys(window.appData.stations).length > 1;
                 if (hasSt || typeof loadStations !== 'function') return resolve();
                 try { loadStations(() => resolve()); } catch (_) { resolve(); }
-            })).catch(() => {}).then(done);
+            });
+            Promise.all([pZones, pUsers, pProfiles, pStations]).catch(() => {}).then(done);
         } catch (_) { done(); }
     }
 
@@ -39065,25 +39235,38 @@ function saveOperatorsForSpecificZone(targetZoneId, list) {
     // ------------------------------------------
     // شاشة 2: السركي وحضور وانصراف المشغلين (شاشة منفصلة)
     // ------------------------------------------
+    function renderSerkiAttendanceWaitingPrompt(customMsg) {
+        const msg = customMsg || '📋 يرجى تحديد المشرف (أو «كل المشرفين») والمنطقة والتاريخ، ثم الضغط على زر «🔄 عرض» لتحميل السركي.';
+        const cards = document.getElementById('serki-att-cards');
+        if (cards) {
+            cards.innerHTML = `<div style="grid-column:1 / -1; text-align:center; padding:32px 16px; color:#1e40af; background:#eff6ff; border:1px dashed #93c5fd; border-radius:10px; font-weight:700; font-size:0.98rem;">${msg}</div>`;
+        }
+        const tbody = document.getElementById('serki-attendance-table-body');
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="7" style="padding:28px; text-align:center; color:#1e40af; font-weight:700;">${msg}</td></tr>`;
+        }
+        const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+        setTxt('serki-count-day', '0');
+        setTxt('serki-count-night', '0');
+        setTxt('serki-count-penalties', '0');
+        setTxt('serki-count-total', '0');
+        setTxt('serki-count-nabatshiat', '0');
+        setTxt('serki-last-editor', '—');
+        setTxt('serki-att-visible-count', '');
+    }
+
     window.openSerkiAttendanceScreen = function() { ensureSerkiBaseData(openSerkiAttendanceScreenImpl); };
     function openSerkiAttendanceScreenImpl() {
-        const supFilterVal = populateSerkiSupervisorFilter('serki-attendance-supervisor-select');
-        const filteredZones = getSerkiZonesForSupervisorFilter(supFilterVal);
-        const curId = (window.appData && window.appData.selectedSupervisionZoneId) || '';
-        if (!filteredZones.some(z => z.id === curId) && filteredZones[0] && window.appData) {
-            window.appData.selectedSupervisionZoneId = filteredZones[0].id;
-        }
+        const supFilterVal = populateSerkiSupervisorFilter('serki-attendance-supervisor-select', { requireExplicitSelect: true, resetToEmpty: true });
         populateZoneDropdown('serki-attendance-zone-select', supFilterVal);
 
         const titleSpan = document.getElementById('serki-attendance-zone-name');
-        if (titleSpan) titleSpan.textContent = getZoneName();
+        if (titleSpan) titleSpan.textContent = supFilterVal ? getZoneName() : 'اختر المشرف والمنطقة';
 
         const dateInp = document.getElementById('serki-attendance-date');
         if (dateInp && !dateInp.value) {
             dateInp.value = getTodayDateString();
         }
-
-        const dateStr = dateInp ? dateInp.value : getTodayDateString();
 
         if (typeof showScreen === 'function') {
             showScreen('serki-attendance');
@@ -39093,17 +39276,8 @@ function saveOperatorsForSpecificZone(targetZoneId, list) {
             if (sc) sc.classList.add('active');
         }
 
-        try {
-            loadRemoteOperators(() => {
-                loadRemoteAttendance(dateStr, () => {
-                    renderAttendanceTable(dateStr);
-                });
-            });
-        } catch (err) {
-            console.error('openSerkiAttendanceScreen failed:', err);
-            renderAttendanceTable(dateStr);
-            alert('تم فتح شاشة السركي، لكن حدثت مشكلة أثناء تحميل بعض البيانات. يمكنك المحاولة مرة أخرى بعد التحديث.');
-        }
+        // عدم تحميل بيانات السركي تلقائياً عند الدخول؛ ينتظر تحديد المشرف (أو كل المشرفين) والضغط على زر "عرض"
+        renderSerkiAttendanceWaitingPrompt();
     }
 
     function getTodayDateString() {
@@ -41064,7 +41238,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
             });
         }
 
-        // فلتر المشرف في شاشة سركي الحضور (يُحدّث قائمة مناطق الإشراف تلقائياً)
+        // فلتر المشرف في شاشة سركي الحضور (يُحدّث قائمة مناطق الإشراف فقط دون تحميل تلقائي لحين الضغط على "عرض")
         const attSupSel = document.getElementById('serki-attendance-supervisor-select');
         if (attSupSel && !attSupSel._serkiBound) {
             attSupSel._serkiBound = true;
@@ -41076,14 +41250,10 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
                     window.appData.selectedSupervisionZoneId = zSel.value;
                 }
                 const titleSpan = document.getElementById('serki-attendance-zone-name');
-                if (titleSpan) titleSpan.textContent = getZoneName();
-                const dateInp = document.getElementById('serki-attendance-date');
-                const dateStr = (dateInp && dateInp.value) ? dateInp.value : getTodayDateString();
-                loadRemoteOperators(() => {
-                    loadRemoteAttendance(dateStr, () => {
-                        renderAttendanceTable(dateStr);
-                    });
-                });
+                if (titleSpan) titleSpan.textContent = (attSupSel.value && zSel && zSel.value) ? getZoneName() : 'اختر المشرف والمنطقة';
+                renderSerkiAttendanceWaitingPrompt(attSupSel.value
+                    ? '✅ تم تحديث قائمة المناطق — تأكد من المنطقة والتاريخ ثم اضغط على زر «🔄 عرض» لتحميل السركي.'
+                    : '📋 يرجى تحديد المشرف (أو «كل المشرفين») والمنطقة والتاريخ، ثم الضغط على زر «🔄 عرض» لتحميل السركي.');
             });
         }
 
@@ -41113,7 +41283,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
             });
         }
 
-        // اختيار المنطقة من شاشة السركي
+        // اختيار المنطقة من شاشة السركي (بدون تحميل تلقائي — التحميل يتم عند الضغط على زر "عرض")
         const attZoneSel = document.getElementById('serki-attendance-zone-select');
         if (attZoneSel && !attZoneSel._serkiBound) {
             attZoneSel._serkiBound = true;
@@ -41125,24 +41295,27 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
                     if (titleSpan) titleSpan.textContent = getZoneName();
                     const mainTargetSel = document.getElementById('supervisor-target-select');
                     if (mainTargetSel) mainTargetSel.value = attZoneSel.value;
-                    const dateInp = document.getElementById('serki-attendance-date');
-                    const dateStr = (dateInp && dateInp.value) ? dateInp.value : getTodayDateString();
-                    loadRemoteOperators(() => {
-                        loadRemoteAttendance(dateStr, () => {
-                            renderAttendanceTable(dateStr);
-                        });
-                    });
                 }
+                renderSerkiAttendanceWaitingPrompt('✅ تم تحديد المنطقة — اضغط على زر «🔄 عرض» لتحميل سركي هذه المنطقة.');
             });
         }
 
-        // زر عرض/تحديث السركي بعد اختيار المنطقة والتاريخ
+        // زر عرض/تحديث السركي بعد اختيار المشرف والمنطقة والتاريخ
         const attRefreshBtn = document.getElementById('serki-attendance-refresh-btn');
         if (attRefreshBtn && !attRefreshBtn._serkiBound) {
             attRefreshBtn._serkiBound = true;
             attRefreshBtn.addEventListener('click', () => {
                 if (serkiGuardContext(() => {}, () => attRefreshBtn.click())) return;
+                const supSel = document.getElementById('serki-attendance-supervisor-select');
                 const zoneSel = document.getElementById('serki-attendance-zone-select');
+                if (supSel && !supSel.value) {
+                    alert('⚠️ يرجى تحديد المشرف (أو «كل المشرفين») أولاً ثم الضغط على عرض');
+                    return;
+                }
+                if (zoneSel && !zoneSel.value) {
+                    alert('⚠️ يرجى اختيار المنطقة أولاً ثم الضغط على عرض');
+                    return;
+                }
                 if (zoneSel && zoneSel.value && window.appData) {
                     window.appData.selectedSupervisionZoneId = zoneSel.value;
                     const titleSpan = document.getElementById('serki-attendance-zone-name');
@@ -41321,10 +41494,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
             dateInp._serkiBound = true;
             dateInp.addEventListener('change', () => {
                 if (serkiGuardContext(() => { if (serkiDraft) dateInp.value = serkiDraft.dateStr; }, () => dateInp.dispatchEvent(new Event('change')))) return;
-                const dateStr = dateInp.value || getTodayDateString();
-                loadRemoteAttendance(dateStr, () => {
-                    renderAttendanceTable(dateStr);
-                });
+                renderSerkiAttendanceWaitingPrompt('📅 تم تغيير التاريخ — اضغط على زر «🔄 عرض» لتحميل سركي هذا التاريخ.');
             });
         }
 
@@ -41739,25 +41909,31 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
     const __serkiLoadedDateRanges = new Set();
     let __serkiBaseMetaLoaded = false;
 
-    // جلب بيانات الحضور لفترة محددة فقط (من startDate إلى endDate) من Firebase لكل منطقة (On-Demand Range Query)
-    function fetchSerkiAttendanceRangeFromFirebase(startDateStr, endDateStr, forceReload = false) {
+    // جلب بيانات الحضور لفترة محددة فقط (من startDate إلى endDate) من Firebase لكل منطقة (أو مناطق المشرف المحدد فقط)
+    function fetchSerkiAttendanceRangeFromFirebase(startDateStr, endDateStr, forceReload = false, onlyZoneIds = null) {
         if (typeof db === 'undefined' || !db.ref || !navigator.onLine || !startDateStr || !endDateStr) {
             return Promise.resolve();
         }
-        const rangeKey = `${startDateStr}..${endDateStr}`;
-        if (!forceReload && __serkiLoadedDateRanges.has(rangeKey)) {
+        const scopeKey = (Array.isArray(onlyZoneIds) && onlyZoneIds.length) ? onlyZoneIds.slice().sort().join(',') : 'ALL';
+        const rangeKey = `${startDateStr}..${endDateStr}::${scopeKey}`;
+        if (!forceReload && (__serkiLoadedDateRanges.has(rangeKey) || __serkiLoadedDateRanges.has(`${startDateStr}..${endDateStr}::ALL`))) {
             return Promise.resolve();
         }
 
-        const zoneIdsSet = new Set();
-        getAllDiscoveredSupervisorZones().forEach(z => { if (z && z.id) zoneIdsSet.add(z.id); });
-        if (window.appData && window.appData.supervisionZones) {
-            Object.keys(window.appData.supervisionZones).forEach(zid => { if (zid && zid !== 'zone_all_stations') zoneIdsSet.add(zid); });
+        let zoneIds;
+        if (Array.isArray(onlyZoneIds) && onlyZoneIds.length) {
+            zoneIds = Array.from(new Set(onlyZoneIds.filter(Boolean)));
+        } else {
+            const zoneIdsSet = new Set();
+            getAllDiscoveredSupervisorZones().forEach(z => { if (z && z.id) zoneIdsSet.add(z.id); });
+            if (window.appData && window.appData.supervisionZones) {
+                Object.keys(window.appData.supervisionZones).forEach(zid => { if (zid && zid !== 'zone_all_stations') zoneIdsSet.add(zid); });
+            }
+            if (window.appData && window.appData.serkiOperators) {
+                Object.keys(window.appData.serkiOperators).forEach(zid => { if (zid) zoneIdsSet.add(zid); });
+            }
+            zoneIds = Array.from(zoneIdsSet);
         }
-        if (window.appData && window.appData.serkiOperators) {
-            Object.keys(window.appData.serkiOperators).forEach(zid => { if (zid) zoneIdsSet.add(zid); });
-        }
-        const zoneIds = Array.from(zoneIdsSet);
 
         if (!window.appData) window.appData = {};
         if (!window.appData.serkiAttendance) window.appData.serkiAttendance = {};
@@ -41838,7 +42014,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
         ]).then(() => { __serkiBaseMetaLoaded = true; }) : Promise.resolve();
 
         metaPromise
-            .then(() => fetchSerkiAttendanceRangeFromFirebase(startDateStr, endDateStr, forceReload))
+            .then(() => fetchSerkiAttendanceRangeFromFirebase(startDateStr, endDateStr, forceReload, opts.zoneIds || null))
             .then(() => { if (callback) callback(); })
             .catch(() => { if (callback) callback(); });
     }
@@ -41926,17 +42102,40 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
 
     
 
+    function renderSerkiWeeklyViewWaitingPrompt(customMsg) {
+        const container = document.getElementById('serki-view-zones-container');
+        if (container) {
+            const msg = customMsg || '📋 يرجى تحديد المشرف (أو «كل المشرفين») ثم الضغط على زر «🔄 عرض» لتحميل بيانات السركي.';
+            container.innerHTML = `<div style="text-align:center; padding:34px 16px; color:#1e40af; background:#eff6ff; border:1px dashed #93c5fd; border-radius:10px; font-weight:700; font-size:0.98rem;">${msg}</div>`;
+        }
+        const setText = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+        setText('serki-view-kpi-operators', '0');
+        setText('serki-view-kpi-stations', '0 محطة نشطة');
+        setText('serki-view-kpi-attendance', '0 وردية');
+        setText('serki-view-kpi-nabatshiat', '0');
+        setText('serki-view-kpi-penalties', '0');
+    }
+
     // دالة العرض الرئيسية لشاشة سركي المشغلين
     function renderSerkiWeeklyView() {
         const container = document.getElementById('serki-view-zones-container');
         if (!container) return;
 
+        const supSel = document.getElementById('serki-view-supervisor-select');
+        const supVal = supSel ? supSel.value : 'all';
+        if (!supVal || !window.__serkiViewLoadedOnce) {
+            renderSerkiWeeklyViewWaitingPrompt();
+            return;
+        }
+
         const refDateInp = document.getElementById('serki-view-ref-date');
         const refDateStr = (refDateInp && refDateInp.value) ? refDateInp.value : getTodayDateString();
         const weekDays = getWeekDaysArray(getSaturdayOfWeek(refDateStr));
 
-        // دمج جميع قوائم المشغلين من كل مناطق الإشراف دون فلترة المناطق
-        const groups = getOperatorsGroupedBySupervisorZones();
+        // تصفية المناطق حسب المشرف المحدد (أو كل المشرفين)
+        const allowedZones = getSerkiZonesForSupervisorFilter(supVal);
+        const allowedZoneIds = new Set(allowedZones.map(z => z.id));
+        const groups = getOperatorsGroupedBySupervisorZones().filter(g => supVal === 'all' || allowedZoneIds.has(g.id));
         const allOps = [];
         const seen = new Set();
         groups.forEach(g => (g.operators || []).forEach(op => {
@@ -42019,18 +42218,21 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
           </div>`;
     }
 
-    // تحميل وعرض أسبوع السركي المعروض فقط (On-Demand Range Query)
+    // تحميل وعرض أسبوع السركي المعروض فقط (لمناطق المشرف المحدد فقط أو كل المشرفين)
     function loadAndRenderSerkiViewWeek(forceReload = false, doneCb) {
         const refDateInp = document.getElementById('serki-view-ref-date');
         const refDateStr = (refDateInp && refDateInp.value) ? refDateInp.value : getTodayDateString();
         const weekDays = getWeekDaysArray(getSaturdayOfWeek(refDateStr));
+        const supSel = document.getElementById('serki-view-supervisor-select');
+        const supVal = supSel ? supSel.value : 'all';
+        const targetZoneIds = (supVal && supVal !== 'all') ? getSerkiZonesForSupervisorFilter(supVal).map(z => z.id).filter(Boolean) : null;
         syncAllSerkiRemoteData(() => {
             renderSerkiWeeklyView();
             if (doneCb) doneCb();
-        }, { startDate: weekDays[0].dateStr, endDate: weekDays[6].dateStr, force: forceReload });
+        }, { startDate: weekDays[0].dateStr, endDate: weekDays[6].dateStr, force: forceReload, zoneIds: targetZoneIds });
     }
 
-    // فتح شاشة عرض بيانات السركي
+    // فتح شاشة عرض بيانات السركي (بدون تحميل تلقائي — ينتظر تحديد المشرف أو كل المشرفين والضغط على زر عرض)
     window.openSerkiWeeklyViewScreen = function(doShowScreen = true) {
         if (doShowScreen) {
             if (typeof showScreen === 'function') {
@@ -42059,19 +42261,21 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
         const exportMonthInp = document.getElementById('serki-view-export-month');
         if (exportMonthInp && !exportMonthInp.value) exportMonthInp.value = `${y}-${m}`;
 
-        // تحديث أزرار النمط وتعبئة قائمة الفلتر
+        // تحديث أزرار النمط وتعبئة قائمة المشرفين (مع اشتراط الاختيار اليدوي والضغط على عرض)
         if (!window.serkiViewGroupingMode) {
             window.serkiViewGroupingMode = 'station_zones';
         }
         updateModeButtonsUI();
-        populateSerkiViewZoneFilter();
+        window.__serkiViewLoadedOnce = false;
+        ensureSerkiBaseData(() => {
+            populateSerkiSupervisorFilter('serki-view-supervisor-select', { requireExplicitSelect: true, resetToEmpty: true });
+            populateSerkiViewZoneFilter();
+            renderSerkiWeeklyViewWaitingPrompt();
+        });
 
         // ربط أحداث الشاشة مرة واحدة
         bindSerkiViewEvents();
-
-        // عرض فوري لما في الذاكرة ثم جلب الـ 7 أيام الخاصة بالأسبوع المعروض فقط من Firebase
-        renderSerkiWeeklyView();
-        loadAndRenderSerkiViewWeek(false);
+        renderSerkiWeeklyViewWaitingPrompt();
     };
 
     // ربط أحداث عناصر التحكم في شاشة السركي
@@ -42090,7 +42294,9 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
         const refDateInp = document.getElementById('serki-view-ref-date');
         if (refDateInp && !refDateInp._serkiBound) {
             refDateInp._serkiBound = true;
-            refDateInp.addEventListener('change', () => loadAndRenderSerkiViewWeek(false));
+            refDateInp.addEventListener('change', () => {
+                if (window.__serkiViewLoadedOnce) loadAndRenderSerkiViewWeek(false);
+            });
         }
 
         const prevWeekBtn = document.getElementById('serki-view-prev-week-btn');
@@ -42103,7 +42309,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
                 const m = String(cur.getMonth() + 1).padStart(2, '0');
                 const d = String(cur.getDate()).padStart(2, '0');
                 if (refDateInp) refDateInp.value = `${y}-${m}-${d}`;
-                loadAndRenderSerkiViewWeek(false);
+                if (window.__serkiViewLoadedOnce) loadAndRenderSerkiViewWeek(false);
             });
         }
 
@@ -42117,7 +42323,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
                 const m = String(cur.getMonth() + 1).padStart(2, '0');
                 const d = String(cur.getDate()).padStart(2, '0');
                 if (refDateInp) refDateInp.value = `${y}-${m}-${d}`;
-                loadAndRenderSerkiViewWeek(false);
+                if (window.__serkiViewLoadedOnce) loadAndRenderSerkiViewWeek(false);
             });
         }
 
@@ -42126,10 +42332,21 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
                 todayBtn._serkiBound = true;
                 todayBtn.addEventListener('click', () => {
                     if (refDateInp) refDateInp.value = getTodayDateString();
-                    loadAndRenderSerkiViewWeek(false);
+                    if (window.__serkiViewLoadedOnce) loadAndRenderSerkiViewWeek(false);
                 });
             }
         });
+
+        const viewSupSel = document.getElementById('serki-view-supervisor-select');
+        if (viewSupSel && !viewSupSel._serkiBound) {
+            viewSupSel._serkiBound = true;
+            viewSupSel.addEventListener('change', () => {
+                window.__serkiViewLoadedOnce = false;
+                renderSerkiWeeklyViewWaitingPrompt(viewSupSel.value
+                    ? '✅ تم تحديد الاختيار — اضغط على زر «🔄 عرض» لتحميل سركي المشغلين.'
+                    : '📋 يرجى تحديد المشرف (أو «كل المشرفين») ثم الضغط على زر «🔄 عرض» لتحميل بيانات السركي.');
+            });
+        }
 
         const filterZoneSel = document.getElementById('serki-view-filter-zone');
         if (filterZoneSel && !filterZoneSel._serkiBound) {
@@ -42155,11 +42372,17 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
         if (refreshBtn && !refreshBtn._serkiBound) {
             refreshBtn._serkiBound = true;
             refreshBtn.addEventListener('click', () => {
+                const supSel = document.getElementById('serki-view-supervisor-select');
+                if (supSel && !supSel.value) {
+                    alert('⚠️ يرجى تحديد المشرف (أو «كل المشرفين») أولاً ثم الضغط على عرض');
+                    return;
+                }
+                window.__serkiViewLoadedOnce = true;
                 refreshBtn.disabled = true;
-                refreshBtn.innerHTML = '🔄 جاري التحديث...';
+                refreshBtn.innerHTML = '<span class="loading-spinner"></span> جاري التحميل...';
                 loadAndRenderSerkiViewWeek(true, () => {
                     refreshBtn.disabled = false;
-                    refreshBtn.innerHTML = '🔄 تحديث البيانات';
+                    refreshBtn.innerHTML = '<span>🔄</span> عرض';
                 });
             });
         }
