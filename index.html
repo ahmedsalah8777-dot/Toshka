@@ -12146,7 +12146,36 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
 
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
     <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.min.js"></script>
+    <!-- تحميل مكتبة Excel (~1.1MB) عند الطلب فقط (Lazy Load) لتوفير باقة الإنترنت عند فتح التطبيق -->
+    <script>
+        window.__xlsxLoadPromise = null;
+        window.ensureXlsxLoaded = function(cb) {
+            if (typeof XLSX !== 'undefined') {
+                if (typeof cb === 'function') cb();
+                return Promise.resolve(window.XLSX);
+            }
+            if (!window.__xlsxLoadPromise) {
+                window.__xlsxLoadPromise = new Promise(function(resolve, reject) {
+                    var s = document.createElement('script');
+                    s.src = 'https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.min.js';
+                    s.async = true;
+                    s.onload = function() { resolve(window.XLSX); };
+                    s.onerror = function() {
+                        window.__xlsxLoadPromise = null;
+                        reject(new Error('تعذر تحميل مكتبة Excel — تحقق من اتصال الإنترنت'));
+                    };
+                    document.head.appendChild(s);
+                });
+            }
+            return window.__xlsxLoadPromise.then(function(lib) {
+                if (typeof cb === 'function') cb();
+                return lib;
+            }).catch(function(err) {
+                alert('❌ ' + (err && err.message ? err.message : 'تعذر تحميل مكتبة Excel'));
+                throw err;
+            });
+        };
+    </script>
 
     <script>
 // القائمة العائمة
@@ -12430,8 +12459,111 @@ document.querySelectorAll('.menu-item').forEach(item => {
         }
         const CACHE_TTL = {
             stations: 15 * 60 * 1000,
-            faultsLog: 10 * 60 * 1000,
-            userProfiles: 15 * 60 * 1000
+            faultsLog: 30 * 60 * 1000,
+            userProfiles: 6 * 60 * 60 * 1000
+        };
+        // مخزن IndexedDB خفيف للصور والكاش الكبير لتجنب امتلاء localStorage (حد 5MB)
+        window.toshkaIDB = (function() {
+            var dbPromise = null;
+            function openDb() {
+                if (dbPromise) return dbPromise;
+                dbPromise = new Promise(function(resolve) {
+                    if (typeof indexedDB === 'undefined') { resolve(null); return; }
+                    try {
+                        var req = indexedDB.open('toshka_cache_db', 1);
+                        req.onupgradeneeded = function(e) {
+                            var d = e.target.result;
+                            if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
+                        };
+                        req.onsuccess = function() { resolve(req.result); };
+                        req.onerror = function() { resolve(null); };
+                    } catch (e) { resolve(null); }
+                });
+                return dbPromise;
+            }
+            return {
+                get: function(key) {
+                    return openDb().then(function(d) {
+                        if (!d) return null;
+                        return new Promise(function(resolve) {
+                            try {
+                                var tx = d.transaction('kv', 'readonly');
+                                var req = tx.objectStore('kv').get(key);
+                                req.onsuccess = function() { resolve(req.result === undefined ? null : req.result); };
+                                req.onerror = function() { resolve(null); };
+                            } catch (e) { resolve(null); }
+                        });
+                    });
+                },
+                set: function(key, val) {
+                    return openDb().then(function(d) {
+                        if (!d) return false;
+                        return new Promise(function(resolve) {
+                            try {
+                                var tx = d.transaction('kv', 'readwrite');
+                                tx.objectStore('kv').put(val, key);
+                                tx.oncomplete = function() { resolve(true); };
+                                tx.onerror = function() { resolve(false); };
+                            } catch (e) { resolve(false); }
+                        });
+                    });
+                },
+                del: function(key) {
+                    return openDb().then(function(d) {
+                        if (!d) return false;
+                        return new Promise(function(resolve) {
+                            try {
+                                var tx = d.transaction('kv', 'readwrite');
+                                tx.objectStore('kv').delete(key);
+                                tx.oncomplete = function() { resolve(true); };
+                                tx.onerror = function() { resolve(false); };
+                            } catch (e) { resolve(false); }
+                        });
+                    });
+                }
+            };
+        })();
+        // ضغط الصور تلقائياً قبل تحويلها إلى Base64 لتوفير أكثر من 90% من استهلاك البيانات
+        window.compressImageFileToDataUrl = function(file, maxSide, quality, preferredMime) {
+            maxSide = maxSide || 1280;
+            quality = quality || 0.75;
+            preferredMime = preferredMime || 'image/jpeg';
+            return new Promise(function(resolve, reject) {
+                var reader = new FileReader();
+                reader.onerror = function() { reject(new Error('FileReadError')); };
+                reader.onload = function(ev) {
+                    var origDataUrl = ev.target.result;
+                    var img = new Image();
+                    img.onerror = function() { resolve(origDataUrl); };
+                    img.onload = function() {
+                        try {
+                            var w = img.naturalWidth || img.width;
+                            var h = img.naturalHeight || img.height;
+                            var scale = Math.min(1, maxSide / Math.max(w, h));
+                            var cw = Math.max(1, Math.round(w * scale));
+                            var ch = Math.max(1, Math.round(h * scale));
+                            var canvas = document.createElement('canvas');
+                            canvas.width = cw;
+                            canvas.height = ch;
+                            var ctx = canvas.getContext('2d');
+                            if (preferredMime === 'image/jpeg') {
+                                ctx.fillStyle = '#ffffff';
+                                ctx.fillRect(0, 0, cw, ch);
+                            }
+                            ctx.drawImage(img, 0, 0, cw, ch);
+                            var out = canvas.toDataURL(preferredMime, quality);
+                            if (preferredMime === 'image/webp' && out.indexOf('data:image/webp') !== 0) {
+                                out = canvas.toDataURL('image/png');
+                            }
+                            resolve(out.length < origDataUrl.length ? out : origDataUrl);
+                        } catch (e) {
+                            resolve(origDataUrl);
+                        }
+                    };
+                    img.src = origDataUrl;
+                };
+                reader.readAsDataURL(file);
+            });
         };
         function readCache(key, tsKey) {
             var raw = localStorage.getItem(key);
@@ -12627,7 +12759,7 @@ function updateNetworkStatus() {
     // منطق زر الدخول
     if(loginBtn) {
         const hasUsers = appData.users && Object.keys(appData.users).length > 0;
-        if (hasUsers) {
+        if (navigator.onLine || hasUsers) {
             loginBtn.disabled = false;
             loginBtn.style.cursor = 'pointer';
             loginBtn.classList.add('btn-primary');
@@ -12637,6 +12769,10 @@ function updateNetworkStatus() {
                 loginBtn.textContent = "دخول";
                 loginBtn.style.backgroundColor = ''; 
                 loginBtn.title = '';
+            } else if (navigator.onLine) {
+                loginBtn.textContent = "دخول";
+                loginBtn.style.backgroundColor = ''; 
+                loginBtn.title = 'جاري الاتصال بالسيرفر';
             } else {
                 loginBtn.textContent = "دخول (Offline)";
                 loginBtn.style.backgroundColor = '#7f8c8d'; 
@@ -12644,11 +12780,8 @@ function updateNetworkStatus() {
             }
         } else {
             loginBtn.disabled = true;
-            if (navigator.onLine) loginBtn.textContent = "جاري تحميل البيانات...";
-            else {
-                loginBtn.textContent = "تنبيه: يلزم إنترنت لأول تشغيل";
-                loginBtn.style.backgroundColor = '#c0392b';
-            }
+            loginBtn.textContent = "تنبيه: يلزم إنترنت لأول تشغيل";
+            loginBtn.style.backgroundColor = '#c0392b';
         }
     }
 
@@ -12693,7 +12826,18 @@ document.getElementById('emergency-info-btn').addEventListener('click', () => {
 let emergencyDataLoaded = false;
 function updateEmergencyCache() {
     try {
-        localStorage.setItem('toshka_emergency_data_cache', JSON.stringify(emergencyData));
+        // فصل الصورة الثقيلة في IndexedDB لحماية localStorage من الامتلاء (QuotaExceededError)
+        const lightCopy = {
+            publicServices: emergencyData.publicServices,
+            emergencyTeam: emergencyData.emergencyTeam,
+            clinicInfo: emergencyData.clinicInfo,
+            hasEmergencyImage: !!emergencyData.emergencyImage
+        };
+        localStorage.setItem('toshka_emergency_data_cache', JSON.stringify(lightCopy));
+        if (window.toshkaIDB) {
+            if (emergencyData.emergencyImage) window.toshkaIDB.set('emergency_image', emergencyData.emergencyImage);
+            else window.toshkaIDB.del('emergency_image');
+        }
     } catch(e) {}
 }
 function loadEmergencyData(forceReload = false) {
@@ -12704,8 +12848,19 @@ function loadEmergencyData(forceReload = false) {
     try {
         const cached = localStorage.getItem('toshka_emergency_data_cache');
         if (cached && !forceReload) {
-            emergencyData = JSON.parse(cached);
+            const parsed = JSON.parse(cached);
+            emergencyData = {
+                publicServices: parsed.publicServices || defaultEmergencyData.publicServices,
+                emergencyTeam: parsed.emergencyTeam || defaultEmergencyData.emergencyTeam,
+                clinicInfo: parsed.clinicInfo || defaultEmergencyData.clinicInfo,
+                emergencyImage: parsed.emergencyImage || null
+            };
             emergencyDataLoaded = true;
+            if (parsed.hasEmergencyImage && !emergencyData.emergencyImage && window.toshkaIDB) {
+                window.toshkaIDB.get('emergency_image').then(img => {
+                    if (img) { emergencyData.emergencyImage = img; renderEmergencyImage(); }
+                });
+            }
             renderEmergencyData();
             return;
         }
@@ -13088,11 +13243,17 @@ function uploadEmergencyImage(event) {
     uploadBtn.innerHTML = '<span class="loading-spinner"></span> جاري الرفع...';
     uploadBtn.disabled = true;
     
-    // قراءة الصورة وتحويلها إلى base64
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        const imageData = e.target.result;
-        
+    // ضغط الصورة تلقائياً قبل التحويل إلى Base64 لتوفير باقة الإنترنت
+    const compressPromise = (typeof window.compressImageFileToDataUrl === 'function')
+        ? window.compressImageFileToDataUrl(file, 1280, 0.75, 'image/jpeg')
+        : new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = ev => resolve(ev.target.result);
+            r.onerror = reject;
+            r.readAsDataURL(file);
+        });
+
+    compressPromise.then(imageData => {
         // حفظ الصورة في Firebase
         const timeoutDuration = 25000;
         const timeoutPromise = new Promise((_, reject) => {
@@ -13121,15 +13282,11 @@ function uploadEmergencyImage(event) {
                 uploadBtn.innerHTML = originalText;
                 uploadBtn.disabled = false;
             });
-    };
-    
-    reader.onerror = function() {
+    }).catch(() => {
         showEmergencyAlert('حدث خطأ أثناء قراءة الملف', 'error');
         uploadBtn.innerHTML = originalText;
         uploadBtn.disabled = false;
-    };
-    
-    reader.readAsDataURL(file);
+    });
     
     // مسح قيمة input الملف
     event.target.value = '';
@@ -13613,11 +13770,16 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
 });
 
 
-        // --- تحميل المستخدمين فقط عند بدء التطبيق (للاقتصاد في البيانات) ---
-        function loadUsersOnly(cb) {
+        // --- تحميل المستخدمين عند الحاجة فقط مع حفظ نسخة في الجلسة لتجنب إعادة التنزيل ---
+        function loadUsersOnly(cb, forceReload) {
+            if (!forceReload && appData.allUsersLoadedInSession && appData.users && Object.keys(appData.users).length > 0) {
+                if (cb) cb();
+                return;
+            }
             db.ref('users').once('value').then(function(snap) {
                 var d = snap.val();
                 appData.users = d || {};
+                appData.allUsersLoadedInSession = true;
                 updateNetworkStatus();
                 updateOfflineBanner();
                 // استدعاء callback بعد تحميل البيانات من Firebase
@@ -13630,6 +13792,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 if (cb) cb();
             });
         }
+        window.loadUsers = loadUsersOnly;
 
         function loadAppConfig(cb, forceReload) {
             var cache = localStorage.getItem('toshka_app_config_cache');
@@ -13907,7 +14070,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 if (cb) cb();
                 return;
             }
-            db.ref('faults_log').limitToLast(2500).once('value').then(function(snap) {
+            db.ref('faults_log').orderByKey().limitToLast(800).once('value').then(function(snap) {
                 var v = snap.val();
                 appData.faultsLog = (v && (Array.isArray(v) ? v : Object.values(v))) || [];
                 setFaultsLogCache(appData.faultsLog);
@@ -13976,9 +14139,10 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 rf.forEach(function(resF) { db.ref('faults_log').push(resF); });
             });
         }
-        function loadConsumptionLogs(cb) {
-            // تحسين: زيادة حد السجلات بناء على طلب المستخدم لضمان التقارير طويلة المدى
-            db.ref('consumption_logs').limitToLast(250000).once('value').then(function(snap) {
+        function loadConsumptionLogs(cb, customLimit) {
+            // تقليل الحد الافتراضي من 250,000 إلى 15,000 سجل حديث لحماية باقة الإنترنت (مع إمكانية التوسيع عند الحاجة)
+            var lim = customLimit || 15000;
+            db.ref('consumption_logs').orderByKey().limitToLast(lim).once('value').then(function(snap) {
                 var v = snap.val();
                 appData.consumptionLog = v ? Object.values(v) : [];
                 if (cb) cb();
@@ -13991,36 +14155,61 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             var isStaff = t === 'admin' || t === 'engineer' || t === 'supervisor';
 
             if (screenId === 'history' && ok) {
-                appData.refreshTimer = setInterval(function(){ loadHistoryLimited(500, function(){ renderHistoryTable(true); }); }, 60000);
+                appData.refreshTimer = setInterval(function(){ if (document.hidden) return; loadHistoryLimited(200, function(){ renderHistoryTable(true); }); }, 120000);
             } else if (screenId === 'faults-log' && ok) {
+                // الأعطال النشطة تتحدث لحظياً بالفعل عبر attachStationsLive؛ نحدّث فقط عرض المدد الزمنية دون إعادة تنزيل الأرشيف
                 appData.refreshTimer = setInterval(function(){
-                    if (appData.archiveSearchTriggered) {
-                        loadFaultsLog(function(){ renderFaultsLog(); });
-                    } else {
-                        renderFaultsLog();
-                    }
+                    if (document.hidden) return;
+                    renderFaultsLog();
                 }, 60000);
             } else if ((screenId === 'work-orders' || screenId === 'archive-work-orders') && isStaff) {
                 // تحديث تلقائي لشاشة أوامر الشغل مع الاعتماد على التزامن اللحظي دون إعادة تنزيل كامل الجدول
                 appData.refreshTimer = setInterval(function(){
-                    if (document.querySelector('.modal.show')) return;
+                    if (document.hidden || document.querySelector('.modal.show')) return;
                     if (typeof renderWorkOrdersTables === 'function') {
                         renderWorkOrdersTables(false, true);
                     }
-                }, 30000);
+                }, 60000);
             } else if (screenId === 'fault-reporting') {
                 // تحديث تلقائي لشاشة بلاغات الأعطال مع الاعتماد على التزامن اللحظي دون إعادة تنزيل كامل الجدول
                 appData.refreshTimer = setInterval(function(){
-                    if (document.querySelector('.modal.show')) return;
+                    if (document.hidden || document.querySelector('.modal.show')) return;
                     if (typeof renderFaultReportsTable === 'function') {
                         renderFaultReportsTable(false);
                     }
-                }, 30000);
+                }, 60000);
             }
         }
         function stopAutoRefresh() {
             if (appData.refreshTimer) { clearInterval(appData.refreshTimer); appData.refreshTimer = null; }
         }
+        // إيقاف المستمعات اللحظية فقط إذا بقي التطبيق في الخلفية أكثر من 10 دقائق لتوفير الباقة مع إعادة تفعيلها فوراً عند العودة
+        (function() {
+            var bgDetachTimer = null;
+            var detachedByBg = false;
+            document.addEventListener('visibilitychange', function() {
+                if (document.hidden) {
+                    if (bgDetachTimer) clearTimeout(bgDetachTimer);
+                    bgDetachTimer = setTimeout(function() {
+                        if (!document.hidden || !appData.currentUser) return;
+                        detachedByBg = true;
+                        if (typeof window.detachStationsLive === 'function') window.detachStationsLive();
+                        if (typeof window.detachFaultReportsLive === 'function') window.detachFaultReportsLive();
+                        if (typeof window.detachWorkOrdersLive === 'function') window.detachWorkOrdersLive();
+                    }, 10 * 60 * 1000);
+                } else {
+                    if (bgDetachTimer) { clearTimeout(bgDetachTimer); bgDetachTimer = null; }
+                    if (detachedByBg && appData.currentUser) {
+                        detachedByBg = false;
+                        if (typeof window.attachStationsLive === 'function') window.attachStationsLive();
+                        var activeScreen = document.querySelector('.screen.active');
+                        var sid = activeScreen ? activeScreen.id.replace('-screen', '') : '';
+                        if (sid === 'fault-reporting' && typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive();
+                        if ((sid === 'work-orders' || sid === 'archive-work-orders') && typeof window.attachWorkOrdersLive === 'function') window.attachWorkOrdersLive();
+                    }
+                }
+            });
+        })();
         window.attachStationsLive = function() {
             if (!appData.currentUser) return;
             if (!appData.listeners) appData.listeners = {};
@@ -14528,6 +14717,12 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 detachStationsLive();
                 if (typeof detachWorkOrdersLive === 'function') detachWorkOrdersLive();
                 if (typeof detachFaultReportsLive === 'function') detachFaultReportsLive();
+            } else {
+                // فصل مستمعي البلاغات وأوامر الشغل عند مغادرة شاشاتها (مع إبقاء مستمع المحطات والأعطال النشطة شغالاً لحظياً)
+                if (screenId !== 'fault-reporting' && screenId !== 'work-orders' && screenId !== 'archive-work-orders' && screenId !== 'department-dashboard') {
+                    if (typeof detachFaultReportsLive === 'function') detachFaultReportsLive();
+                    if (typeof detachWorkOrdersLive === 'function') detachWorkOrdersLive();
+                }
             }
             
             const userInfoDiv = document.getElementById('header-user-info');
@@ -14572,7 +14767,9 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 });
             }
             if(screenId === 'users-data') {
-                loadUserProfiles(function() { appData.currentUsersDataPage = 0; renderUsersDataManagement(); });
+                loadUsersOnly(function() {
+                    loadUserProfiles(function() { appData.currentUsersDataPage = 0; renderUsersDataManagement(); });
+                });
             }
             if(screenId === 'history') {
                 appData.historyLimit = 100; // إعادة تعيين الحد عند فتح الشاشة لضمان عرض أحدث السجلات
@@ -14802,16 +14999,24 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
         }
         
         document.getElementById('login-btn').addEventListener('click', () => {
+            const loginBtnEl = document.getElementById('login-btn');
             const u = document.getElementById('username').value.trim();
             const p = document.getElementById('password').value.trim();
+            if (!u || !p) {
+                alert('يرجى إدخال اسم المستخدم وكلمة المرور');
+                return;
+            }
             if (/[.#$\[\]\/]/.test(u)) { 
                 alert('اسم المستخدم يحتوي على رموز غير مسموحة'); 
                 return; 
             }
-            const user = appData.users[u];
+            const proceedWithUser = (user) => {
             const remember = document.getElementById('remember-me').checked;
             
             if (user && user.password === p && user.active !== false) {
+                if (!appData.users) appData.users = {};
+                appData.users[u] = user;
+                try { localStorage.setItem('toshka_cached_login_user', JSON.stringify({ username: u, user: user })); } catch (_) {}
                 if (remember) { 
                     localStorage.setItem('toshka_user', u); 
                     localStorage.setItem('toshka_pass', p); 
@@ -14891,6 +15096,22 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 // archive disabled
             } else { 
                 alert('بيانات خاطئة أو المستخدم غير مفعل'); 
+            }
+            }; // end proceedWithUser
+
+            // جلب بيانات هذا المستخدم فقط من Firebase (~200 بايت) بدلاً من تحميل جدول كل المستخدمين
+            if (navigator.onLine) {
+                const origTxt = loginBtnEl ? loginBtnEl.textContent : 'دخول';
+                if (loginBtnEl) { loginBtnEl.disabled = true; loginBtnEl.textContent = 'جاري التحقق...'; }
+                db.ref('users/' + u).once('value').then(snap => {
+                    if (loginBtnEl) { loginBtnEl.disabled = false; loginBtnEl.textContent = origTxt; }
+                    proceedWithUser(snap.val() || (appData.users && appData.users[u]) || null);
+                }).catch(() => {
+                    if (loginBtnEl) { loginBtnEl.disabled = false; loginBtnEl.textContent = origTxt; }
+                    proceedWithUser((appData.users && appData.users[u]) || null);
+                });
+            } else {
+                proceedWithUser((appData.users && appData.users[u]) || null);
             }
         });
 
@@ -16622,7 +16843,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             let imgHtml, metaHtml;
             if (p && p.id) {
                 const id = encodeURIComponent(p.id);
-                imgHtml = `<a href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener"><img src="https://drive.google.com/thumbnail?id=${id}&sz=w600" onerror="onDriveImageError(this, '${esc(p.id)}')" style="width:100%; height:150px; object-fit:cover; border-radius:6px; display:block;" alt="${esc(slot.label)}"></a>`;
+                imgHtml = `<a href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${id}&sz=w400" onerror="onDriveImageError(this, '${esc(p.id)}')" style="width:100%; height:150px; object-fit:cover; border-radius:6px; display:block;" alt="${esc(slot.label)}"></a>`;
                 metaHtml = `<div class="ins-photo-meta" style="font-size:0.75rem; color:#666; margin-top:5px; line-height:1.5;">🕒 ${esc(p.uploadedAt)}<br>👤 ${esc(p.uploadedBy)}${p.role ? ' (' + esc(p.role) + ')' : ''}</div>`;
             } else {
                 imgHtml = `<div class="ins-photo-empty" style="height:150px; display:flex; align-items:center; justify-content:center; background:#f5f5f5; border:2px dashed #bbb; border-radius:6px; color:#999; font-size:0.85rem;">لم يتم رفع صورة</div>`;
@@ -17295,6 +17516,10 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
         });
         
         function exportSingleStationInspection(stationName, stationData) {
+            if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+                window.ensureXlsxLoaded(() => exportSingleStationInspection(stationName, stationData));
+                return;
+            }
             const inspectionData = stationData.inspectionData || {};
             const now = new Date();
             const dateStr = now.toISOString().split('T')[0];
@@ -17537,6 +17762,10 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
         });
         
         function exportInspectionReportExcel(stations, reportType) {
+            if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+                window.ensureXlsxLoaded(() => exportInspectionReportExcel(stations, reportType));
+                return;
+            }
             const now = new Date();
             const dateStr = now.toISOString().split('T')[0];
             const timeStr = now.toLocaleTimeString('ar-EG', { hour12: false });
@@ -18981,6 +19210,10 @@ window.renderConsumptionsTable = function() {
     });
 };
 window.exportConsumptionsToExcel = function() {
+    if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+        window.ensureXlsxLoaded(() => window.exportConsumptionsToExcel());
+        return;
+    }
     const zoneFilter = document.getElementById('cons-filter-zone').value;
     const stationFilter = document.getElementById('cons-filter-station').value;
     const dateFrom = document.getElementById('cons-filter-date-from').value;
@@ -19553,12 +19786,21 @@ function loadMoreFaults() {
             list.sort((a,b) => a.name.localeCompare(b.name)).forEach(st => s.innerHTML += `<option value="${st.name}">${st.name}</option>`);
         }
 
-        // Initial Load — تحميل المستخدمين فقط للدخول، باقي البيانات عند فتح كل شاشة
+        // Initial Load — بدون تحميل كامل جدول users لتوفير البيانات؛ يتم التحقق من مستخدم واحد عند الدخول
+        try {
+            const cachedLoginRaw = localStorage.getItem('toshka_cached_login_user');
+            if (cachedLoginRaw) {
+                const cachedLogin = JSON.parse(cachedLoginRaw);
+                if (cachedLogin && cachedLogin.username && cachedLogin.user) {
+                    appData.users = appData.users || {};
+                    appData.users[cachedLogin.username] = cachedLogin.user;
+                }
+            }
+        } catch (_) {}
         loadAppConfig(function() {
-            loadUsersOnly(function() {
-                // بعد تحميل المستخدمين، نتحقق من تسجيل الدخول المحفوظ
-                checkRememberedUser();
-            });
+            checkRememberedUser();
+            updateNetworkStatus();
+            updateOfflineBanner();
         });
 // --- دعم زر الرجوع في الموبايل (Mobile Back Button Logic) ---
         
@@ -19801,6 +20043,10 @@ document.getElementById('btn-export-history').addEventListener('click', function
 });
 
 function exportHistoryLog(forceLoaded) {
+    if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+        window.ensureXlsxLoaded(() => exportHistoryLog(forceLoaded));
+        return;
+    }
     if (!appData.operationHistory || appData.operationHistory.length === 0) {
         loadHistory(function() { exportHistoryLog(); });
         return;
@@ -26333,7 +26579,7 @@ function renderReportMediaPreview() {
 }
 
 // ضغط الصور قبل الرفع
-function compressReportImage(file, maxSide = 1600, quality = 0.82) {
+function compressReportImage(file, maxSide = 1280, quality = 0.72) {
     return new Promise((resolve) => {
         const img = new Image();
         const url = URL.createObjectURL(file);
@@ -26648,7 +26894,7 @@ function onDriveImageError(imgEl, fileId) {
     const step = Number(imgEl.getAttribute('data-fallback-step') || '0');
     if (step === 0) {
         imgEl.setAttribute('data-fallback-step', '1');
-        imgEl.src = 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(fileId) + '=w1600';
+        imgEl.src = 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(fileId) + '=w1200';
     } else if (step === 1) {
         imgEl.setAttribute('data-fallback-step', '2');
         imgEl.src = 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(fileId);
@@ -26687,7 +26933,7 @@ function renderMediaViewer() {
         if (isVideo) {
             stage.innerHTML = `<iframe src="https://drive.google.com/file/d/${encodeURIComponent(cur.id)}/preview" allow="autoplay; fullscreen" allowfullscreen style="width:100%; height:100%; border:0; border-radius:8px;"></iframe>`;
         } else {
-            stage.innerHTML = `<img id="media-viewer-active-img" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(cur.id)}&sz=w1600" alt="${escMediaHtml(cur.name)}" onclick="toggleMediaViewerZoom()" onerror="onDriveImageError(this, '${escMediaHtml(cur.id)}')" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; transition:width 0.2s ease;">`;
+            stage.innerHTML = `<img id="media-viewer-active-img" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(cur.id)}&sz=w1200" alt="${escMediaHtml(cur.name)}" onclick="toggleMediaViewerZoom()" onerror="onDriveImageError(this, '${escMediaHtml(cur.id)}')" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; transition:width 0.2s ease;">`;
         }
     } else if (localSrc) {
         if (isVideo) {
@@ -26794,16 +27040,17 @@ document.getElementById('btn-send-report').addEventListener('click', () => {
     });
 });
 
-// 4. عرض جدول البلاغات مع التزامن اللحظي الذكي (Delta Listeners) لتوفير البيانات والحفاظ على التحديث اللحظي
+// 4. عرض جدول البلاغات مع التزامن اللحظي المقيّد (Bounded Live Query) لمنع تنزيل الأرشيف القديم بالكامل
+const FAULT_REPORTS_LIVE_LIMIT = 300;
+const WORK_ORDERS_LIVE_LIMIT = 350;
+
 window.attachFaultReportsLive = function() {
     if (!appData.listeners) appData.listeners = {};
     if (appData.listeners.faultReportsRef) return;
-    const baseRef = db.ref('fault_reports');
-    appData.listeners.faultReportsRef = baseRef;
-    const keys = Object.keys(appData.cachedFaultReports || {}).sort();
-    const lastKey = keys.length > 0 ? keys[keys.length - 1] : null;
-    const addQuery = lastKey ? baseRef.orderByKey().startAt(lastKey) : baseRef;
-    appData.listeners.faultReportsAddQuery = addQuery;
+    // استعلام مقيّد بالمفتاح (مفهرس دائماً على السيرفر) يجمع child_added/changed/removed في اشتراك واحد بدون تنزيل الأرشيف القديم
+    const liveQuery = db.ref('fault_reports').orderByKey().limitToLast(FAULT_REPORTS_LIVE_LIMIT);
+    appData.listeners.faultReportsRef = liveQuery;
+    appData.listeners.faultReportsAddQuery = null;
 
     let uiQueued = false;
     function scheduleFaultReportsUiRefresh() {
@@ -26819,24 +27066,25 @@ window.attachFaultReportsLive = function() {
         });
     }
 
-    baseRef.on('child_changed', snap => {
+    liveQuery.on('child_changed', snap => {
         if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
         if (snap.key) {
             appData.cachedFaultReports[snap.key] = snap.val();
             scheduleFaultReportsUiRefresh();
         }
     });
-    baseRef.on('child_removed', snap => {
+    liveQuery.on('child_removed', snap => {
         if (appData.cachedFaultReports && snap.key && appData.cachedFaultReports[snap.key]) {
             delete appData.cachedFaultReports[snap.key];
             scheduleFaultReportsUiRefresh();
         }
     });
-    addQuery.on('child_added', snap => {
+    liveQuery.on('child_added', snap => {
         if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
-        if (!snap.key || (lastKey && snap.key === lastKey && appData.cachedFaultReports[snap.key])) return;
+        if (!snap.key) return;
+        const alreadyHad = !!appData.cachedFaultReports[snap.key];
         appData.cachedFaultReports[snap.key] = snap.val();
-        scheduleFaultReportsUiRefresh();
+        if (!alreadyHad) scheduleFaultReportsUiRefresh();
     });
 };
 
@@ -26855,12 +27103,10 @@ window.detachFaultReportsLive = function() {
 window.attachWorkOrdersLive = function() {
     if (!appData.listeners) appData.listeners = {};
     if (appData.listeners.workOrdersRef) return;
-    const baseRef = db.ref('work_orders');
-    appData.listeners.workOrdersRef = baseRef;
-    const keys = Object.keys(appData.workOrders || {}).sort();
-    const lastKey = keys.length > 0 ? keys[keys.length - 1] : null;
-    const addQuery = lastKey ? baseRef.orderByKey().startAt(lastKey) : baseRef;
-    appData.listeners.workOrdersAddQuery = addQuery;
+    // استعلام مقيّد بالمفتاح (مفهرس دائماً على السيرفر) لاشتراك واحد فقط دون تنزيل كل الأرشيف التاريخي
+    const liveQuery = db.ref('work_orders').orderByKey().limitToLast(WORK_ORDERS_LIVE_LIMIT);
+    appData.listeners.workOrdersRef = liveQuery;
+    appData.listeners.workOrdersAddQuery = null;
 
     let woUiQueued = false;
     function scheduleWorkOrdersUiRefresh() {
@@ -26885,24 +27131,25 @@ window.attachWorkOrdersLive = function() {
         });
     }
 
-    baseRef.on('child_changed', snap => {
+    liveQuery.on('child_changed', snap => {
         if (!appData.workOrders) appData.workOrders = {};
         if (snap.key) {
             appData.workOrders[snap.key] = snap.val();
             scheduleWorkOrdersUiRefresh();
         }
     });
-    baseRef.on('child_removed', snap => {
+    liveQuery.on('child_removed', snap => {
         if (appData.workOrders && snap.key && appData.workOrders[snap.key]) {
             delete appData.workOrders[snap.key];
             scheduleWorkOrdersUiRefresh();
         }
     });
-    addQuery.on('child_added', snap => {
+    liveQuery.on('child_added', snap => {
         if (!appData.workOrders) appData.workOrders = {};
-        if (!snap.key || (lastKey && snap.key === lastKey && appData.workOrders[snap.key])) return;
+        if (!snap.key) return;
+        const alreadyHad = !!appData.workOrders[snap.key];
         appData.workOrders[snap.key] = snap.val();
-        scheduleWorkOrdersUiRefresh();
+        if (!alreadyHad) scheduleWorkOrdersUiRefresh();
     });
 };
 
@@ -27060,7 +27307,7 @@ function renderFaultReportsTable(forceReload = false) {
     if (filterZone !== 'all') {
         query = db.ref('fault_reports').orderByChild('zone').equalTo(filterZone);
     } else {
-        query = db.ref('fault_reports').orderByChild('timestamp').limitToLast(500);
+        query = db.ref('fault_reports').orderByKey().limitToLast(typeof FAULT_REPORTS_LIVE_LIMIT !== 'undefined' ? FAULT_REPORTS_LIVE_LIMIT : 300);
     }
     query.once('value', (snap) => {
         if (!appData.cachedFaultReports || forceReload) appData.cachedFaultReports = {};
@@ -27073,7 +27320,7 @@ function renderFaultReportsTable(forceReload = false) {
             renderWithData(appData.cachedFaultReports, appData.workOrders);
             return;
         }
-        db.ref('work_orders').once('value').then(woSnap => {
+        db.ref('work_orders').orderByKey().limitToLast(typeof WORK_ORDERS_LIVE_LIMIT !== 'undefined' ? WORK_ORDERS_LIVE_LIMIT : 350).once('value').then(woSnap => {
             appData.workOrders = woSnap.val() || {};
             window.attachWorkOrdersLive();
             renderWithData(appData.cachedFaultReports, appData.workOrders);
@@ -28382,6 +28629,10 @@ document.getElementById('btn-confirm-fix').addEventListener('click', () => {
 
 // 8. التصدير (Reports & Archive)
 window.exportReportsTable = function() {
+    if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+        window.ensureXlsxLoaded(() => window.exportReportsTable());
+        return;
+    }
     // تجميع البيانات من الجدول المعروض
     const table = document.querySelector('.reports-table'); // الجدول الأول
     // استخدام مكتبة XLSX الموجودة لديك
@@ -28390,6 +28641,10 @@ window.exportReportsTable = function() {
 };
 
 window.exportWorkOrdersArchive = function() {
+    if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+        window.ensureXlsxLoaded(() => window.exportWorkOrdersArchive());
+        return;
+    }
     // قراءة قيم الفلاتر للأرشيف
     const archiveFZoneElement = document.getElementById('archive-filter-zone');
     const archiveFZone = archiveFZoneElement ? archiveFZoneElement.value : '';
@@ -28435,6 +28690,10 @@ window.exportWorkOrdersArchive = function() {
 
 // دالة تصدير أرشيف الأعطال السابقة إلى Excel (بناءً على الفلاتر المحددة)
 window.exportFaultsArchive = function() {
+    if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+        window.ensureXlsxLoaded(() => window.exportFaultsArchive());
+        return;
+    }
     if (!appData.faultsLog || appData.faultsLog.length === 0) {
         loadFaultsLog(function() {
             if (appData.faultsLog && appData.faultsLog.length > 0) {
@@ -29161,7 +29420,7 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
     }
 
     const fetchWorkOrdersAndRender = () => {
-        db.ref('work_orders').once('value', (snap) => {
+        db.ref('work_orders').orderByKey().limitToLast(typeof WORK_ORDERS_LIVE_LIMIT !== 'undefined' ? WORK_ORDERS_LIVE_LIMIT : 350).once('value', (snap) => {
             appData.workOrders = {};
             snap.forEach(c => { 
                 appData.workOrders[c.key] = c.val(); 
@@ -29175,7 +29434,7 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
         if (typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive();
         fetchWorkOrdersAndRender();
     } else {
-        db.ref('fault_reports').once('value').then(reportsSnap => {
+        db.ref('fault_reports').orderByKey().limitToLast(typeof FAULT_REPORTS_LIVE_LIMIT !== 'undefined' ? FAULT_REPORTS_LIVE_LIMIT : 300).once('value').then(reportsSnap => {
             const allReports = reportsSnap.val() || {};
             appData.cachedFaultReports = allReports;
             if (typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive();
@@ -29366,6 +29625,10 @@ function createStyledWorksheet(data, isArchive = false) {
 
 // --- دالة تصدير أوامر الشغل الجارية (المفلترة) مع الأرشيف ---
 function exportActiveWorkOrders() {
+    if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+        window.ensureXlsxLoaded(() => exportActiveWorkOrders());
+        return;
+    }
     // نستخدم نفس منطق الفلترة للحصول على البيانات
     const fZoneElement = document.getElementById('wo-filter-zone');
     const fZone = fZoneElement ? fZoneElement.value : '';
@@ -30256,7 +30519,7 @@ window.loadAllStationVisitsData = function(forceReload = false) {
     if (noVisitsMsg) noVisitsMsg.style.display = 'none';
     if (noFilteredMsg) noFilteredMsg.style.display = 'none';
     
-    db.ref('station_visits').once('value')
+    db.ref('station_visits').orderByKey().limitToLast(500).once('value')
         .then((snap) => {
             const visits = [];
             snap.forEach(child => {
@@ -30326,7 +30589,7 @@ window.loadStationVisitsData = function(stationName, forceReload = false) {
         })
         .catch((err) => {
             console.warn('Fallback loading visits without orderByChild:', err);
-            db.ref('station_visits').once('value').then((snap) => {
+            db.ref('station_visits').orderByKey().limitToLast(500).once('value').then((snap) => {
                 const visits = [];
                 snap.forEach(child => {
                     const val = child.val();
@@ -30651,6 +30914,10 @@ window.deleteStationVisit = function(key, itemStation) {
 
 // تصدير جدول الزيارات إلى Excel
 window.exportVisitsToExcel = function() {
+    if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+        window.ensureXlsxLoaded(() => window.exportVisitsToExcel());
+        return;
+    }
     const isHub = (appData.visitsViewMode === 'hub');
     const sName = appData.currentStation || 'غير محدد';
     const displayName = isHub ? 'جميع المحطات' : ((appData.stations && appData.stations[sName] && appData.stations[sName].name) ? appData.stations[sName].name : sName);
@@ -31927,11 +32194,16 @@ function uploadAnnouncementImage() {
         return;
     }
     
-    // قراءة الصورة وتحويلها إلى Base64
-    const reader = new FileReader();
-    reader.onload = function(e) {
-        const imageData = e.target.result;
-        
+    // ضغط الصورة تلقائياً قبل التحويل إلى Base64 لتوفير باقة الإنترنت لجميع المستخدمين
+    const compressPromise = (typeof window.compressImageFileToDataUrl === 'function')
+        ? window.compressImageFileToDataUrl(file, 1024, 0.72, 'image/jpeg')
+        : new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = ev => resolve(ev.target.result);
+            r.onerror = reject;
+            r.readAsDataURL(file);
+        });
+    compressPromise.then(imageData => {
         // تحديث المعاينة
         const previewImage = document.getElementById('announcement-preview-image');
         const noImage = document.getElementById('announcement-no-image');
@@ -31945,10 +32217,10 @@ function uploadAnnouncementImage() {
         // حفظ الصورة مؤقتاً (سيتم الحفظ النهائي عند الضغط على حفظ)
         announcementData.imageUrl = imageData;
         
-        alert('✅ تم رفع الصورة بنجاح! اضغط "حفظ الإعدادات" لتأكيد التغييرات');
-    };
-    
-    reader.readAsDataURL(file);
+        alert('✅ تم ضغط ورفع الصورة بنجاح! اضغط "حفظ الإعدادات" لتأكيد التغييرات');
+    }).catch(() => {
+        alert('❌ تعذر قراءة ملف الصورة');
+    });
 }
 
 // حذف صورة الإعلان
@@ -31983,10 +32255,12 @@ function saveAnnouncementSettings() {
     
     announcementData.enabled = enabled;
     announcementData.duration = duration;
+    announcementData.version = Date.now();
     
     // حفظ في Firebase
     db.ref('announcementSettings').set(announcementData)
         .then(() => {
+            if (window.toshkaIDB) window.toshkaIDB.set('announcement_cache', announcementData);
             alert('✅ تم حفظ إعدادات الإعلان بنجاح!');
         })
         .catch(error => {
@@ -32060,14 +32334,30 @@ function closeAnnouncement() {
     }
 }
 
-// عرض الإعلان تلقائياً بعد تسجيل الدخول
+// عرض الإعلان تلقائياً بعد تسجيل الدخول (مع كاش IndexedDB لتجنب تنزيل صورة Base64 في كل تسجيل دخول)
 function showAnnouncementAfterLogin() {
-    // فحص خفيف لتفعيل الإعلان أولاً قبل تحميل صورة الإعلان بصيغة Base64
-    db.ref('announcementSettings/enabled').once('value').then(enabledSnap => {
+    // فحص خفيف لتفعيل الإعلان وإصداره أولاً (~30 بايت) قبل تحميل الصورة
+    Promise.all([
+        db.ref('announcementSettings/enabled').once('value'),
+        db.ref('announcementSettings/version').once('value'),
+        window.toshkaIDB ? window.toshkaIDB.get('announcement_cache') : Promise.resolve(null)
+    ]).then(([enabledSnap, verSnap, cached]) => {
         if (!enabledSnap.val()) return;
+        const remoteVer = verSnap.val() || null;
+        const legacyFresh = !remoteVer && cached && cached.version === 'legacy_v1' && cached.cachedAt && (Date.now() - cached.cachedAt) < 24 * 60 * 60 * 1000;
+        if (cached && cached.imageUrl && ((remoteVer && cached.version === remoteVer) || legacyFresh)) {
+            setTimeout(() => {
+                showAnnouncement(cached.duration || 10, cached.imageUrl);
+            }, 1000);
+            return;
+        }
         return db.ref('announcementSettings').once('value').then(snapshot => {
             if (snapshot.exists()) {
                 const settings = snapshot.val();
+                if (window.toshkaIDB && settings && settings.imageUrl) {
+                    const toCache = Object.assign({}, settings, { version: settings.version || remoteVer || 'legacy_v1', cachedAt: Date.now() });
+                    window.toshkaIDB.set('announcement_cache', toCache);
+                }
                 if (settings.enabled && settings.imageUrl) {
                     setTimeout(() => {
                         showAnnouncement(settings.duration, settings.imageUrl);
@@ -34519,6 +34809,10 @@ window.addEventListener('offline', function() {
 
     // --- Export Performance Logic ---
     window.exportPerformanceToExcel = function(source) {
+        if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+            window.ensureXlsxLoaded(() => window.exportPerformanceToExcel(source));
+            return;
+        }
         // 1. Check Permissions
         const user = appData.currentUser;
         if (!user || (user.type !== 'admin' && user.type !== 'engineer')) {
@@ -34892,9 +35186,15 @@ window.addEventListener('offline', function() {
             alert('⚠️ حجم اللوجو يجب أن لا يتجاوز 2 ميجابايت');
             return;
         }
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            const imageData = e.target.result;
+        const compressPromise = (typeof window.compressImageFileToDataUrl === 'function')
+            ? window.compressImageFileToDataUrl(file, 400, 0.82, 'image/webp')
+            : new Promise((resolve, reject) => {
+                const r = new FileReader();
+                r.onload = ev => resolve(ev.target.result);
+                r.onerror = reject;
+                r.readAsDataURL(file);
+            });
+        compressPromise.then(imageData => {
             const previewImage = document.getElementById('app-logo-preview-image');
             const noImage = document.getElementById('app-logo-no-image');
             const deleteBtn = document.getElementById('delete-app-logo-btn');
@@ -34905,8 +35205,7 @@ window.addEventListener('offline', function() {
             deleteBtn.style.display = 'block';
             
             appData.logoUrl = imageData;
-        };
-        reader.readAsDataURL(file);
+        }).catch(() => {});
     }
 
     function deleteAppLogoImage() {
@@ -37306,7 +37605,10 @@ window.addEventListener('offline', function() {
     window.exportConsumptionsToExcel = function () {
         const m = window.__consModel;
         if (!m || m.month !== ensureReportMonth()) { alert('اضغط «عرض التقرير» أولاً لعرض البيانات ثم صدّر الملف.'); return; }
-        if (typeof XLSX === 'undefined') { alert('مكتبة Excel غير محملة'); return; }
+        if (typeof XLSX === 'undefined') {
+            if (typeof window.ensureXlsxLoaded === 'function') { window.ensureXlsxLoaded(() => window.exportConsumptionsToExcel()); return; }
+            alert('مكتبة Excel غير محملة'); return;
+        }
         const thin = { style: 'thin', color: { rgb: 'BFC9D1' } };
         const border = { top: thin, bottom: thin, left: thin, right: thin };
         const center = { horizontal: 'center', vertical: 'center', wrapText: true };
@@ -38616,6 +38918,7 @@ function saveOperatorsForSpecificZone(targetZoneId, list) {
 
     function exportOperatorsExcel() {
         if (typeof XLSX === 'undefined') {
+            if (typeof window.ensureXlsxLoaded === 'function') { window.ensureXlsxLoaded(() => exportOperatorsExcel()); return; }
             alert('عذراً، مكتبة إكسيل غير متوفرة حالياً.');
             return;
         }
@@ -38670,6 +38973,7 @@ function saveOperatorsForSpecificZone(targetZoneId, list) {
     function handleExcelFileImport(file) {
         if (!file) return;
         if (typeof XLSX === 'undefined') {
+            if (typeof window.ensureXlsxLoaded === 'function') { window.ensureXlsxLoaded(() => handleExcelFileImport(file)); return; }
             alert('عذراً، مكتبة قراءة الإكسيل غير متوفرة.');
             return;
         }
@@ -39706,6 +40010,7 @@ function renderAttendanceTable(dateStr) {
 
     function generateMonthSummaryExcel() {
         if (typeof XLSX === 'undefined') {
+            if (typeof window.ensureXlsxLoaded === 'function') { window.ensureXlsxLoaded(() => generateMonthSummaryExcel()); return; }
             alert('عذراً، مكتبة إكسيل غير متوفرة.');
             return;
         }
@@ -39945,35 +40250,52 @@ function basinShowLoadError(message) {
     basinSetButtonsDisabled(false);
 }
 function basinInitRemote(force=false) {
+    if(basinRemoteReady && !force) return;
     if(basinRemoteListening && !force) return;
+    // محاولة القراءة من الكاش المحلي (صالح لمدة 6 ساعات) لتوفير البيانات دون فتح مستمع دائم
+    if(!force) {
+        try {
+            const raw = localStorage.getItem('toshka_basin_settings_cache');
+            const ts = parseInt(localStorage.getItem('toshka_basin_settings_cache_ts') || '0', 10) || 0;
+            if(raw && ts && (Date.now() - ts) < 6 * 60 * 60 * 1000) {
+                const cachedVal = JSON.parse(raw);
+                basinLastRemote = cachedVal;
+                basinConfig = cachedVal && typeof cachedVal === 'object' ? basinCompact(cachedVal) : basinDefaults();
+                basinRemoteReady = true;
+                basinRemoteError = '';
+                basinSetButtonsDisabled(false);
+                basinStatus('إعدادات الأحواض محمّلة من الكاش.');
+                if(document.getElementById('settings-panel-basins')?.style.display==='block' && !basinSaving) basinRender();
+                return;
+            }
+        } catch(_) {}
+    }
     if(typeof db==='undefined'||!db||typeof db.ref!=='function') {
         basinShowLoadError('اتصال Firebase غير مهيأ');return;
     }
     const ref=db.ref(BASIN_DB_PATH);
-    if(basinRemoteListening) ref.off('value',basinRemoteCallback);
-    basinRemoteListening=false;
+    basinRemoteListening=true;
     basinRemoteReady=false;
     basinRemoteError='';
     basinSetButtonsDisabled(false);
-    basinStatus('جاري تحميل إعدادات الأحواض تلقائيًا من Firebase...');
+    basinStatus('جاري تحميل إعدادات الأحواض من Firebase...');
     if(basinLoadTimeout)clearTimeout(basinLoadTimeout);
     basinLoadTimeout=setTimeout(()=>{
         if(!basinRemoteReady)basinStatus('الاتصال بـ Firebase يستغرق وقتًا. يمكن الحفظ مباشرة عند توفر الاتصال.');
     },12000);
-    basinRemoteListening=true;
-    try {
-        ref.on('value',basinRemoteCallback,error=>{
-            if(basinLoadTimeout)clearTimeout(basinLoadTimeout);
-            basinRemoteListening=false;
-            console.error('basinSettings listener',error);
-            basinShowLoadError(error.code==='PERMISSION_DENIED'?'Firebase يرفض قراءة basinSettings (Permission denied)؛ يجب مراجعة قواعد الأمان':(error.message||String(error)));
-        });
-    }catch(e){
+    ref.once('value').then(snapshot=>{
+        basinRemoteListening=false;
+        basinRemoteCallback(snapshot);
+        try {
+            localStorage.setItem('toshka_basin_settings_cache', JSON.stringify(snapshot.val() || null));
+            localStorage.setItem('toshka_basin_settings_cache_ts', String(Date.now()));
+        } catch(_) {}
+    }).catch(error=>{
         if(basinLoadTimeout)clearTimeout(basinLoadTimeout);
         basinRemoteListening=false;
-        console.error('basinSettings init',e);
-        basinShowLoadError(e.message||String(e));
-    }
+        console.error('basinSettings fetch',error);
+        basinShowLoadError(error && error.code==='PERMISSION_DENIED'?'Firebase يرفض قراءة basinSettings (Permission denied)؛ يجب مراجعة قواعد الأمان':(error && error.message||String(error)));
+    });
 }
 function basinRemoteCallback(snapshot) {
     if(basinLoadTimeout)clearTimeout(basinLoadTimeout);
@@ -40263,6 +40585,10 @@ async function basinSave(candidate,change){
         const result=await Promise.race([txPromise,new Promise((_,rej)=>setTimeout(()=>rej(new Error('انتهت مهلة الاتصال بـ Firebase (15 ثانية). تحقق من الاتصال وصلاحيات الكتابة على basinSettings.')),15000))]);
         if(!result.committed)throw new Error(collision||'تعذر إتمام الحفظ. يرجى مراجعة الاتصال والمحاولة مرة أخرى.');
         basinLastRemote=result.snapshot.val();basinConfig=basinCompact(result.snapshot.val());
+        try {
+            localStorage.setItem('toshka_basin_settings_cache', JSON.stringify(basinLastRemote || null));
+            localStorage.setItem('toshka_basin_settings_cache_ts', String(Date.now()));
+        } catch(_) {}
         basinStatus('تم حفظ إعدادات الأحواض في Firebase بنجاح.');return true;
     }catch(e){
         console.error('basinSettings save',e);
@@ -42397,6 +42723,9 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
 
     // تصدير ملف إكسيل الشامل للمستخدم (حسب فلتر من تاريخ - إلى تاريخ مع جلب الفترة المطلوبة فقط من Firebase)
     async function exportSerkiMonthlyExcelWorkbook() {
+        if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+            await window.ensureXlsxLoaded();
+        }
         const fromInp = document.getElementById('serki-view-export-from');
         const toInp = document.getElementById('serki-view-export-to');
         let fromStr = (fromInp && fromInp.value) ? fromInp.value : '';
@@ -42511,6 +42840,9 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
             // التأكد من استدعاء بيانات السركي للشهر المستهدف فقط
             await new Promise(resolve => syncAllSerkiRemoteData(resolve, { startDate: `${targetMonthKey}-01`, endDate: `${targetMonthKey}-31` }));
 
+            if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+                await window.ensureXlsxLoaded();
+            }
             const buildRes = buildSerkiMonthlyExcelWorkbook(targetMonthKey, 'all');
             if (!buildRes) {
                 throw new Error('تعذر بناء ملف السركي الشهري.');
@@ -42883,6 +43215,10 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
 
     // تحميل ملف إكسيل لشهر مؤرشف
     window.downloadArchivedSerkiExcel = function(monthKey) {
+        if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+            window.ensureXlsxLoaded(() => window.downloadArchivedSerkiExcel(monthKey));
+            return;
+        }
         const res = buildSerkiMonthlyExcelWorkbook(monthKey);
         if (res && res.wb) {
             XLSX.writeFile(res.wb, res.filename);
