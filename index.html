@@ -22449,9 +22449,52 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             const zConsPct = zAvg(w => w.consPct);
             const zScore = round1(zShiftPct * 0.30 + zInspPct * 0.30 + zApprPct * 0.20 + zConsPct * 0.20);
 
+            // حساب فترة إشراف المشرف الفعلية خلال الشهر لهذه المنطقة
+            const mStartIso = `${year}-${String(monthIndex + 1).padStart(2, '0')}-01`;
+            const lastDayOfMonth = new Date(year, monthIndex + 1, 0).getDate();
+            const mFullEndIso = `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(lastDayOfMonth).padStart(2, '0')}`;
+            const todayIsoNow = getTodayIsoDate();
+            const mEffEndIso = (mFullEndIso > todayIsoNow && mStartIso <= todayIsoNow) ? todayIsoNow : mFullEndIso;
+            const normKey = s => String(s || '').trim().toLowerCase();
+            const supKeyNorm = normKey(supUsername);
+            const supDispNorm = normKey(supDisp);
+            const fmtIso = iso => (typeof formatIsoDateDisplay === 'function') ? formatIsoDateDisplay(iso) : iso;
+
+            const tenureRanges = [];
+            const zHist = Array.isArray(zone.supervisorHistory) ? zone.supervisorHistory : [];
+            zHist.forEach(h => {
+                if (!h || !String(h.supervisor || '').trim()) return;
+                const hSup = normKey(h.supervisor);
+                const hDisp = normKey(h.supervisorName || getSupervisorDisplayName(h.supervisor));
+                const match = (supKeyNorm && (hSup === supKeyNorm || hDisp === supKeyNorm)) || (supDispNorm && (hSup === supDispNorm || hDisp === supDispNorm));
+                if (!match) return;
+                const sIso = h.startDate ? normalizeDateToIso(h.startDate) : mStartIso;
+                const eIso = h.endDate ? normalizeDateToIso(h.endDate) : mEffEndIso;
+                if (sIso <= mEffEndIso && eIso >= mStartIso) {
+                    const cStart = sIso > mStartIso ? sIso : mStartIso;
+                    const cEnd = eIso < mEffEndIso ? eIso : mEffEndIso;
+                    tenureRanges.push(`من ${fmtIso(cStart)} إلى ${fmtIso(cEnd)}`);
+                }
+            });
+
+            let periodText = '';
+            if (tenureRanges.length > 0) {
+                periodText = tenureRanges.join(' ، ');
+            } else {
+                const toIso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+                const firstW = matchedWeeks[0].week;
+                const lastW = matchedWeeks[matchedWeeks.length - 1].week;
+                const wStartIso = toIso(firstW.start instanceof Date ? firstW.start : new Date(firstW.start));
+                const wEndIso = toIso(lastW.end instanceof Date ? lastW.end : new Date(lastW.end));
+                const cStart = wStartIso > mStartIso ? wStartIso : mStartIso;
+                const cEnd = wEndIso < mEffEndIso ? wEndIso : mEffEndIso;
+                periodText = `من ${fmtIso(cStart)} إلى ${fmtIso(cEnd)}`;
+            }
+
             zoneBreakdowns.push({
                 zoneId: zone.id,
                 zoneName: zone.name || 'منطقة إشراف',
+                periodText,
                 isUnassigned: hasUnassignedWeek && !hasAssignedWeek,
                 isPartialUnassigned: hasUnassignedWeek && hasAssignedWeek,
                 matchedWeeksCount: matchedWeeks.length,
@@ -25214,7 +25257,10 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                                 const rating = getRatingBadgeInfo(ov.score);
                                 const safeSup = String(s.supervisor || '').replace(/'/g, "\\'");
                                 const zBadges = (s.zoneBreakdowns || []).map(b =>
-                                    `<span style="display:inline-block; margin:2px; padding:2px 7px; border-radius:6px; font-size:0.75rem; font-weight:700; background:${b.isUnassigned ? '#fef3c7' : '#e0f2fe'}; color:${b.isUnassigned ? '#92400e' : '#0369a1'};">${b.zoneName} (${b.stationCount}${b.isUnassigned ? ' - غير مسندة' : ''})</span>`
+                                    `<div style="display:inline-flex; flex-direction:column; align-items:flex-start; margin:2px; padding:4px 8px; border-radius:7px; background:${b.isUnassigned ? '#fef3c7' : '#e0f2fe'}; color:${b.isUnassigned ? '#92400e' : '#0369a1'}; border:1px solid ${b.isUnassigned ? '#fde68a' : '#bae6fd'};">
+                                        <span style="font-size:0.78rem; font-weight:800;">${b.zoneName} (${b.stationCount}${b.isUnassigned ? ' - غير مسندة' : ''})</span>
+                                        ${b.periodText ? `<span style="font-size:0.69rem; font-weight:600; opacity:0.88; margin-top:2px;">📅 ${b.periodText}</span>` : ''}
+                                    </div>`
                                 ).join('');
                                 return `
                                     <tr>
@@ -25309,7 +25355,10 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                     <tbody>
                         ${bds.map(b => `
                             <tr>
-                                <td style="text-align:right; font-weight:800;">🛡️ ${b.zoneName}</td>
+                                <td style="text-align:right; font-weight:800;">
+                                    <div>🛡️ ${b.zoneName}</div>
+                                    ${b.periodText ? `<div style="font-size:0.73rem; font-weight:600; color:#475569; margin-top:2px;">📅 فترة الإشراف المحتسبة: ${b.periodText}</div>` : ''}
+                                </td>
                                 <td>${b.isUnassigned
                                     ? '<span style="background:#fef3c7; color:#92400e; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">غير مسندة (مشتركة)</span>'
                                     : (b.isPartialUnassigned
