@@ -26598,44 +26598,51 @@ async function uploadFileToDrive(blob, name, mime, folderId, onProgress) {
     // 1) المسار السريع لـ OneDrive: الرفع المباشر الثنائي عبر Upload Session (بدون Base64 وبأقصى سرعة)
     const isGoogleScript = /^https:\/\/script\.google\.com\//i.test(DRIVE_UPLOAD_URL || '');
     if (!isGoogleScript) {
-        try {
-            if (onProgress) onProgress(0.05);
-            const sess = await driveCall({ action: 'createUploadSession', folderId, name, mime });
-            if (sess && sess.uploadUrl) {
-                const CHUNK_SIZE = 320 * 1024 * 12; // 3.75 MiB (مضاعف دقيق لـ 320 KiB ومثالي للرفع الثنائي السريع)
-                const totalSize = blob.size;
-                const workerBase = DRIVE_UPLOAD_URL.replace(/\/+$/, '');
-                let uploadedItem = null;
-                for (let start = 0; start < totalSize; start += CHUNK_SIZE) {
-                    const end = Math.min(start + CHUNK_SIZE, totalSize);
-                    const chunk = blob.slice(start, end);
-                    const proxyUrl = `${workerBase}/upload-chunk?uploadUrl=${encodeURIComponent(sess.uploadUrl)}&start=${start}&end=${end - 1}&total=${totalSize}&token=${encodeURIComponent(DRIVE_UPLOAD_TOKEN || '')}`;
-                    const putRes = await fetch(proxyUrl, {
-                        method: 'PUT',
-                        body: chunk
-                    });
-                    if (!putRes.ok && putRes.status !== 202) {
-                        const errTxt = await putRes.text().catch(() => '');
-                        throw new Error(`OneDriveUploadError (${putRes.status}): ${errTxt}`);
-                    }
-                    if (onProgress) onProgress(0.1 + 0.85 * (end / totalSize));
-                    if (putRes.status === 200 || putRes.status === 201) {
-                        uploadedItem = await putRes.json();
-                    }
-                }
-                if (uploadedItem && uploadedItem.id) {
-                    let finalUrl = uploadedItem.webUrl || '';
-                    try {
-                        const fin = await driveCall({ action: 'finalizeUpload', fileId: uploadedItem.id });
-                        if (fin && fin.url) finalUrl = fin.url;
-                    } catch (_) {}
-                    if (onProgress) onProgress(1);
-                    return { id: uploadedItem.id, url: finalUrl, name: name, mime: mime, kind: mime.startsWith('video/') ? 'video' : 'image' };
-                }
-            }
-        } catch (odErr) {
-            console.warn('Direct OneDrive UploadSession fallback:', odErr);
+        if (onProgress) onProgress(0.05);
+        const sess = await driveCall({ action: 'createUploadSession', folderId, name, mime });
+        if (!sess || !sess.uploadUrl) {
+            throw new Error('FailedToCreateUploadSession');
         }
+        const CHUNK_SIZE = 320 * 1024 * 6; // 1.875 MiB (مضاعف دقيق لـ 320 KiB — مستقر جداً لفيديوهات 20MB+ على أي سرعة إنترنت)
+        const totalSize = blob.size;
+        const workerBase = DRIVE_UPLOAD_URL.replace(/\/+$/, '');
+        let uploadedItem = null;
+        for (let start = 0; start < totalSize; start += CHUNK_SIZE) {
+            const end = Math.min(start + CHUNK_SIZE, totalSize);
+            const chunkBuf = await blob.slice(start, end).arrayBuffer();
+            const proxyUrl = `${workerBase}/upload-chunk?uploadUrl=${encodeURIComponent(sess.uploadUrl)}&start=${start}&end=${end - 1}&total=${totalSize}&token=${encodeURIComponent(DRIVE_UPLOAD_TOKEN || '')}`;
+            let putRes = null, lastErr = null;
+            for (let attempt = 0; attempt < 3; attempt++) {
+                try {
+                    putRes = await fetch(proxyUrl, {
+                        method: 'PUT',
+                        headers: { 'Content-Type': 'application/octet-stream' },
+                        body: chunkBuf
+                    });
+                    if (putRes.ok || putRes.status === 202) { lastErr = null; break; }
+                    const errTxt = await putRes.text().catch(() => '');
+                    lastErr = new Error(`OneDriveUploadError (${putRes.status}): ${errTxt}`);
+                } catch (netErr) {
+                    lastErr = netErr;
+                }
+                await new Promise(r => setTimeout(r, 800 * (attempt + 1)));
+            }
+            if (lastErr) throw lastErr;
+            if (onProgress) onProgress(0.1 + 0.85 * (end / totalSize));
+            if (putRes.status === 200 || putRes.status === 201) {
+                uploadedItem = await putRes.json();
+            }
+        }
+        if (!uploadedItem || !uploadedItem.id) {
+            throw new Error('OneDriveUploadIncomplete');
+        }
+        let finalUrl = uploadedItem.webUrl || '';
+        try {
+            const fin = await driveCall({ action: 'finalizeUpload', fileId: uploadedItem.id });
+            if (fin && fin.url) finalUrl = fin.url;
+        } catch (_) {}
+        if (onProgress) onProgress(1);
+        return { id: uploadedItem.id, url: finalUrl, name: name, mime: mime, kind: mime.startsWith('video/') ? 'video' : 'image' };
     }
 
     // 2) المسار البديل للملفات الصغيرة أو Google Apps Script
@@ -26751,7 +26758,7 @@ async function submitReportWithMedia(report) {
                 component: report.component,
                 description: report.description,
                 mediaCount: media.length,
-                media: media.map(x => ({ id: x.id, name: x.name, kind: x.kind }))
+                media: media.map(x => ({ id: x.id, url: x.url || '', name: x.name, kind: x.kind }))
             }
         }).then(res => {
             if (res && (res.sheetUrl || res.folderUrl)) {
