@@ -10070,7 +10070,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                     </div>
                 </div>
 
-                <!-- شريط حالة الحفظ التلقائي لبيانات التقييم في Google Drive (يوم 2 من الشهر عن الشهر السابق) -->
+                <!-- شريط حالة الحفظ التلقائي لبيانات التقييم في OneDrive (يوم 2 من الشهر عن الشهر السابق) -->
                 <div id="supervisor-auto-pdf-banner" style="display:none;"></div>
 
                 <!-- بطاقة بيانات منطقة الإشراف وفترة عمل المشرف وتاريخ الاستبدال -->
@@ -10156,7 +10156,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                         <div class="performance-title" id="supervisor-stations-table-title">🏭 تفصيل تقييم محطات منطقة الإشراف</div>
                         <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
                             <button type="button" class="sup-btn-pdf-preview" onclick="window.previewCurrentDashboardZonePdf(this)" title="معاينة تقرير PDF لنتائج المنطقة والمحطات">👁️ معاينة PDF</button>
-                            <button type="button" class="sup-btn-pdf-issue" onclick="window.issueCurrentDashboardZonePdf(this)" title="إصدار وحفظ تقرير PDF لنتائج المنطقة والمحطات في Google Drive">📄 إصدار PDF</button>
+                            <button type="button" class="sup-btn-pdf-issue" onclick="window.issueCurrentDashboardZonePdf(this)" title="إصدار وحفظ تقرير PDF لنتائج المنطقة والمحطات في OneDrive">📄 إصدار PDF</button>
                             <input type="text" id="sup-dashboard-station-search" placeholder="🔍 بحث باسم المحطة..." style="padding:6px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:0.85rem;">
                         </div>
                     </div>
@@ -10475,7 +10475,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                     </div>
                     <div class="filter-item" style="display:flex; gap:8px; flex-wrap:wrap; align-items:flex-end;">
                         <button class="btn btn-primary" id="sup-hist-refresh" style="flex:1; min-width:110px; padding:10px 16px; font-weight:800;">🔍 عرض</button>
-                        <button class="btn btn-success" id="sup-results-save-all-drive" style="flex:1; min-width:170px; padding:10px 14px; font-weight:800; display:none;" title="حفظ بيانات تقييم جميع المناطق المعروضة في Google Drive">☁️ حفظ بيانات الشهر في Drive</button>
+                        <button class="btn btn-success" id="sup-results-save-all-drive" style="flex:1; min-width:170px; padding:10px 14px; font-weight:800; display:none;" title="حفظ بيانات تقييم جميع المناطق المعروضة في OneDrive">☁️ حفظ بيانات الشهر في Drive</button>
                     </div>
                 </div>
 
@@ -10485,10 +10485,10 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                     <button type="button" id="sup-results-tab-btn-zones" class="sup-zone-tab-btn" onclick="window.switchSupResultsTab('zones')" style="font-weight:800; padding:10px 18px;">📍 نتائج مناطق الإشراف والمحطات (PDF)</button>
                 </div>
 
-                <!-- شريط معلومات تقسيمة الحفظ في Google Drive وحالة الأرشفة التلقائية (مخفي حسب الطلب) -->
+                <!-- شريط معلومات تقسيمة الحفظ في OneDrive وحالة الأرشفة التلقائية (مخفي حسب الطلب) -->
                 <div id="sup-results-drive-info-bar" class="sup-auto-archive-bar" style="display:none !important; margin-bottom:14px;">
                     <div>
-                        <span>☁️ تقسيمة حفظ بيانات التقييم في Google Drive:</span>
+                        <span>☁️ تقسيمة حفظ بيانات التقييم في OneDrive:</span>
                         <b dir="rtl" style="background:rgba(255,255,255,0.75); padding:2px 8px; border-radius:6px; margin-right:4px;">📁 نتائج ⬅ ملف السنة ⬅ ملف الشهر ⬅ ملفات JSON للمناطق</b>
                         <span style="font-size:0.8rem; opacity:0.9; margin-right:6px;">(يتم الحفظ التلقائي للشهر السابق خلال يوم 2 من الشهر الحالي)</span>
                     </div>
@@ -11842,35 +11842,35 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                 <div id="wa-groups-list" style="display:grid; gap:12px; margin-bottom:15px;"></div>
                 <button type="button" onclick="saveWorkOrderWhatsAppGroups()" class="btn btn-success" style="width:100%;">💾 حفظ روابط الجروبات</button>
             </div>
-            <!-- إعدادات ربط Google Drive لبلاغات الأعطال والمرفقات -->
+            <!-- إعدادات ربط OneDrive for Business لبلاغات الأعطال والمرفقات -->
             <div class="section-card" style="margin-bottom: 25px;">
-                <h3 style="color: #1a5276; margin-bottom: 15px; display: flex; align-items: center; gap: 8px;">
-                    ☁️ إعدادات Google Drive (تسجيل البلاغات ورفع الصور والفيديوهات)
+                <h3 style="color: #0078d4; margin-bottom: 15px; display: flex; align-items: center; gap: 8px;">
+                    ☁️ إعدادات OneDrive for Business (تسجيل البلاغات ورفع الصور والفيديوهات)
                 </h3>
                 <div style="display: grid; gap: 12px; margin-bottom: 15px;">
                     <div>
-                        <label style="font-weight:bold; display:block; margin-bottom:5px;">رابط تطبيق Google Apps Script (Web App URL):</label>
-                        <input type="url" id="drive-upload-url-input" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" style="width:100%; padding:10px; border:1px solid #ddd; border-radius:8px;">
+                        <label style="font-weight:bold; display:block; margin-bottom:5px;">رابط خدمة الربط السحابي (Cloudflare Worker URL لـ OneDrive):</label>
+                        <input type="url" id="drive-upload-url-input" dir="ltr" placeholder="https://toshka-onedrive-upload.your-account.workers.dev" style="width:100%; padding:10px; border:1px solid #ddd; border-radius:8px;">
                     </div>
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
                         <div>
-                            <label style="font-weight:bold; display:block; margin-bottom:5px;">معرّف أو رابط مجلد Google Drive الرئيسي (اختياري):</label>
-                            <input type="text" id="drive-root-folder-input" dir="ltr" placeholder="اتركه فارغاً لإنشاء مجلد تلقائياً" style="width:100%; padding:10px; border:1px solid #ddd; border-radius:8px;">
+                            <label style="font-weight:bold; display:block; margin-bottom:5px;">معرّف مجلد OneDrive الرئيسي (اختياري):</label>
+                            <input type="text" id="drive-root-folder-input" dir="ltr" placeholder="اتركه فارغاً لإنشاء مجلد تلقائياً في OneDrive" style="width:100%; padding:10px; border:1px solid #ddd; border-radius:8px;">
                         </div>
                         <div>
                             <label style="font-weight:bold; display:block; margin-bottom:5px;">رمز الأمان (Secret Token):</label>
-                            <input type="text" id="drive-upload-token-input" dir="ltr" placeholder="CHANGE_ME_SECRET" style="width:100%; padding:10px; border:1px solid #ddd; border-radius:8px;">
+                            <input type="text" id="drive-upload-token-input" dir="ltr" placeholder="Asi01014567772" style="width:100%; padding:10px; border:1px solid #ddd; border-radius:8px;">
                         </div>
                     </div>
                 </div>
                 <div id="drive-test-result" style="display:none; padding:10px 12px; border-radius:6px; font-size:0.9rem; margin-bottom:12px;"></div>
                 <div style="padding: 12px; background: #eaf2f8; border: 1px solid #aed6f1; border-radius: 6px; font-size: 0.9rem; color: #1a5276; margin-bottom: 15px;">
-                    <strong>ملاحظة:</strong> عند ربط Google Drive يتم تلقائياً رفع صور وفيديوهات الأعطال في مجلد خاص لكل بلاغ، وتسجيل كافة بيانات البلاغ وروابط المرفقات في جدول <b>Google Sheet (سجل بلاغات الأعطال)</b> داخل Google Drive، وتُحفظ الإعدادات في Firebase لجميع المستخدمين.
+                    <strong>ملاحظة:</strong> عند ربط OneDrive for Business يتم تلقائياً رفع صور وفيديوهات الأعطال مباشرةً بأقصى سرعة في مجلد خاص لكل بلاغ، وتسجيل كافة بيانات البلاغ وروابط المرفقات في ملف <b>سجل بلاغات الأعطال (CSV/Excel)</b> داخل OneDrive، وتُحفظ الإعدادات في Firebase لجميع المستخدمين.
                 </div>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                    <button type="button" onclick="saveDriveSettings()" class="btn btn-primary" style="flex:2; min-width:160px;">💾 حفظ إعدادات Google Drive</button>
+                    <button type="button" onclick="saveDriveSettings()" class="btn btn-primary" style="flex:2; min-width:160px;">💾 حفظ إعدادات OneDrive</button>
                     <button type="button" onclick="testDriveConnection()" class="btn btn-success" style="flex:1; min-width:140px;">🧪 فحص الاتصال وفتح السجل</button>
-                    <button type="button" onclick="openDriveScriptGuideModal()" class="btn btn-warning" style="flex:1; min-width:160px;">📋 كود وطريقة ربط Drive</button>
+                    <button type="button" onclick="openDriveScriptGuideModal()" class="btn btn-warning" style="flex:1; min-width:160px;">📋 طريقة ربط OneDrive</button>
                 </div>
             </div>
             </div>
@@ -16872,7 +16872,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             }
         }
         
-        // ===== صور الفحص (عنبر المضخات x2 + غرفة PLC + غرفة لوحات الكهرباء) على Google Drive =====
+        // ===== صور الفحص (عنبر المضخات x2 + غرفة PLC + غرفة لوحات الكهرباء) على OneDrive =====
         const INSPECTION_PHOTO_SLOTS = [
             { key: 'pumps1', label: '🏠 عنبر المضخات' },
             { key: 'pumps2', label: '🏠 عنبر المضخات' },
@@ -16904,8 +16904,9 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             const esc = (v) => String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
             let imgHtml, metaHtml;
             if (p && p.id) {
-                const id = encodeURIComponent(p.id);
-                imgHtml = `<a href="https://drive.google.com/file/d/${id}/view" target="_blank" rel="noopener"><img loading="lazy" src="https://drive.google.com/thumbnail?id=${id}&sz=w400" onerror="onDriveImageError(this, '${esc(p.id)}')" style="width:100%; height:150px; object-fit:cover; border-radius:6px; display:block;" alt="${esc(slot.label)}"></a>`;
+                const srcUrl = (typeof cloudFileSrc === 'function') ? cloudFileSrc(p.id) : ('https://drive.google.com/thumbnail?id=' + encodeURIComponent(p.id) + '&sz=w400');
+                const openUrl = p.url || srcUrl;
+                imgHtml = `<a href="${esc(openUrl)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(srcUrl)}" onerror="onDriveImageError(this, '${esc(p.id)}')" style="width:100%; height:150px; object-fit:cover; border-radius:6px; display:block;" alt="${esc(slot.label)}"></a>`;
                 metaHtml = `<div class="ins-photo-meta" style="font-size:0.75rem; color:#666; margin-top:5px; line-height:1.5;">🕒 ${esc(p.uploadedAt)}<br>👤 ${esc(p.uploadedBy)}${p.role ? ' (' + esc(p.role) + ')' : ''}</div>`;
             } else {
                 imgHtml = `<div class="ins-photo-empty" style="height:150px; display:flex; align-items:center; justify-content:center; background:#f5f5f5; border:2px dashed #bbb; border-radius:6px; color:#999; font-size:0.85rem;">لم يتم رفع صورة</div>`;
@@ -17007,7 +17008,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             if (!file) return;
             if (__inspectionPhotoBusy) { alert('⏳ يرجى الانتظار حتى انتهاء رفع الصورة الحالية'); return; }
             if (!file.type || !file.type.startsWith('image/')) { alert('❌ يرجى اختيار ملف صورة فقط'); return; }
-            if (!DRIVE_UPLOAD_URL) { alert('❌ لم يتم إعداد الربط مع Google Drive. يرجى إعداده من الإعدادات أولاً.'); return; }
+            if (!DRIVE_UPLOAD_URL) { alert('❌ لم يتم إعداد الربط مع OneDrive. يرجى إعداده من الإعدادات أولاً.'); return; }
             const sName = appData.currentStation;
             const sData = appData.stations[sName];
             if (!sData) return;
@@ -17054,7 +17055,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                 insData.photos[slotKey] = record;
                 if (!insData.photosUpdatedAfterInspection) insData.photosUpdatedAfterInspection = {};
                 insData.photosUpdatedAfterInspection[slotKey] = updatedAfterInsp;
-                // مسح الصورة القديمة من Google Drive
+                // مسح الصورة القديمة من OneDrive
                 if (oldId) driveCall({ action: 'deleteReportData', folderId: '', fileIds: [oldId], key: '' }).catch(e => console.warn('Old inspection photo cleanup failed', e));
                 const slotEl = document.getElementById('ins-photo-slot-' + slotKey);
                 if (slotEl) slotEl.innerHTML = inspectionPhotoSlotHtml(sName, slot, true);
@@ -22227,7 +22228,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         });
     }
 
-    // ==================== دوال حفظ واسترجاع تقييم المناطق بالاعتماد على Google Drive ====================
+    // ==================== دوال حفظ واسترجاع تقييم المناطق بالاعتماد على OneDrive ====================
     function serializeSupEvalData(evalData) {
         if (!evalData || evalData.empty) return null;
         try {
@@ -24339,7 +24340,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         });
     }
 
-    // ==================== نظام نتائج مناطق الإشراف والمحطات وإصدار تقارير PDF الاحترافية والحفظ التلقائي في Google Drive ====================
+    // ==================== نظام نتائج مناطق الإشراف والمحطات وإصدار تقارير PDF الاحترافية والحفظ التلقائي في OneDrive ====================
     const SUP_AR_MONTHS = ['يناير', 'فبراير', 'مارس', 'أبريل', 'مايو', 'يونيو', 'يوليو', 'أغسطس', 'سبتمبر', 'أكتوبر', 'نوفمبر', 'ديسمبر'];
     const SUP_RESULTS_ROOT_FOLDER = 'نتائج';
     const SUP_START_ARCHIVE_MONTH = '2026-10';
@@ -24982,7 +24983,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         return pages;
     }
 
-    // رفع وحفظ بيانات تقييم المنطقة كملف JSON في Google Drive داخل المسار: نتائج / السنة / الشهر
+    // رفع وحفظ بيانات تقييم المنطقة كملف JSON في OneDrive داخل المسار: نتائج / السنة / الشهر
     async function uploadSupZoneEvalBackupJsonToDrive(zone, monthKey, evalData, existingFolderId, isAuto) {
         const serialized = serializeSupEvalData(evalData);
         if (!serialized) return null;
@@ -25076,11 +25077,11 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         return { backupFileId, backupFileUrl, backupFileName, folderId, folderUrl };
     }
 
-    // رفع وحفظ ملف PDF + نسخة احتياطية (Backup JSON) لنتائج المنطقة في Google Drive داخل المسار: نتائج / السنة / الشهر
+    // رفع وحفظ ملف PDF + نسخة احتياطية (Backup JSON) لنتائج المنطقة في OneDrive داخل المسار: نتائج / السنة / الشهر
     async function uploadSupZoneResultPdfToDrive(zone, monthKey, evalData, blob, isAuto, filterStationName) {
         const driveOk = await ensureSupDriveReady();
         if (!driveOk) {
-            throw new Error('لم يتم إعداد رابط Google Drive في الإعدادات');
+            throw new Error('لم يتم إعداد رابط OneDrive في الإعدادات');
         }
         const parts = getSupMonthParts(monthKey);
         const yearFolder = String(parts.year);
@@ -25120,7 +25121,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             driveCall({ action: 'deleteReportData', folderId: '', fileIds: [oldFileId], key: '' }).catch(() => {});
         }
 
-        // رفع نسخة احتياطية كاملة (Backup JSON) لتقييم المنطقة في نفس مجلد الشهر على Google Drive لحمايتها عند مسح السجل العام
+        // رفع نسخة احتياطية كاملة (Backup JSON) لتقييم المنطقة في نفس مجلد الشهر على OneDrive لحمايتها عند مسح السجل العام
         let backupFileId = oldBackupFileId || '';
         let backupFileUrl = '';
         let backupFileName = `نسخة_احتياطية_تقييم_${cleanSupDriveSeg(zone.name, 'منطقة إشراف ' + supName)}_${monthLbl}.json`;
@@ -25355,7 +25356,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         window.handleSupervisorZonePdfAction(z.id, mk, 'issue', stationName, btn);
     };
 
-    // حفظ بيانات تقييم جميع المناطق المعروضة في شاشة النتائج على Google Drive دفعة واحدة (للمدير فقط)
+    // حفظ بيانات تقييم جميع المناطق المعروضة في شاشة النتائج على OneDrive دفعة واحدة (للمدير فقط)
     window.issueAllZonesResultsPdfToDrive = async function(btnEl) {
         const current = appData.currentUser || {};
         if (current.type !== 'admin') {
@@ -25375,7 +25376,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         }
         const driveReady = await ensureSupDriveReady();
         if (!driveReady) {
-            alert('⚠️ يرجى إعداد ربط Google Drive من شاشة الإعدادات أولاً لحفظ بيانات التقييم في Google Drive.');
+            alert('⚠️ يرجى إعداد ربط OneDrive من شاشة الإعدادات أولاً لحفظ بيانات التقييم في OneDrive.');
             return;
         }
 
@@ -25393,11 +25394,11 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                 const upRes = await uploadSupZoneEvalBackupJsonToDrive(z, parts.monthKey, evalData, '', false);
                 if (upRes && upRes.folderUrl) lastFolderUrl = upRes.folderUrl;
             }
-            alert(`✅ تم حفظ بيانات التقييم لعدد (${doneCount}) منطقة إشراف في Google Drive بنجاح!\nالمسار: نتائج ⬅ ${parts.year} ⬅ ${getSupDriveMonthFolderName(parts.monthKey)}`);
+            alert(`✅ تم حفظ بيانات التقييم لعدد (${doneCount}) منطقة إشراف في OneDrive بنجاح!\nالمسار: نتائج ⬅ ${parts.year} ⬅ ${getSupDriveMonthFolderName(parts.monthKey)}`);
             renderSupervisorHistory(false);
         } catch (err) {
             console.error(err);
-            alert('❌ حدث خطأ أثناء حفظ بيانات التقييم في Google Drive: ' + (err && err.message ? err.message : err));
+            alert('❌ حدث خطأ أثناء حفظ بيانات التقييم في OneDrive: ' + (err && err.message ? err.message : err));
         } finally {
             if (btnEl) {
                 btnEl.disabled = false;
@@ -25406,7 +25407,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         }
     };
 
-    // ==================== النسخ التلقائي لبيانات التقييم في Google Drive خلال يوم 2 من الشهر الحالي عن الشهر السابق ====================
+    // ==================== النسخ التلقائي لبيانات التقييم في OneDrive خلال يوم 2 من الشهر الحالي عن الشهر السابق ====================
     async function checkAndRunAutoDay2SupervisorPdfs() {
         if (window.__supAutoDay2Running) return;
         const now = new Date();
@@ -25416,7 +25417,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         if (bannerEl && !isAdminUser) {
             bannerEl.style.display = 'none';
         }
-        // يعمل تلقائياً بدءاً من يوم 2 من الشهر الحالي لحفظ بيانات تقييم الشهر السابق في Google Drive
+        // يعمل تلقائياً بدءاً من يوم 2 من الشهر الحالي لحفظ بيانات تقييم الشهر السابق في OneDrive
         if (now.getDate() < 2) return;
         if (!navigator.onLine || typeof db === 'undefined') return;
 
@@ -25448,7 +25449,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             });
 
             if (missingZones.length === 0) {
-                // تم حفظ جميع بيانات الشهر السابق بالفعل في Google Drive
+                // تم حفظ جميع بيانات الشهر السابق بالفعل في OneDrive
                 const sampleRec = Object.values(existingMap).find(r => r && r.driveFolderUrl);
                 if (bannerEl) {
                     if (isAdminUser) {
@@ -25456,7 +25457,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                         bannerEl.className = 'sup-auto-archive-bar';
                         bannerEl.innerHTML = `
                             <div>
-                                <span>✅ تم حفظ بيانات الشهر الماضي (<b>${monthLbl}</b>) تلقائياً في Google Drive</span>
+                                <span>✅ تم حفظ بيانات الشهر الماضي (<b>${monthLbl}</b>) تلقائياً في OneDrive</span>
                                 <small style="margin-right:6px; opacity:0.85;">(📁 نتائج / ${parts.year} / ${monthFolder})</small>
                             </div>
                             <div style="display:flex; gap:8px; align-items:center;">
@@ -25484,7 +25485,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                 bannerEl.style.display = 'flex';
                 bannerEl.className = 'sup-auto-archive-bar pending';
                 bannerEl.innerHTML = `
-                    <div>⏳ جاري حفظ بيانات الشهر الماضي (<b>${monthLbl}</b>) تلقائياً في Google Drive (نتائج / ${parts.year} / ${monthFolder})...</div>
+                    <div>⏳ جاري حفظ بيانات الشهر الماضي (<b>${monthLbl}</b>) تلقائياً في OneDrive (نتائج / ${parts.year} / ${monthFolder})...</div>
                 `;
             }
 
@@ -25506,7 +25507,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                     bannerEl.className = 'sup-auto-archive-bar';
                     bannerEl.innerHTML = `
                         <div>
-                            <span>✅ تم حفظ بيانات الشهر الماضي (<b>${monthLbl}</b>) تلقائياً في Google Drive</span>
+                            <span>✅ تم حفظ بيانات الشهر الماضي (<b>${monthLbl}</b>) تلقائياً في OneDrive</span>
                             <small style="margin-right:6px; opacity:0.85;">(📁 نتائج / ${parts.year} / ${monthFolder})</small>
                         </div>
                         <div>
@@ -25527,7 +25528,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         }
     }
 
-    // حفظ بيانات تقييم جميع مناطق الإشراف في Google Drive قبل مسح السجل العام لضمان عدم تأثر شاشات المشرف نهائياً
+    // حفظ بيانات تقييم جميع مناطق الإشراف في OneDrive قبل مسح السجل العام لضمان عدم تأثر شاشات المشرف نهائياً
     window.backupSupervisorEvaluationsBeforeHistoryDelete = async function(fromDate, toDate, recordsToBeDeleted) {
         try {
             // 1. ترحيل كافة السجلات المراد حذفها إلى سجلات التقييم المستقلة (evaluation_logs) بترتيب زمني تصاعدي
@@ -25815,7 +25816,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         // تفعيل التابة الافتراضية (تقييم المشرفين) أو التابة المختارة حالياً
         window.switchSupResultsTab(appData.supResultsActiveTab || 'supervisors');
 
-        // إظهار زر الحفظ الجماعي في Google Drive للمدير فقط وإخفاء شريط تقسيمة Drive
+        // إظهار زر الحفظ الجماعي في OneDrive للمدير فقط وإخفاء شريط تقسيمة Drive
         const saveAllDriveBtn = document.getElementById('sup-results-save-all-drive');
         if (saveAllDriveBtn) saveAllDriveBtn.style.display = isAdmin ? 'inline-block' : 'none';
         const driveInfoBar = document.getElementById('sup-results-drive-info-bar');
@@ -25955,7 +25956,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                 selfContainer.innerHTML = '';
             }
 
-            // ملخص الشارات العلوية (شارات Google Drive تظهر للمدير فقط)
+            // ملخص الشارات العلوية (شارات OneDrive تظهر للمدير فقط)
             const archivedCount = zoneEvalItems.filter(it => it.archive && it.archive.backupDriveFileId).length;
             const folderLinkItem = zoneEvalItems.find(it => it.archive && it.archive.driveFolderUrl);
             if (badgesEl) {
@@ -26018,7 +26019,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                 const driveBadgeHtml = !isAdmin
                     ? ''
                     : ((arch && arch.backupDriveFileUrl)
-                        ? `<a href="${arch.backupDriveFileUrl}" target="_blank" rel="noopener" class="sup-results-pill sup-pill-success" style="background:#dcfce7; color:#15803d; border-color:#86efac; text-decoration:none;" title="فتح ملف بيانات التقييم المحفوظ في Google Drive">☁️ بيانات محفوظة في Drive (${arch.backupUpdatedAt || arch.generatedAt || ''}) ↗</a>`
+                        ? `<a href="${arch.backupDriveFileUrl}" target="_blank" rel="noopener" class="sup-results-pill sup-pill-success" style="background:#dcfce7; color:#15803d; border-color:#86efac; text-decoration:none;" title="فتح ملف بيانات التقييم المحفوظ في OneDrive">☁️ بيانات محفوظة في Drive (${arch.backupUpdatedAt || arch.generatedAt || ''}) ↗</a>`
                         : `<span class="sup-results-pill" style="background:#f1f5f9; color:#64748b;">⚪ لم تُحفظ البيانات في Drive بعد</span>`);
 
                 let stationsTableHtml = '';
@@ -26260,7 +26261,7 @@ function updateReportComponents() {
 }
 
 
-// ===================== مرفقات البلاغات (صور / فيديو) والتسجيل على Google Drive =====================
+// ===================== مرفقات البلاغات (صور / فيديو) والتسجيل على OneDrive =====================
 // يمكن وضع رابط تطبيق الويب (Apps Script Web App) هنا مباشرة أو من شاشة الإعدادات داخل التطبيق (راجع ملف DriveUpload.gs)
 let DRIVE_UPLOAD_URL = localStorage.getItem('toshka_drive_upload_url') || '';
 let DRIVE_UPLOAD_TOKEN = localStorage.getItem('toshka_drive_upload_token') || 'CHANGE_ME_SECRET';
@@ -26326,8 +26327,8 @@ function saveDriveSettings() {
     const folderVal = extractDriveFolderId(folderInp ? folderInp.value : '');
     const tokenVal = (tokenInp && tokenInp.value.trim()) ? tokenInp.value.trim() : 'CHANGE_ME_SECRET';
 
-    if (urlVal && !/^https:\/\/script\.google\.com\/macros\/s\/[^/]+\/exec/.test(urlVal)) {
-        alert('⚠️ رابط Google Apps Script يجب أن يبدأ بـ https://script.google.com/macros/s/ وينتهي بـ /exec');
+    if (urlVal && !/^https:\/\/.+/.test(urlVal)) {
+        alert('⚠️ رابط خدمة الربط (Cloudflare Worker / OneDrive) يجب أن يبدأ بـ https://');
         return;
     }
 
@@ -26346,7 +26347,7 @@ function saveDriveSettings() {
         token: DRIVE_UPLOAD_TOKEN,
         updatedAt: firebase.database.ServerValue.TIMESTAMP
     }).then(() => {
-        alert('✅ تم حفظ إعدادات Google Drive بنجاح ومشاركتها لجميع المستخدمين!');
+        alert('✅ تم حفظ إعدادات OneDrive بنجاح ومشاركتها لجميع المستخدمين!');
     }).catch(err => {
         alert('❌ حدث خطأ أثناء حفظ الإعدادات: ' + err.message);
     });
@@ -26362,7 +26363,7 @@ function testDriveConnection() {
 
     const box = document.getElementById('drive-test-result');
     if (!DRIVE_UPLOAD_URL) {
-        alert('⚠️ يرجى إدخال رابط تطبيق Google Apps Script أولاً (أو اضغط على "كود وطريقة ربط Drive" لمعرفة الخطوات).');
+        alert('⚠️ يرجى إدخال رابط خدمة OneDrive (Cloudflare Worker URL) أولاً.');
         return;
     }
     if (box) {
@@ -26370,23 +26371,23 @@ function testDriveConnection() {
         box.style.background = '#fef9e7';
         box.style.border = '1px solid #f9e79f';
         box.style.color = '#7d6608';
-        box.innerHTML = '⏳ جاري فحص الاتصال بـ Google Drive وإنشاء/التحقق من مجلد وسجل البلاغات...';
+        box.innerHTML = '⏳ جاري فحص الاتصال بـ OneDrive وإنشاء/التحقق من مجلد وسجل البلاغات...';
     }
     driveCall({ action: 'ping' }).then(res => {
         if (box) {
             box.style.background = '#e8f8f5';
             box.style.border = '1px solid #a3e4d7';
             box.style.color = '#0e6251';
-            box.innerHTML = `✅ <b>الاتصال ناجح بـ Google Drive!</b><br>
-                ${res.folderUrl ? `📁 <a href="${res.folderUrl}" target="_blank" rel="noopener" style="color:#1a5276; font-weight:bold;">فتح مجلد بلاغات الأعطال في Drive ↗</a> &nbsp;|&nbsp; ` : ''}
-                ${res.sheetUrl ? `📊 <a href="${res.sheetUrl}" target="_blank" rel="noopener" style="color:#1e8449; font-weight:bold;">فتح شيت سجل بلاغات الأعطال (Google Sheet) ↗</a>` : ''}`;
+            box.innerHTML = `✅ <b>الاتصال ناجح بـ OneDrive!</b><br>
+                ${res.folderUrl ? `📁 <a href="${res.folderUrl}" target="_blank" rel="noopener" style="color:#0078d4; font-weight:bold;">فتح المجلد الرئيسي في OneDrive ↗</a> &nbsp;|&nbsp; ` : ''}
+                ${res.sheetUrl ? `📊 <a href="${res.sheetUrl}" target="_blank" rel="noopener" style="color:#1e8449; font-weight:bold;">فتح سجل بلاغات الأعطال ↗</a>` : ''}`;
         }
     }).catch(err => {
         if (box) {
             box.style.background = '#fdedec';
             box.style.border = '1px solid #f5b7b1';
             box.style.color = '#922b21';
-            box.innerHTML = `❌ فشل الاتصال بـ Google Drive: ${escMediaHtml(err && err.message ? err.message : 'تأكد من نشر السكربت بصلاحية Anyone ورمز الأمان الصحيح')}`;
+            box.innerHTML = `❌ فشل الاتصال بـ OneDrive: ${escMediaHtml(err && err.message ? err.message : 'تأكد من رابط Worker وإعدادات Azure ورمز الأمان الصحيح')}`;
         }
     });
 }
@@ -26401,7 +26402,7 @@ function openDriveScriptGuideModal() {
         modal.innerHTML = `
             <div class="modal-content" style="max-width:740px; width:95%; border-radius:14px; padding:20px; max-height:90vh; overflow-y:auto;">
                 <div class="modal-header" style="border-bottom:1px solid #eee; padding-bottom:10px; margin-bottom:12px;">
-                    <span>☁️ خطوات ربط Google Drive لتسجيل البلاغات ورفع الصور والفيديوهات</span>
+                    <span>☁️ خطوات ربط OneDrive لتسجيل البلاغات ورفع الصور والفيديوهات</span>
                     <span class="close-modal" onclick="closeModal('drive-script-guide-modal')">&times;</span>
                 </div>
                 <ol style="padding-right:20px; line-height:1.85; font-size:0.92rem; color:#2c3e50; margin-bottom:14px;">
@@ -26440,7 +26441,7 @@ function getDriveAppsScriptSource() {
         "// ===== كود Google Apps Script الشامل لمنظومة محطات توشكى V1.6 =====",
         "// يشمل: رفع صور عدادات الاستهلاك، صور الفحص الأسبوعي، وبلاغات الأعطال ومرفقاتها",
         "const SECRET_TOKEN = '" + (DRIVE_UPLOAD_TOKEN || 'CHANGE_ME_SECRET') + "';",
-        "const DEFAULT_ROOT_FOLDER_NAME = 'منظومة محطات توشكى - Google Drive V1.6';",
+        "const DEFAULT_ROOT_FOLDER_NAME = 'منظومة محطات توشكى - OneDrive V1.6';",
         "const SHEET_NAME = 'سجل بلاغات الأعطال - توشكى';",
         "// المجلدات الفرعية داخل المجلد الرئيسي للمشروع",
         "const FAULTS_FOLDER = 'ملف الأعطال';",
@@ -26454,7 +26455,7 @@ function getDriveAppsScriptSource() {
         "  return jsonOut({",
         "    ok: true,",
         "    status: 'Active',",
-        "    service: 'منظومة محطات توشكى - Google Drive V1.6',",
+        "    service: 'منظومة محطات توشكى - OneDrive V1.6',",
         "    time: new Date().toISOString()",
         "  });",
         "}",
@@ -26762,6 +26763,24 @@ function blobToDataUrl(blob) {
 }
 
 // POST كـ text/plain لتجنب CORS preflight مع Apps Script
+function isOneDriveMode() {
+    return !!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL && !/^https:\/\/script\.google\.com\//i.test(DRIVE_UPLOAD_URL));
+}
+
+function isOneDriveItemId(fileId) {
+    const s = String(fileId || '').trim();
+    // معرّفات OneDrive for Business تبدأ بـ 01 وأحرف كبيرة وأرقام فقط (أو تحتوي ! للحساب الشخصي)
+    return /^01[A-Z0-9]{20,}$/.test(s) || /^[A-F0-9]+!\d+$/i.test(s);
+}
+
+function cloudFileSrc(fileId) {
+    if (!fileId) return '';
+    if (isOneDriveMode() && isOneDriveItemId(fileId)) {
+        return DRIVE_UPLOAD_URL.replace(/\/+$/, '') + '/file?id=' + encodeURIComponent(fileId) + '&token=' + encodeURIComponent(DRIVE_UPLOAD_TOKEN || '');
+    }
+    return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w1200';
+}
+
 function driveCall(payload) {
     payload.token = DRIVE_UPLOAD_TOKEN;
     if (DRIVE_ROOT_FOLDER_ID && !payload.rootFolderId) {
@@ -26773,6 +26792,51 @@ function driveCall(payload) {
 }
 
 async function uploadFileToDrive(blob, name, mime, folderId, onProgress) {
+    // 1) المسار السريع لـ OneDrive: الرفع المباشر الثنائي عبر Upload Session (بدون Base64 وبأقصى سرعة)
+    const isGoogleScript = /^https:\/\/script\.google\.com\//i.test(DRIVE_UPLOAD_URL || '');
+    if (!isGoogleScript) {
+        try {
+            if (onProgress) onProgress(0.05);
+            const sess = await driveCall({ action: 'createUploadSession', folderId, name, mime });
+            if (sess && sess.uploadUrl) {
+                const CHUNK_SIZE = 5 * 1024 * 1024; // 5 MiB (مضاعف دقيق لـ 320 KiB حسب متطلبات Microsoft Graph)
+                const totalSize = blob.size;
+                let uploadedItem = null;
+                for (let start = 0; start < totalSize; start += CHUNK_SIZE) {
+                    const end = Math.min(start + CHUNK_SIZE, totalSize);
+                    const chunk = blob.slice(start, end);
+                    const putRes = await fetch(sess.uploadUrl, {
+                        method: 'PUT',
+                        headers: {
+                            'Content-Range': `bytes ${start}-${end - 1}/${totalSize}`
+                        },
+                        body: chunk
+                    });
+                    if (!putRes.ok && putRes.status !== 202) {
+                        const errTxt = await putRes.text().catch(() => '');
+                        throw new Error(`OneDriveUploadError (${putRes.status}): ${errTxt}`);
+                    }
+                    if (onProgress) onProgress(0.1 + 0.85 * (end / totalSize));
+                    if (putRes.status === 200 || putRes.status === 201) {
+                        uploadedItem = await putRes.json();
+                    }
+                }
+                if (uploadedItem && uploadedItem.id) {
+                    let finalUrl = uploadedItem.webUrl || '';
+                    try {
+                        const fin = await driveCall({ action: 'finalizeUpload', fileId: uploadedItem.id });
+                        if (fin && fin.url) finalUrl = fin.url;
+                    } catch (_) {}
+                    if (onProgress) onProgress(1);
+                    return { id: uploadedItem.id, url: finalUrl, name: name, mime: mime, kind: mime.startsWith('video/') ? 'video' : 'image' };
+                }
+            }
+        } catch (odErr) {
+            console.warn('Direct OneDrive UploadSession fallback:', odErr);
+        }
+    }
+
+    // 2) المسار البديل للملفات الصغيرة أو Google Apps Script
     if (blob.size <= 2.5 * 1024 * 1024) {
         if (onProgress) onProgress(0.2);
         const data = await blobChunkToBase64(blob);
@@ -26805,7 +26869,7 @@ function setReportUploadProgress(visible, text, percent) {
     if (bar && typeof percent === 'number') bar.style.width = Math.min(100, Math.max(0, Math.round(percent))) + '%';
 }
 
-// حفظ البلاغ في Firebase + تسجيله ورفع مرفقاته على Google Drive
+// حفظ البلاغ في Firebase + تسجيله ورفع مرفقاته على OneDrive
 async function submitReportWithMedia(report) {
     const ref = db.ref('fault_reports').push();
     const key = ref.key;
@@ -27038,6 +27102,15 @@ function toggleMediaViewerZoom() {
 function onDriveImageError(imgEl, fileId) {
     if (!imgEl || !fileId) return;
     const step = Number(imgEl.getAttribute('data-fallback-step') || '0');
+    if (isOneDriveMode() && isOneDriveItemId(fileId)) {
+        if (step === 0) {
+            imgEl.setAttribute('data-fallback-step', '1');
+            driveCall({ action: 'getFileBase64', fileId }).then(r => {
+                if (r && r.dataUrl) imgEl.src = r.dataUrl;
+            }).catch(() => {});
+        }
+        return;
+    }
     if (step === 0) {
         imgEl.setAttribute('data-fallback-step', '1');
         imgEl.src = 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(fileId) + '=w1200';
@@ -27076,10 +27149,15 @@ function renderMediaViewer() {
 
     const localSrc = cur.dataUrl || cur.previewUrl || '';
     if (cur.id) {
+        const fileSrc = cloudFileSrc(cur.id);
         if (isVideo) {
-            stage.innerHTML = `<iframe src="https://drive.google.com/file/d/${encodeURIComponent(cur.id)}/preview" allow="autoplay; fullscreen" allowfullscreen style="width:100%; height:100%; border:0; border-radius:8px;"></iframe>`;
+            if (isOneDriveMode()) {
+                stage.innerHTML = `<video src="${escMediaHtml(fileSrc)}" controls autoplay playsinline style="max-width:100%; max-height:100%; border-radius:8px; background:#000;"></video>`;
+            } else {
+                stage.innerHTML = `<iframe src="https://drive.google.com/file/d/${encodeURIComponent(cur.id)}/preview" allow="autoplay; fullscreen" allowfullscreen style="width:100%; height:100%; border:0; border-radius:8px;"></iframe>`;
+            }
         } else {
-            stage.innerHTML = `<img id="media-viewer-active-img" src="https://drive.google.com/thumbnail?id=${encodeURIComponent(cur.id)}&sz=w1200" alt="${escMediaHtml(cur.name)}" onclick="toggleMediaViewerZoom()" onerror="onDriveImageError(this, '${escMediaHtml(cur.id)}')" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; transition:width 0.2s ease;">`;
+            stage.innerHTML = `<img id="media-viewer-active-img" src="${escMediaHtml(fileSrc)}" alt="${escMediaHtml(cur.name)}" onclick="toggleMediaViewerZoom()" onerror="onDriveImageError(this, '${escMediaHtml(cur.id)}')" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; transition:width 0.2s ease;">`;
         }
     } else if (localSrc) {
         if (isVideo) {
@@ -27091,7 +27169,7 @@ function renderMediaViewer() {
 
     document.getElementById('media-viewer-thumbs').innerHTML = list.map((m, i) => {
         const thumbSrc = m.id
-            ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(m.id)}&sz=w160`
+            ? cloudFileSrc(m.id)
             : (m.dataUrl || m.previewUrl || '');
         return `
         <div onclick="mediaViewerGo(${i})" style="flex:0 0 auto; width:66px; height:66px; border:2px solid ${i === idx ? '#38bdf8' : '#30363d'}; border-radius:8px; overflow:hidden; cursor:pointer; background:#161b22; display:flex; align-items:center; justify-content:center; color:#fff; font-size:1.5rem; position:relative; opacity:${i === idx ? '1' : '0.68'}; transition:all 0.15s;">
@@ -27175,7 +27253,7 @@ document.getElementById('btn-send-report').addEventListener('click', () => {
         console.error("Error sending report:", error);
         setReportUploadProgress(false, '', 0);
         if (error && error.message === "DriveNotConfiguredForLargeVideo") {
-            alert("⚠️ لرفع ملفات فيديو كبيرة (أكبر من 8MB)، يرجى ربط Google Drive أولاً من شاشة الإعدادات (☁️ إعدادات Google Drive).");
+            alert("⚠️ لرفع ملفات فيديو كبيرة (أكبر من 8MB)، يرجى ربط OneDrive أولاً من شاشة الإعدادات (☁️ إعدادات OneDrive).");
         } else {
             alert("❌ فشل الاتصال بالسيرفر أو رفع المرفقات: " + (error && error.message ? error.message : ''));
         }
@@ -27962,8 +28040,9 @@ function __woMediaList(order) {
     return media.filter(Boolean);
 }
 function __woMediaLink(m) {
+    if (m.url) return m.url;
     if (m.id) return `https://drive.google.com/file/d/${encodeURIComponent(m.id)}/view`;
-    return m.url || '';
+    return '';
 }
 function __woFolderLink(order) {
     if (order.driveFolderUrl) return order.driveFolderUrl;
@@ -28017,7 +28096,7 @@ function openWorkOrderWhatsAppModal(order) {
     const row = (k, v) => `<div style="display:flex;gap:6px;padding:4px 0;border-bottom:1px dashed #ddd;"><b style="min-width:90px;color:#1a5276;">${k}</b><span style="flex:1;word-break:break-word;">${__woEsc(v || '-')}</span></div>`;
     const depts = Array.isArray(order.departments) ? order.departments.join('، ') : order.departments;
     const imgsHtml = imgs.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">${imgs.map(m => {
-        const src = m.id ? `https://drive.google.com/thumbnail?id=${encodeURIComponent(m.id)}&sz=w300` : (m.dataUrl || m.previewUrl || m.url || '');
+        const src = m.id ? cloudFileSrc(m.id) : (m.dataUrl || m.previewUrl || m.url || '');
         const link = __woMediaLink(m);
         return `<a href="${__woEsc(link)}" target="_blank"><img src="${__woEsc(src)}" style="width:80px;height:80px;object-fit:cover;border-radius:6px;border:1px solid #ccc;"></a>`;
     }).join('')}</div>` : '';
@@ -28047,7 +28126,7 @@ function openWorkOrderWhatsAppModal(order) {
 }
 function __woLoadImg(m) {
     return new Promise(res => {
-        const src = m.id ? `https://lh3.googleusercontent.com/d/${encodeURIComponent(m.id)}=w700` : (m.dataUrl || m.previewUrl || m.url || '');
+        const src = m.id ? cloudFileSrc(m.id) : (m.dataUrl || m.previewUrl || m.url || '');
         if (!src) return res(null);
         const im = new Image();
         if (!/^data:|^blob:/.test(src)) im.crossOrigin = 'anonymous';
@@ -28472,8 +28551,8 @@ async function woAutoSharePdf(order) {
         let pdfUrl = '';
         try {
             const up = await uploadFileToDrive(blob, fname, 'application/pdf', order.driveFolderId || null);
-            pdfUrl = up.id ? 'https://drive.google.com/file/d/' + encodeURIComponent(up.id) + '/view' : (up.url || '');
-            if (up.id && order.key && typeof db !== 'undefined') { order.pdfFileId = up.id; db.ref('work_orders/' + order.key).update({ pdfFileId: up.id }).catch(() => {}); }
+            pdfUrl = up.url || (up.id ? 'https://drive.google.com/file/d/' + encodeURIComponent(up.id) + '/view' : '');
+            if (up.id && order.key && typeof db !== 'undefined') { order.pdfFileId = up.id; db.ref('work_orders/' + order.key).update({ pdfFileId: up.id, pdfUrl: pdfUrl }).catch(() => {}); }
         } catch (err) { console.warn('PDF upload failed', err); }
         if (!pdfUrl) {
             __woDownloadBlob(blob, fname);
@@ -28593,8 +28672,8 @@ window.deleteSelectedWorkOrders = async function(scope) {
     }
 
     const confirmMsg = selectedKeys.length === 1
-        ? 'هل أنت متأكد من حذف أمر الشغل المحدد نهائياً مع كافة مرفقاته من قاعدة البيانات و Google Drive؟'
-        : `هل أنت متأكد من حذف (${selectedKeys.length}) أوامر شغل محددة نهائياً مع كافة مرفقاتها من قاعدة البيانات و Google Drive؟`;
+        ? 'هل أنت متأكد من حذف أمر الشغل المحدد نهائياً مع كافة مرفقاته من قاعدة البيانات و OneDrive؟'
+        : `هل أنت متأكد من حذف (${selectedKeys.length}) أوامر شغل محددة نهائياً مع كافة مرفقاتها من قاعدة البيانات و OneDrive؟`;
 
     if (!confirm(confirmMsg)) return;
 
@@ -28606,7 +28685,7 @@ window.deleteSelectedWorkOrders = async function(scope) {
         btnEl.innerHTML = '⏳ جاري الحذف...';
     }
 
-    // التأكد من تحميل إعدادات Google Drive إذا لم تكن محمّلة بعد
+    // التأكد من تحميل إعدادات OneDrive إذا لم تكن محمّلة بعد
     if ((typeof DRIVE_UPLOAD_URL === 'undefined' || !DRIVE_UPLOAD_URL) && typeof ensureSupDriveReady === 'function') {
         try { await ensureSupDriveReady(); } catch (e) {}
     }
@@ -28671,7 +28750,7 @@ window.deleteSelectedWorkOrders = async function(scope) {
             await Promise.all(selectedKeys.slice(i, i + BATCH_SIZE).map(collectOrder));
         }
 
-        // المرحلة 2: طلب Google Drive واحد مجمّع لكل الأوامر المحددة
+        // المرحلة 2: طلب OneDrive واحد مجمّع لكل الأوامر المحددة
         const folderIds = Array.from(folderIdSet);
         const fileIds = Array.from(fileIdSet);
         const keys = Array.from(reportKeySet);
@@ -28714,7 +28793,7 @@ window.deleteSelectedWorkOrders = async function(scope) {
 
         renderWorkOrdersTables(false, true);
         if (driveErrors > 0) {
-            alert(`✅ تم حذف (${deletedCount}) أمر شغل من قاعدة البيانات، مع تعذر حذف بعض المرفقات من Google Drive.`);
+            alert(`✅ تم حذف (${deletedCount}) أمر شغل من قاعدة البيانات، مع تعذر حذف بعض المرفقات من OneDrive.`);
         } else {
             alert(`✅ تم حذف (${deletedCount}) أمر شغل مع كافة المرفقات بنجاح.`);
         }
@@ -31260,7 +31339,7 @@ async function confirmDeleteHistory() {
         return;
     }
     
-    if (!confirm(`هل أنت متأكد من حذف ${countToDelete} سجل في الفترة من ${fromDateStr} إلى ${toDateStr}؟\n\nℹ️ سيتم تلقائياً حفظ بيانات تقييم مناطق المشرفين في Google Drive فقط لضمان عدم تأثر شاشات المشرف.\n⚠️ هذا الإجراء لا يمكن التراجع عنه للسجل العام!`)) {
+    if (!confirm(`هل أنت متأكد من حذف ${countToDelete} سجل في الفترة من ${fromDateStr} إلى ${toDateStr}؟\n\nℹ️ سيتم تلقائياً حفظ بيانات تقييم مناطق المشرفين في OneDrive فقط لضمان عدم تأثر شاشات المشرف.\n⚠️ هذا الإجراء لا يمكن التراجع عنه للسجل العام!`)) {
         return;
     }
     
@@ -31306,7 +31385,7 @@ async function confirmDeleteHistory() {
         }
         
         // إظهار رسالة نجاح
-        alert(`✅ تم حفظ بيانات شاشات المشرف في Google Drive وحذف ${countToDelete} سجل من السجل العام بنجاح`);
+        alert(`✅ تم حفظ بيانات شاشات المشرف في OneDrive وحذف ${countToDelete} سجل من السجل العام بنجاح`);
         
         // إغلاق النافذة
         closeModal('modal-delete-history');
@@ -36002,7 +36081,7 @@ window.addEventListener('offline', function() {
 </script>
 <script>
 // ===================== قراءات العدادات الشهرية (محولات / فلوميتر / ساعات مضخات) =====================
-// البيانات: Firebase => meter_readings/{YYYY-MM}/{اسم المحطة}  |  الصور: Google Drive => الاستهلاكات / المنطقة / المحطة
+// البيانات: Firebase => meter_readings/{YYYY-MM}/{اسم المحطة}  |  الصور: OneDrive => الاستهلاكات / المنطقة / المحطة
 (function () {
     'use strict';
     const MR_ROOT_FOLDER = 'الاستهلاكات';
@@ -36085,7 +36164,7 @@ window.addEventListener('offline', function() {
         pumps.filter(Boolean).forEach(p => items.push({ key: 'p' + safeKey(p.id), label: 'مضخة ' + p.id, unit: 'ساعة', group: '⚙️ ساعات تشغيل المضخات', icon: '⚙️' }));
         return items;
     }
-    const imgUrl = (rec, w) => rec && rec.fileId ? 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(rec.fileId) + '=w' + (w || 800) : '';
+    const imgUrl = (rec, w) => rec && rec.fileId ? (typeof cloudFileSrc === 'function' ? cloudFileSrc(rec.fileId) : ('https://lh3.googleusercontent.com/d/' + encodeURIComponent(rec.fileId) + '=w' + (w || 800))) : '';
 
     // ---------- حالة الشهر الحالي لكل المحطات (للتنبيهات) ----------
     const status = { month: null, data: {}, loaded: false, loading: false, ok: false, cbs: [] };
@@ -36402,7 +36481,7 @@ window.addEventListener('offline', function() {
         const pendKeys = Object.keys(st.pending);
         if (pendKeys.length) {
             if (!navigator.onLine) { alert('❌ لا يوجد اتصال بالإنترنت. رفع الصور يحتاج اتصالاً.'); return; }
-            if (!(await ensureDriveSettings())) { alert('❌ لم يتم إعداد الربط مع Google Drive. يرجى إعداده من الإعدادات أولاً.'); return; }
+            if (!(await ensureDriveSettings())) { alert('❌ لم يتم إعداد الربط مع OneDrive. يرجى إعداده من الإعدادات أولاً.'); return; }
         }
         st.busy = true; btn.disabled = true;
         const oldTxt = btn.innerHTML;
@@ -36532,9 +36611,22 @@ window.addEventListener('offline', function() {
         if (!rec.fileId) return null;
         const fid = encodeURIComponent(rec.fileId);
         // 1. الرابط السريع المباشر الداعم لـ CORS
-        let im = await loadImageElement('https://lh3.googleusercontent.com/d/' + fid + '=w1000');
-        if (im) return im;
-        // 2. إذا حُجب، يتم جلبه فوراً كـ Base64 عبر Apps Script لتجاوز الـ CORS تماماً
+        const isGoogleScriptImg = /^https:\/\/script\.google\.com\//i.test(DRIVE_UPLOAD_URL || '');
+        let im = null;
+        if (isGoogleScriptImg) {
+            im = await loadImageElement('https://lh3.googleusercontent.com/d/' + fid + '=w1000');
+            if (im) return im;
+        } else if (typeof driveCall === 'function' && DRIVE_UPLOAD_URL) {
+            // 1. مسار OneDrive السريع: جلب رابط التحميل المباشر من خوادم Microsoft
+            try {
+                const dlRes = await driveCall({ action: 'getDownloadUrl', fileId: rec.fileId });
+                if (dlRes && dlRes.ok && dlRes.downloadUrl) {
+                    im = await loadImageElement(dlRes.downloadUrl);
+                    if (im) return im;
+                }
+            } catch (_) {}
+        }
+        // 2. إذا حُجب، يتم جلبه فوراً كـ Base64 عبر الوسيط لتجاوز الـ CORS تماماً
         try {
             if (typeof driveCall === 'function' && DRIVE_UPLOAD_URL) {
                 const b64Res = await driveCall({ action: 'getFileBase64', fileId: rec.fileId });
@@ -36544,10 +36636,12 @@ window.addEventListener('offline', function() {
                 }
             }
         } catch (e) { console.warn('driveCall getFileBase64 failed', e); }
-        // 3. محاولات بديلة
-        im = await loadImageElement('https://drive.google.com/uc?export=view&id=' + fid);
-        if (im) return im;
-        im = await loadImageElement('https://drive.google.com/thumbnail?id=' + fid + '&sz=w1000');
+        // 3. محاولات بديلة لـ OneDrive القديم فقط
+        if (isGoogleScriptImg) {
+            im = await loadImageElement('https://drive.google.com/uc?export=view&id=' + fid);
+            if (im) return im;
+            im = await loadImageElement('https://drive.google.com/thumbnail?id=' + fid + '&sz=w1000');
+        }
         return im;
     }
     function buildPdfBlob(pages) {
@@ -36884,7 +36978,7 @@ window.addEventListener('offline', function() {
                     ctx.fillText(rec && rec.fileId ? 'تعذر تحميل الصورة — انقر لفتحها من Drive' : 'لا توجد صورة', x + boxW / 2, yy + imgH / 2 + 4);
                 }
                 ctx.strokeStyle = '#d7dfe6'; ctx.lineWidth = 1; ctx.strokeRect(x, yy, boxW, imgH); ctx.lineWidth = 1;
-                if (rec && rec.fileId) pages[pages.length - 1].links.push({ x, y: yy, w: boxW, h: imgH, url: 'https://drive.google.com/file/d/' + encodeURIComponent(rec.fileId) + '/view' });
+                if (rec && rec.fileId) pages[pages.length - 1].links.push({ x, y: yy, w: boxW, h: imgH, url: rec.url || (typeof cloudFileSrc === 'function' ? cloudFileSrc(rec.fileId) : ('https://drive.google.com/file/d/' + encodeURIComponent(rec.fileId) + '/view')) });
                 // شريحة تصنيف أعلى الصندوق
                 ctx.font = 'bold 10.5px ' + FONT;
                 const tagW = ctx.measureText(tag).width + 16;
@@ -41719,7 +41813,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
 
     // جلب المشغلين مجمعين حسب مناطق المشرفين (من الذاكرة الحية مباشرة دون localStorage)
     function getOperatorsGroupedBySupervisorZones() {
-        // إذا كان هناك أرشيف مستدعى من Google Drive يتطابق مع الفترة المعروضة، نعرض مشغلي الأرشيف مباشرة
+        // إذا كان هناك أرشيف مستدعى من OneDrive يتطابق مع الفترة المعروضة، نعرض مشغلي الأرشيف مباشرة
         if (window.__activeArchivedSerkiSnapshot && Array.isArray(window.__activeArchivedSerkiSnapshot.supervisorGroups) && window.__activeArchivedSerkiSnapshot.supervisorGroups.length > 0) {
             return window.__activeArchivedSerkiSnapshot.supervisorGroups;
         }
@@ -41867,7 +41961,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
     // جلب سجل الحضور لأي مشغل في أي تاريخ (من الذاكرة الحية مباشرة دون localStorage)
     function getOperatorDayAttendance(op, dateStr) {
         if (!op) return {};
-        // فحص الأرشيف المستدعى من Google Drive أولاً
+        // فحص الأرشيف المستدعى من OneDrive أولاً
         if (window.__activeArchivedSerkiSnapshot && window.__activeArchivedSerkiSnapshot.attendance) {
             const snapAtt = window.__activeArchivedSerkiSnapshot.attendance;
             if (snapAtt[dateStr]) {
@@ -42988,7 +43082,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
     }
 
     // =========================================================================
-    // نظام الأرشفة التلقائية في Google Drive يوم 2 من كل شهر وحفظ ومسح Firebase
+    // نظام الأرشفة التلقائية في OneDrive يوم 2 من كل شهر وحفظ ومسح Firebase
     // =========================================================================
     async function checkAndRunAutoDay2SerkiArchive(forceManual = false, manualMonthKey = null) {
         if (window.__serkiAutoArchiveRunning) return;
@@ -43054,7 +43148,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
                     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between;">
                         <div style="display:flex; align-items:center; gap:8px;">
                             <span>⏳</span>
-                            <span>جاري أرشفة سركي شهر (<b>${targetMonthKey}</b>) في Google Drive وتفريغ سعة Firebase...</span>
+                            <span>جاري أرشفة سركي شهر (<b>${targetMonthKey}</b>) في OneDrive وتفريغ سعة Firebase...</span>
                         </div>
                     </div>
                 `;
@@ -43096,7 +43190,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
                 console.warn('Previous serki archive lookup warning:', e);
             }
 
-            // فحص وتجهيز Google Drive
+            // فحص وتجهيز OneDrive
             const driveOk = await ensureSupDriveReady();
             if (driveOk && navigator.onLine) {
                 // التأكد من مسار المجلد: ملف السركي / [السنة]
@@ -43197,7 +43291,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
 
             updateSerkiArchiveBannerStatus(targetMonthKey, true, archiveRecord);
             if (forceManual) {
-                alert(`✅ تم بنجاح أرشفة سركي شهر (${monthTitle}) في Google Drive بمسار: ملف السركي / ${year} / مستند سركي الشهر.\nوتم مسح بيانات الحضور اليومية من Firebase لتوفير سعة قاعدة البيانات.\nيمكنك استدعاء البيانات في أي وقت من زر (أرشيف Google Drive).`);
+                alert(`✅ تم بنجاح أرشفة سركي شهر (${monthTitle}) في OneDrive بمسار: ملف السركي / ${year} / مستند سركي الشهر.\nوتم مسح بيانات الحضور اليومية من Firebase لتوفير سعة قاعدة البيانات.\nيمكنك استدعاء البيانات في أي وقت من زر (أرشيف OneDrive).`);
                 if (document.getElementById('serki-archive-modal') && document.getElementById('serki-archive-modal').style.display !== 'none') {
                     loadAndRenderSerkiArchiveList();
                 }
@@ -43245,7 +43339,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
         }
     };
 
-    // إغلاق نافذة أرشيف Google Drive
+    // إغلاق نافذة أرشيف OneDrive
     window.closeSerkiArchiveModal = function() {
         const modal = document.getElementById('serki-archive-modal');
         if (modal) modal.style.display = 'none';
@@ -43259,7 +43353,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
             alert('يرجى تحديد الشهر المراد أرشفته.');
             return;
         }
-        if (!confirm(`هل أنت متأكد من أرشفة سركي شهر (${val}) في Google Drive ومسح بيانات حضوره اليومية من Firebase للحفاظ على السعة؟`)) {
+        if (!confirm(`هل أنت متأكد من أرشفة سركي شهر (${val}) في OneDrive ومسح بيانات حضوره اليومية من Firebase للحفاظ على السعة؟`)) {
             return;
         }
         checkAndRunAutoDay2SerkiArchive(true, val);
@@ -43410,7 +43504,7 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
         const mTitle = archiveRec.monthTitle || archiveRec.monthKey;
         textEl.innerHTML = `
             <span style="font-size:1.3rem;">ℹ️</span>
-            <span>يتم الآن استدعاء وعرض بيانات سركي شهر (<b>${escapeHtml(mTitle)}</b>) المحفوظة في <b>Google Drive</b> بمسار: ملف السركي / ${archiveRec.year}</span>
+            <span>يتم الآن استدعاء وعرض بيانات سركي شهر (<b>${escapeHtml(mTitle)}</b>) المحفوظة في <b>OneDrive</b> بمسار: ملف السركي / ${archiveRec.year}</span>
         `;
         banner.style.display = 'block';
     }
