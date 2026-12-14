@@ -26457,23 +26457,61 @@ function formatMediaSize(bytes) {
     return (b / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
+function readBlobSliceAsArrayBuffer(blob) {
+    return new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(fr.result);
+        fr.onerror = () => reject(fr.error || new Error('FileReadError'));
+        fr.readAsArrayBuffer(blob);
+    });
+}
+
+async function copyFileToMemoryBlob(f, fallbackMime) {
+    const mime = f.type || fallbackMime || 'application/octet-stream';
+    // الطريقة 1: قراءة على أجزاء 2MB بـ FileReader (تتجنب فشل Android Chrome مع الفيديوهات 20MB+)
+    try {
+        const parts = [];
+        const step = 2 * 1024 * 1024;
+        for (let off = 0; off < f.size; off += step) {
+            const ab = await readBlobSliceAsArrayBuffer(f.slice(off, Math.min(off + step, f.size)));
+            parts.push(new Uint8Array(ab));
+        }
+        const b = new Blob(parts, { type: mime });
+        b.name = f.name;
+        b.__inMemory = true;
+        return b;
+    } catch (e1) {
+        console.warn('Slice FileReader copy failed, trying fetch(objectURL):', e1);
+    }
+    // الطريقة 2: عبر fetch(objectURL)
+    try {
+        const tmpUrl = URL.createObjectURL(f);
+        try {
+            const resp = await fetch(tmpUrl);
+            const b = await resp.blob();
+            b.name = f.name;
+            b.__inMemory = true;
+            return b;
+        } finally {
+            URL.revokeObjectURL(tmpUrl);
+        }
+    } catch (e2) {
+        console.warn('fetch(objectURL) copy failed:', e2);
+    }
+    return f;
+}
+
 async function onReportMediaSelected(input) {
     const files = Array.from(input.files || []);
+    let allCopied = true;
     for (const f of files) {
-        const isImg = (f.type || '').startsWith('image/');
-        const isVid = (f.type || '').startsWith('video/');
+        const isImg = (f.type || '').startsWith('image/') || /\.(jpe?g|png|webp|gif|heic)$/i.test(f.name || '');
+        const isVid = (f.type || '').startsWith('video/') || /\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(f.name || '');
         if (!isImg && !isVid) { alert('نوع الملف غير مدعوم: ' + f.name); continue; }
         if (reportMediaFiles.length >= REPORT_MEDIA_MAX_FILES) { alert('الحد الأقصى ' + REPORT_MEDIA_MAX_FILES + ' ملفات للبلاغ الواحد'); break; }
         if (isVid && f.size > REPORT_VIDEO_MAX_MB * 1024 * 1024) { alert('حجم الفيديو يتجاوز ' + REPORT_VIDEO_MAX_MB + ' ميجابايت: ' + f.name); continue; }
-        // نسخ الملف فوراً إلى الذاكرة (Blob) قبل مسح input.value لتجنب خطأ Android/Mobile NotReadableError
-        let safeFile = f;
-        try {
-            const buf = await f.arrayBuffer();
-            safeFile = new Blob([buf], { type: f.type || (isImg ? 'image/jpeg' : 'video/mp4') });
-            safeFile.name = f.name;
-        } catch (readErr) {
-            console.warn('Immediate file buffer copy warning:', readErr);
-        }
+        const safeFile = await copyFileToMemoryBlob(f, isImg ? 'image/jpeg' : 'video/mp4');
+        if (!safeFile.__inMemory) allCopied = false;
         reportMediaFiles.push({
             file: safeFile,
             name: f.name,
@@ -26482,7 +26520,10 @@ async function onReportMediaSelected(input) {
             previewUrl: URL.createObjectURL(safeFile)
         });
     }
-    try { input.value = ''; } catch (_) {}
+    // لا تمسح input.value على الموبايل إلا إذا تم نسخ الملف للذاكرة بنجاح حتى لا تُسحب صلاحية القراءة
+    if (allCopied) {
+        try { input.value = ''; } catch (_) {}
+    }
     renderReportMediaPreview();
 }
 
@@ -26618,7 +26659,11 @@ async function uploadFileToDrive(blob, name, mime, folderId, onProgress) {
         let uploadedItem = null;
         for (let start = 0; start < totalSize; start += CHUNK_SIZE) {
             const end = Math.min(start + CHUNK_SIZE, totalSize);
-            const chunkBuf = await blob.slice(start, end).arrayBuffer();
+            const chunkSlice = blob.slice(start, end, 'application/octet-stream');
+            let chunkBody = chunkSlice;
+            if (blob.__inMemory) {
+                try { chunkBody = await chunkSlice.arrayBuffer(); } catch (_) { chunkBody = chunkSlice; }
+            }
             const proxyUrl = `${workerBase}/upload-chunk?uploadUrl=${encodeURIComponent(sess.uploadUrl)}&start=${start}&end=${end - 1}&total=${totalSize}&token=${encodeURIComponent(DRIVE_UPLOAD_TOKEN || '')}`;
             let putRes = null, lastErr = null;
             for (let attempt = 0; attempt < 3; attempt++) {
@@ -26626,7 +26671,7 @@ async function uploadFileToDrive(blob, name, mime, folderId, onProgress) {
                     putRes = await fetch(proxyUrl, {
                         method: 'PUT',
                         headers: { 'Content-Type': 'application/octet-stream' },
-                        body: chunkBuf
+                        body: chunkBody
                     });
                     if (putRes.ok || putRes.status === 202) { lastErr = null; break; }
                     const errTxt = await putRes.text().catch(() => '');
