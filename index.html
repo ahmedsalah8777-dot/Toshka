@@ -16983,7 +16983,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                         <button type="button" class="ipm-opt" id="ipm-btn-camera"><span class="ipm-ico">📷</span>تصوير</button>
                     </div>
                     <button type="button" class="ipm-cancel" id="ipm-btn-cancel">إلغاء</button>
-                    <input type="file" id="ipm-input-upload" accept="image/*" style="display:none;">
+                    <input type="file" id="ipm-input-upload" style="display:none;">
                     <input type="file" id="ipm-input-camera" accept="image/*" capture="environment" style="display:none;">
                 </div>`;
             document.body.appendChild(modal);
@@ -17003,11 +17003,11 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             requestAnimationFrame(() => modal.classList.add('open'));
         };
         window.handleInspectionPhotoSelected = async function(slotKey, inputEl) {
-            const file = inputEl && inputEl.files && inputEl.files[0];
-            if (inputEl) inputEl.value = '';
-            if (!file) return;
+            const rawFile = inputEl && inputEl.files && inputEl.files[0];
+            if (!rawFile) return;
             if (__inspectionPhotoBusy) { alert('⏳ يرجى الانتظار حتى انتهاء رفع الصورة الحالية'); return; }
-            if (!file.type || !file.type.startsWith('image/')) { alert('❌ يرجى اختيار ملف صورة فقط'); return; }
+            const isImgFile = (rawFile.type || '').startsWith('image/') || /\.(jpe?g|png|webp|gif|heic)$/i.test(rawFile.name || '');
+            if (!isImgFile) { alert('❌ يرجى اختيار ملف صورة فقط'); return; }
             if (!DRIVE_UPLOAD_URL) { alert('❌ لم يتم إعداد الربط مع OneDrive. يرجى إعداده من الإعدادات أولاً.'); return; }
             const sName = appData.currentStation;
             const sData = appData.stations[sName];
@@ -17019,14 +17019,17 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             const setStatus = (msg) => { if (statusEl) { statusEl.style.display = msg ? 'block' : 'none'; statusEl.textContent = msg || ''; } };
             __inspectionPhotoBusy = true;
             try {
-                setStatus('⏳ جاري رفع الصورة...');
+                setStatus('⏳ جاري تجهيز ورفع الصورة إلى OneDrive...');
+                const file = (typeof copyFileToMemoryBlob === 'function') ? await copyFileToMemoryBlob(rawFile, 'image/jpeg') : rawFile;
+                if (inputEl) { try { inputEl.value = ''; } catch (_) {} }
                 const __cleanSeg = (t, fb) => (String(t || '').replace(/[\\/:*?"<>|]/g, '-').trim() || fb);
                 const __zoneSeg = __cleanSeg(sData.zone, 'بدون منطقة');
                 const __stationSeg = __cleanSeg(sName, 'محطة');
                 const __pathKey = __zoneSeg + '/' + __stationSeg;
                 let folderId = insData.photosFolderId;
-                // مجلد منظم: صور الفحص / المنطقة / المحطة (يُعاد إنشاؤه إذا تغيرت المنطقة أو كان المجلد القديم عشوائياً)
-                if (!folderId || insData.photosFolderPath !== __pathKey) {
+                const needOneDriveFolder = (typeof isOneDriveMode === 'function' && isOneDriveMode() && folderId && typeof isOneDriveItemId === 'function' && !isOneDriveItemId(folderId));
+                // مجلد منظم على OneDrive: ملف صور الفحص / المنطقة / المحطة (يُنشأ تلقائياً إذا كان المجلد السابق على Google Drive)
+                if (!folderId || insData.photosFolderPath !== __pathKey || needOneDriveFolder) {
                     const folder = await driveCall({ action: 'ensurePath', path: ['صور الفحص', __zoneSeg, __stationSeg] });
                     folderId = folder.folderId;
                     await db.ref(`stations/${sName}/inspectionData/photosFolderId`).set(folderId);
@@ -17037,7 +17040,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                 const nowStd = getStandardDateTime();
                 const blob = await compressReportImage(file);
                 const name = `${slotKey}_${nowStd.date.replace(/\//g, '-')}_${nowStd.time.replace(/:/g, '-')}.jpg`;
-                const item = await uploadFileToDrive(blob, name, 'image/jpeg', folderId, p => setStatus(`⏳ جاري رفع الصورة — ${Math.round(p * 100)}%`));
+                const item = await uploadFileToDrive(blob, name, 'image/jpeg', folderId, p => setStatus(`⏳ جاري رفع الصورة إلى OneDrive — ${Math.round(p * 100)}%`));
                 const cu = appData.currentUser || {};
                 const roleMap = { 'admin': 'المدير', 'manager': 'المدير', 'engineer': 'المهندس', 'supervisor': 'المشرف' };
                 const record = {
@@ -17055,8 +17058,10 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                 insData.photos[slotKey] = record;
                 if (!insData.photosUpdatedAfterInspection) insData.photosUpdatedAfterInspection = {};
                 insData.photosUpdatedAfterInspection[slotKey] = updatedAfterInsp;
-                // مسح الصورة القديمة من OneDrive
-                if (oldId) driveCall({ action: 'deleteReportData', folderId: '', fileIds: [oldId], key: '' }).catch(e => console.warn('Old inspection photo cleanup failed', e));
+                // مسح الصورة القديمة من OneDrive فقط إذا كانت محفوظة على OneDrive
+                if (oldId && (!(typeof isOneDriveMode === 'function' && isOneDriveMode()) || (typeof isOneDriveItemId === 'function' && isOneDriveItemId(oldId)))) {
+                    driveCall({ action: 'deleteReportData', folderId: '', fileIds: [oldId], key: '' }).catch(e => console.warn('Old inspection photo cleanup failed', e));
+                }
                 const slotEl = document.getElementById('ins-photo-slot-' + slotKey);
                 if (slotEl) slotEl.innerHTML = inspectionPhotoSlotHtml(sName, slot, true);
                 const approvalEl = document.getElementById('inspection-approval-section');
@@ -25013,7 +25018,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         const driveOk = await ensureSupDriveReady();
         if (driveOk && navigator.onLine) {
             try {
-                if (!folderId) {
+                if (!folderId || (typeof isOneDriveMode === 'function' && isOneDriveMode() && typeof isOneDriveItemId === 'function' && !isOneDriveItemId(folderId))) {
                     const folderRes = await driveCall({
                         action: 'ensurePath',
                         path: [SUP_RESULTS_ROOT_FOLDER, yearFolder, monthFolder]
@@ -26870,6 +26875,9 @@ async function uploadFileToDrive(blob, name, mime, folderId, onProgress) {
     // 1) المسار السريع لـ OneDrive: الرفع المباشر الثنائي عبر Upload Session (بدون Base64 وبأقصى سرعة)
     const isGoogleScript = /^https:\/\/script\.google\.com\//i.test(DRIVE_UPLOAD_URL || '');
     if (!isGoogleScript) {
+        if (folderId && typeof isOneDriveItemId === 'function' && !isOneDriveItemId(folderId)) {
+            folderId = null; // حماية تلقائية: تجاهل أي folderId قديم خاص بـ Google Drive عند الرفع لـ OneDrive
+        }
         if (onProgress) onProgress(0.05);
         const sess = await driveCall({ action: 'createUploadSession', folderId, name, mime });
         if (!sess || !sess.uploadUrl) {
@@ -28801,7 +28809,8 @@ async function woAutoSharePdf(order) {
         __woSetSendNote('⏳ جاري رفع الملف...', '');
         let pdfUrl = '';
         try {
-            const up = await uploadFileToDrive(blob, fname, 'application/pdf', order.driveFolderId || null);
+            const targetWoFolderId = (order.driveFolderId && (!(typeof isOneDriveMode === 'function' && isOneDriveMode()) || (typeof isOneDriveItemId === 'function' && isOneDriveItemId(order.driveFolderId)))) ? order.driveFolderId : null;
+            const up = await uploadFileToDrive(blob, fname, 'application/pdf', targetWoFolderId);
             pdfUrl = up.url || (up.id ? 'https://drive.google.com/file/d/' + encodeURIComponent(up.id) + '/view' : '');
             if (up.id && order.key && typeof db !== 'undefined') { order.pdfFileId = up.id; db.ref('work_orders/' + order.key).update({ pdfFileId: up.id, pdfUrl: pdfUrl }).catch(() => {}); }
         } catch (err) { console.warn('PDF upload failed', err); }
@@ -36568,8 +36577,7 @@ window.addEventListener('offline', function() {
         const pend = st.pending[key], cur = st.curRec[key];
         if (pend) return `<img src="${pend.previewUrl}" onclick="mrZoom('${pend.previewUrl}')"><span class="mr-photo-tag" style="background:#e67e22;">⏳ لم تُحفظ بعد</span>`;
         if (cur && cur.fileId) {
-            const fid = encodeURIComponent(cur.fileId);
-            return `<img src="${imgUrl(cur, 600)}" onclick="mrZoom('${imgUrl(cur, 1600)}')" onerror="if(this.src.indexOf('thumbnail')===-1){this.src='https://drive.google.com/thumbnail?id=${fid}&sz=w600';}else{this.outerHTML='<span>تعذر عرض الصورة (محفوظة في Drive)</span>';}"><span class="mr-photo-tag" style="background:#27ae60;">✔ محفوظة</span>`;
+            return `<img src="${imgUrl(cur, 600)}" onclick="mrZoom('${imgUrl(cur, 1600)}')" onerror="onDriveImageError(this, '${esc(cur.fileId)}')"><span class="mr-photo-tag" style="background:#27ae60;">✔ محفوظة</span>`;
         }
         return '<span>🖼️ لا توجد صورة</span>';
     }
@@ -36674,7 +36682,7 @@ window.addEventListener('offline', function() {
                     <button type="button" class="ipm-opt" id="mr-btn-camera"><span class="ipm-ico">📷</span>تصوير بالكاميرا</button>
                 </div>
                 <button type="button" class="ipm-cancel" id="mr-btn-cancel">إلغاء</button>
-                <input type="file" id="mr-file-upload" accept="image/*" style="display:none;">
+                <input type="file" id="mr-file-upload" style="display:none;">
                 <input type="file" id="mr-file-camera" accept="image/*" capture="environment" style="display:none;">
             </div>`;
         document.body.appendChild(modal);
@@ -36688,9 +36696,11 @@ window.addEventListener('offline', function() {
         modal.querySelector('#mr-file-camera').onchange = function () { onPick(this); };
         requestAnimationFrame(() => modal.classList.add('open'));
     };
-    async function onPhotoSelected(key, file) {
-        if (!file.type || !file.type.startsWith('image/')) { alert('❌ يرجى اختيار ملف صورة فقط'); return; }
+    async function onPhotoSelected(key, rawFile) {
+        const isImg = (rawFile.type || '').startsWith('image/') || /\.(jpe?g|png|webp|gif|heic)$/i.test(rawFile.name || '');
+        if (!isImg) { alert('❌ يرجى اختيار ملف صورة فقط'); return; }
         try {
+            const file = (typeof copyFileToMemoryBlob === 'function') ? await copyFileToMemoryBlob(rawFile, 'image/jpeg') : rawFile;
             const blob = await compressReportImage(file, 1600, 0.82);
             if (st.pending[key]) URL.revokeObjectURL(st.pending[key].previewUrl);
             st.pending[key] = { blob, previewUrl: URL.createObjectURL(blob) };
@@ -36744,7 +36754,7 @@ window.addEventListener('offline', function() {
             const uName = userName();
             if (pendKeys.length) {
                 const isAdmin = !!(window.appData && appData.currentUser && appData.currentUser.type === 'admin');
-                setStatusMsg(isAdmin ? '⏳ جاري تجهيز مجلد المحطة على Drive...' : '⏳ جاري تجهيز الصور...');
+                setStatusMsg(isAdmin ? '⏳ جاري تجهيز مجلد المحطة على OneDrive...' : '⏳ جاري تجهيز الصور...');
                 const folder = await driveCall({ action: 'ensurePath', path: [MR_ROOT_FOLDER, cleanSeg(s.zone, 'بدون منطقة'), cleanSeg(st.station, 'محطة')] });
                 folderId = folder.folderId;
             }
@@ -36801,7 +36811,8 @@ window.addEventListener('offline', function() {
                 station: st.station, zone: s.zone || '', month: st.month, updatedAt: nowStd.full, updatedBy: uName, folderId: folderId || null, items
             });
 
-            if (oldIds.length) driveCall({ action: 'deleteReportData', folderId: '', fileIds: oldIds, key: '' }).catch(e => console.warn('old meter photo cleanup failed', e));
+            const delIds = oldIds.filter(id => !(typeof isOneDriveMode === 'function' && isOneDriveMode()) || (typeof isOneDriveItemId === 'function' && isOneDriveItemId(id)));
+            if (delIds.length) driveCall({ action: 'deleteReportData', folderId: '', fileIds: delIds, key: '' }).catch(e => console.warn('old meter photo cleanup failed', e));
             Object.values(st.pending).forEach(p => URL.revokeObjectURL(p.previewUrl));
             st.pending = {};
             if (st.month === alertTarget()) {
@@ -36861,38 +36872,30 @@ window.addEventListener('offline', function() {
         }
         if (!rec.fileId) return null;
         const fid = encodeURIComponent(rec.fileId);
-        // 1. الرابط السريع المباشر الداعم لـ CORS
-        const isGoogleScriptImg = /^https:\/\/script\.google\.com\//i.test(DRIVE_UPLOAD_URL || '');
+        const isOdFile = (typeof isOneDriveMode === 'function' && isOneDriveMode() && typeof isOneDriveItemId === 'function' && isOneDriveItemId(rec.fileId));
         let im = null;
-        if (isGoogleScriptImg) {
-            im = await loadImageElement('https://lh3.googleusercontent.com/d/' + fid + '=w1000');
-            if (im) return im;
-        } else if (typeof driveCall === 'function' && DRIVE_UPLOAD_URL) {
-            // 1. مسار OneDrive السريع: جلب رابط التحميل المباشر من خوادم Microsoft
+        if (isOdFile) {
+            // 1. مسار OneDrive السريع الداعم لـ CORS عبر الـ Worker (/file)
+            if (typeof cloudFileSrc === 'function') {
+                im = await loadImageElement(cloudFileSrc(rec.fileId));
+                if (im) return im;
+            }
+            // 2. بديل Base64 عبر OneDrive Worker
             try {
-                const dlRes = await driveCall({ action: 'getDownloadUrl', fileId: rec.fileId });
-                if (dlRes && dlRes.ok && dlRes.downloadUrl) {
-                    im = await loadImageElement(dlRes.downloadUrl);
-                    if (im) return im;
-                }
-            } catch (_) {}
-        }
-        // 2. إذا حُجب، يتم جلبه فوراً كـ Base64 عبر الوسيط لتجاوز الـ CORS تماماً
-        try {
-            if (typeof driveCall === 'function' && DRIVE_UPLOAD_URL) {
                 const b64Res = await driveCall({ action: 'getFileBase64', fileId: rec.fileId });
                 if (b64Res && b64Res.ok && b64Res.dataUrl) {
                     im = await loadImageElement(b64Res.dataUrl);
                     if (im) return im;
                 }
-            }
-        } catch (e) { console.warn('driveCall getFileBase64 failed', e); }
-        // 3. محاولات بديلة لـ OneDrive القديم فقط
-        if (isGoogleScriptImg) {
-            im = await loadImageElement('https://drive.google.com/uc?export=view&id=' + fid);
-            if (im) return im;
-            im = await loadImageElement('https://drive.google.com/thumbnail?id=' + fid + '&sz=w1000');
+            } catch (e) { console.warn('OneDrive getFileBase64 failed', e); }
+            return im;
         }
+        // صور Google Drive القديمة: تظل تُحمَّل في تقارير PDF بدون أي تأثر
+        im = await loadImageElement('https://lh3.googleusercontent.com/d/' + fid + '=w1000');
+        if (im) return im;
+        im = await loadImageElement('https://drive.google.com/uc?export=view&id=' + fid);
+        if (im) return im;
+        im = await loadImageElement('https://drive.google.com/thumbnail?id=' + fid + '&sz=w1000');
         return im;
     }
     function buildPdfBlob(pages) {
