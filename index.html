@@ -26504,23 +26504,52 @@ async function copyFileToMemoryBlob(f, fallbackMime) {
 async function onReportMediaSelected(input) {
     const files = Array.from(input.files || []);
     let allCopied = true;
+    const sendBtn = document.getElementById('btn-send-report');
     for (const f of files) {
         const isImg = (f.type || '').startsWith('image/') || /\.(jpe?g|png|webp|gif|heic)$/i.test(f.name || '');
         const isVid = (f.type || '').startsWith('video/') || /\.(mp4|mov|m4v|webm|3gp|mkv)$/i.test(f.name || '');
         if (!isImg && !isVid) { alert('نوع الملف غير مدعوم: ' + f.name); continue; }
         if (reportMediaFiles.length >= REPORT_MEDIA_MAX_FILES) { alert('الحد الأقصى ' + REPORT_MEDIA_MAX_FILES + ' ملفات للبلاغ الواحد'); break; }
         if (isVid && f.size > REPORT_VIDEO_MAX_MB * 1024 * 1024) { alert('حجم الفيديو يتجاوز ' + REPORT_VIDEO_MAX_MB + ' ميجابايت: ' + f.name); continue; }
-        const safeFile = await copyFileToMemoryBlob(f, isImg ? 'image/jpeg' : 'video/mp4');
+
+        let safeFile = f;
+        let finalName = f.name || (isImg ? 'photo.jpg' : 'video.mp4');
+
+        if (isVid && f.size > 3.5 * 1024 * 1024 && typeof compressReportVideo === 'function') {
+            // ضغط الفيديو (بما فيها 4K) فوراً لحظة اختياره قبل انتهاء صلاحية الملف على الموبايل وبدون استهلاك رام لنسخ 100MB خام
+            if (sendBtn) sendBtn.disabled = true;
+            setReportUploadProgress(true, `⏳ جاري ضغط الفيديو (${formatMediaSize(f.size)})...`, 5);
+            const cRes = await compressReportVideo(f, cp => {
+                setReportUploadProgress(true, `⏳ جاري ضغط الفيديو — ${Math.round(cp * 100)}%`, Math.max(5, Math.round(cp * 100)));
+            });
+            setReportUploadProgress(false, '', 0);
+            if (sendBtn) sendBtn.disabled = false;
+            if (cRes && cRes.compressed && cRes.blob) {
+                safeFile = cRes.blob;
+                safeFile.__inMemory = true;
+                safeFile.__alreadyCompressed = true;
+                if (cRes.ext) finalName = finalName.replace(/\.[^.]+$/, '') + cRes.ext;
+                safeFile.name = finalName;
+            } else if (f.size <= 35 * 1024 * 1024) {
+                safeFile = await copyFileToMemoryBlob(f, 'video/mp4');
+            } else {
+                allCopied = false;
+            }
+        } else {
+            safeFile = await copyFileToMemoryBlob(f, isImg ? 'image/jpeg' : 'video/mp4');
+        }
+
         if (!safeFile.__inMemory) allCopied = false;
         reportMediaFiles.push({
             file: safeFile,
-            name: f.name,
+            name: finalName,
             size: safeFile.size || f.size,
             kind: isImg ? 'image' : 'video',
             previewUrl: URL.createObjectURL(safeFile)
         });
+        renderReportMediaPreview();
     }
-    // لا تمسح input.value على الموبايل إلا إذا تم نسخ الملف للذاكرة بنجاح حتى لا تُسحب صلاحية القراءة
+    // لا تمسح input.value على الموبايل إلا إذا تم نسخ/ضغط الملف للذاكرة بنجاح
     if (allCopied) {
         try { input.value = ''; } catch (_) {}
     }
@@ -26741,13 +26770,29 @@ function compressReportVideo(file, onProgress, maxSide = 960, videoBitsPerSecond
     });
 }
 
-function blobChunkToBase64(blob) {
-    return new Promise((resolve, reject) => {
-        const r = new FileReader();
-        r.onload = () => resolve(String(r.result).split(',')[1] || '');
-        r.onerror = () => reject(new Error('ReadError'));
-        r.readAsDataURL(blob);
-    });
+async function blobChunkToBase64(blob) {
+    try {
+        return await new Promise((resolve, reject) => {
+            const r = new FileReader();
+            r.onload = () => resolve(String(r.result).split(',')[1] || '');
+            r.onerror = () => reject(r.error || new Error('FileReaderError'));
+            r.readAsDataURL(blob);
+        });
+    } catch (e1) {
+        // بديل مباشر عبر arrayBuffer إذا فشل FileReader على الموبايل
+        try {
+            const ab = await blob.arrayBuffer();
+            const bytes = new Uint8Array(ab);
+            let bin = '';
+            const step = 0x8000;
+            for (let i = 0; i < bytes.length; i += step) {
+                bin += String.fromCharCode.apply(null, bytes.subarray(i, i + step));
+            }
+            return btoa(bin);
+        } catch (e2) {
+            throw new Error('ReadError: ' + ((e2 && e2.message) || (e1 && e1.message) || 'تعذر قراءة الملف من الجهاز'));
+        }
+    }
 }
 
 function blobToDataUrl(blob) {
@@ -26902,7 +26947,7 @@ async function submitReportWithMedia(report) {
                     blob = await compressReportImage(m.file);
                     mime = 'image/jpeg';
                     name = name.replace(/\.[^.]+$/, '') + '.jpg';
-                } else if (m.kind === 'video') {
+                } else if (m.kind === 'video' && !m.file.__alreadyCompressed) {
                     const msgC = `⏳ جاري ضغط الفيديو ${label}...`;
                     if (sendBtn) sendBtn.innerHTML = `<span class="loading-spinner"></span> ${msgC}`;
                     setReportUploadProgress(true, msgC, ((i + 0.05) / reportMediaFiles.length) * 100);
