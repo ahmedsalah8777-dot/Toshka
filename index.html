@@ -16916,7 +16916,8 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             if (isEdit) {
                 btnHtml = `<button type="button" class="btn btn-primary btn-sm" style="display:block; width:100%; text-align:center; margin-top:8px; cursor:pointer;" onclick="openInspectionPhotoSourceModal('${esc(slot.key)}')">${p && p.id ? '🔄 استبدال الصورة' : '➕ إضافة صورة'}</button>`;
             }
-            return `<div style="font-weight:bold; margin-bottom:6px; font-size:0.9rem;">${slot.label}</div>${imgHtml}${metaHtml}${btnHtml}`;
+            const progHtml = isEdit ? `<div id="ins-photo-prog-${esc(slot.key)}" class="ins-photo-prog" style="display:none;"><div class="ins-photo-prog-track"><div class="ins-photo-prog-fill" style="width:0%;"></div><span class="ins-photo-prog-pct">0%</span></div></div>` : '';
+            return `<div style="font-weight:bold; margin-bottom:6px; font-size:0.9rem;">${slot.label}</div>${imgHtml}${progHtml}${metaHtml}${btnHtml}`;
         }
 
         function buildInspectionPhotosSection(sName, isEdit) {
@@ -16963,6 +16964,12 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                 [data-theme="dark"] #ins-photo-modal .ipm-opt { background: #192334; border-color: #2a3a52; color: #f1f5f9; }
                 [data-theme="dark"] #ins-photo-modal .ipm-opt:hover, [data-theme="dark"] #ins-photo-modal .ipm-opt:active { background: #1c2b40; border-color: #38bdf8; }
                 [data-theme="dark"] #ins-photo-modal .ipm-cancel { color: #94a3b8; }
+                .ins-photo-prog { margin-top: 7px; }
+                .ins-photo-prog-track { position: relative; width: 100%; height: 20px; border-radius: 999px; background: #64748b; overflow: hidden; box-shadow: inset 0 1px 3px rgba(0,0,0,0.28); }
+                .ins-photo-prog-fill { height: 100%; width: 0%; border-radius: 999px; background: linear-gradient(90deg, #0078d4, #0ea5e9, #10b981); background-size: 200% 100%; animation: insProgShine 1.4s linear infinite; transition: width 0.25s ease; }
+                .ins-photo-prog-pct { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.74rem; font-weight: 700; color: #ffffff; text-shadow: 0 1px 2px rgba(0,0,0,0.6); letter-spacing: 0.3px; direction: ltr; pointer-events: none; }
+                @keyframes insProgShine { 0% { background-position: 200% 0; } 100% { background-position: -200% 0; } }
+                [data-theme="dark"] .ins-photo-prog-track { background: #334155; }
             `;
             document.head.appendChild(st);
         })();
@@ -17017,11 +17024,27 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             const slot = INSPECTION_PHOTO_SLOTS.find(s => s.key === slotKey);
             const statusEl = document.getElementById('inspection-photos-status');
             const setStatus = (msg) => { if (statusEl) { statusEl.style.display = msg ? 'block' : 'none'; statusEl.textContent = msg || ''; } };
+            const setSlotProgress = (pct) => {
+                const wrap = document.getElementById('ins-photo-prog-' + slotKey);
+                if (!wrap) return;
+                if (pct == null || pct < 0) {
+                    wrap.style.display = 'none';
+                    return;
+                }
+                const pVal = Math.min(100, Math.max(0, Math.round(pct)));
+                wrap.style.display = 'block';
+                const fill = wrap.querySelector('.ins-photo-prog-fill');
+                const txt = wrap.querySelector('.ins-photo-prog-pct');
+                if (fill) fill.style.width = pVal + '%';
+                if (txt) txt.textContent = pVal + '%';
+            };
             __inspectionPhotoBusy = true;
             try {
-                setStatus('⏳ جاري تجهيز ورفع الصورة إلى OneDrive...');
+                setStatus('');
+                setSlotProgress(8);
                 const file = (typeof copyFileToMemoryBlob === 'function') ? await copyFileToMemoryBlob(rawFile, 'image/jpeg') : rawFile;
                 if (inputEl) { try { inputEl.value = ''; } catch (_) {} }
+                setSlotProgress(18);
                 const __cleanSeg = (t, fb) => (String(t || '').replace(/[\\/:*?"<>|]/g, '-').trim() || fb);
                 const __zoneSeg = __cleanSeg(sData.zone, 'بدون منطقة');
                 const __stationSeg = __cleanSeg(sName, 'محطة');
@@ -17037,10 +17060,13 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                     insData.photosFolderId = folderId;
                     insData.photosFolderPath = __pathKey;
                 }
+                setSlotProgress(28);
                 const nowStd = getStandardDateTime();
                 const blob = await compressReportImage(file);
+                setSlotProgress(35);
                 const name = `${slotKey}_${nowStd.date.replace(/\//g, '-')}_${nowStd.time.replace(/:/g, '-')}.jpg`;
-                const item = await uploadFileToDrive(blob, name, 'image/jpeg', folderId, p => setStatus(`⏳ جاري رفع الصورة إلى OneDrive — ${Math.round(p * 100)}%`));
+                const item = await uploadFileToDrive(blob, name, 'image/jpeg', folderId, p => setSlotProgress(35 + p * 60));
+                setSlotProgress(98);
                 const cu = appData.currentUser || {};
                 const roleMap = { 'admin': 'المدير', 'manager': 'المدير', 'engineer': 'المهندس', 'supervisor': 'المشرف' };
                 const record = {
@@ -17058,10 +17084,12 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                 insData.photos[slotKey] = record;
                 if (!insData.photosUpdatedAfterInspection) insData.photosUpdatedAfterInspection = {};
                 insData.photosUpdatedAfterInspection[slotKey] = updatedAfterInsp;
+                setSlotProgress(100);
                 // مسح الصورة القديمة من OneDrive فقط إذا كانت محفوظة على OneDrive
                 if (oldId && (!(typeof isOneDriveMode === 'function' && isOneDriveMode()) || (typeof isOneDriveItemId === 'function' && isOneDriveItemId(oldId)))) {
                     driveCall({ action: 'deleteReportData', folderId: '', fileIds: [oldId], key: '' }).catch(e => console.warn('Old inspection photo cleanup failed', e));
                 }
+                await new Promise(r => setTimeout(r, 220));
                 const slotEl = document.getElementById('ins-photo-slot-' + slotKey);
                 if (slotEl) slotEl.innerHTML = inspectionPhotoSlotHtml(sName, slot, true);
                 const approvalEl = document.getElementById('inspection-approval-section');
@@ -17069,6 +17097,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                 setStatus('');
             } catch (err) {
                 console.warn('Inspection photo upload failed', err);
+                setSlotProgress(-1);
                 setStatus('');
                 alert('❌ فشل رفع الصورة: ' + (err && err.message ? err.message : err));
             } finally {
