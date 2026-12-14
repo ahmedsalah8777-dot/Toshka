@@ -26267,7 +26267,7 @@ let DRIVE_UPLOAD_URL = localStorage.getItem('toshka_drive_upload_url') || '';
 let DRIVE_UPLOAD_TOKEN = localStorage.getItem('toshka_drive_upload_token') || 'CHANGE_ME_SECRET';
 let DRIVE_ROOT_FOLDER_ID = localStorage.getItem('toshka_drive_root_folder_id') || '';
 const REPORT_MEDIA_MAX_FILES = 6;
-const REPORT_VIDEO_MAX_MB = 25;
+const REPORT_VIDEO_MAX_MB = 150;
 const REPORT_CHUNK_BYTES = 1.5 * 1024 * 1024;
 
 let reportMediaFiles = [];          // [{file, kind, previewUrl}]
@@ -26597,6 +26597,150 @@ function compressReportImage(file, maxSide = 1280, quality = 0.72) {
     });
 }
 
+// ضغط الفيديوهات (بما فيها 4K) قبل الرفع إلى دقة مناسبة (حتى 960px / 720p) مع الحفاظ على الصوت
+function compressReportVideo(file, onProgress, maxSide = 960, videoBitsPerSecond = 1400000) {
+    return new Promise((resolve) => {
+        if (!file || typeof MediaRecorder === 'undefined') {
+            return resolve({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+        }
+        const preferredMimes = [
+            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/mp4;codecs=avc1,mp4a.40.2',
+            'video/mp4',
+            'video/webm;codecs=vp8,opus',
+            'video/webm;codecs=vp9,opus',
+            'video/webm'
+        ];
+        const chosenMime = preferredMimes.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (_) { return false; } });
+        if (!chosenMime) {
+            return resolve({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+        }
+
+        const vid = document.createElement('video');
+        vid.playsInline = true;
+        vid.preload = 'auto';
+        const objUrl = URL.createObjectURL(file);
+        let audioCtx = null, rafId = 0, finished = false, safetyTimer = null;
+
+        const finishWith = (result) => {
+            if (finished) return;
+            finished = true;
+            if (safetyTimer) clearTimeout(safetyTimer);
+            if (rafId) cancelAnimationFrame(rafId);
+            try { vid.pause(); } catch (_) {}
+            try { vid.src = ''; } catch (_) {}
+            try { URL.revokeObjectURL(objUrl); } catch (_) {}
+            try { if (audioCtx && audioCtx.state !== 'closed') audioCtx.close(); } catch (_) {}
+            resolve(result);
+        };
+
+        vid.onerror = () => finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+        vid.onloadedmetadata = () => {
+            const origW = vid.videoWidth || 0;
+            const origH = vid.videoHeight || 0;
+            const dur = Number(vid.duration) || 0;
+            // إذا كان المتصفح لا يفك كوديك الفيديو (videoWidth=0) أو الفيديو صغير أصلاً (< 3.5MB ودقته <= 960px) ارفعه كما هو
+            if (!origW || !origH || (file.size <= 3.5 * 1024 * 1024 && Math.max(origW, origH) <= maxSide)) {
+                return finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+            }
+
+            const scale = Math.min(1, maxSide / Math.max(origW, origH));
+            // أبعاد زوجية مطلوبة لكوديك H.264/VP8
+            const w = Math.max(2, Math.round((origW * scale) / 2) * 2);
+            const h = Math.max(2, Math.round((origH * scale) / 2) * 2);
+
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            if (!ctx || typeof canvas.captureStream !== 'function') {
+                return finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+            }
+
+            const canvasStream = canvas.captureStream(24);
+            const tracks = [...canvasStream.getVideoTracks()];
+
+            // التقاط الصوت بصمت (بدون تشغيل الصوت من سماعة الموبايل أثناء الضغط)
+            try {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                if (AC) {
+                    audioCtx = new AC();
+                    const srcNode = audioCtx.createMediaElementSource(vid);
+                    const destNode = audioCtx.createMediaStreamDestination();
+                    srcNode.connect(destNode);
+                    destNode.stream.getAudioTracks().forEach(t => tracks.push(t));
+                }
+            } catch (_) {
+                vid.muted = true;
+            }
+
+            const combinedStream = new MediaStream(tracks);
+            let recorder;
+            try {
+                recorder = new MediaRecorder(combinedStream, {
+                    mimeType: chosenMime,
+                    videoBitsPerSecond: videoBitsPerSecond,
+                    audioBitsPerSecond: 96000
+                });
+            } catch (_) {
+                try { recorder = new MediaRecorder(combinedStream); } catch (e2) {
+                    return finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+                }
+            }
+
+            const chunks = [];
+            recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+            recorder.onerror = () => finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+            recorder.onstop = () => {
+                const outMime = (recorder.mimeType || chosenMime).split(';')[0] || 'video/mp4';
+                const outBlob = new Blob(chunks, { type: outMime });
+                if (outBlob.size > 1024 && (outBlob.size < file.size || file.size > 20 * 1024 * 1024)) {
+                    outBlob.__inMemory = true;
+                    const ext = outMime.includes('webm') ? '.webm' : '.mp4';
+                    finishWith({ blob: outBlob, mime: outMime, ext, compressed: true });
+                } else {
+                    finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+                }
+            };
+
+            const drawLoop = () => {
+                if (finished || vid.paused || vid.ended) return;
+                ctx.drawImage(vid, 0, 0, w, h);
+                if (onProgress && dur > 0) onProgress(Math.min(0.99, vid.currentTime / dur));
+                rafId = requestAnimationFrame(drawLoop);
+            };
+
+            vid.onended = () => {
+                if (onProgress) onProgress(1);
+                try { if (recorder.state !== 'inactive') recorder.stop(); } catch (_) {}
+            };
+
+            // مهلة أمان قصوى حتى لا يعلّق الضغط أبداً
+            const maxWaitMs = Math.min(120000, Math.max(20000, Math.round(dur * 1600) + 15000));
+            safetyTimer = setTimeout(() => {
+                try { if (recorder && recorder.state !== 'inactive') recorder.stop(); } catch (_) {
+                    finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+                }
+            }, maxWaitMs);
+
+            recorder.start(500);
+            const p = vid.play();
+            if (p && p.then) {
+                p.then(() => drawLoop()).catch(() => {
+                    vid.muted = true;
+                    vid.play().then(() => drawLoop()).catch(() => {
+                        try { if (recorder.state !== 'inactive') recorder.stop(); } catch (_) {}
+                        finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+                    });
+                });
+            } else {
+                drawLoop();
+            }
+        };
+        vid.src = objUrl;
+    });
+}
+
 function blobChunkToBase64(blob) {
     return new Promise((resolve, reject) => {
         const r = new FileReader();
@@ -26752,13 +26896,27 @@ async function submitReportWithMedia(report) {
             try {
             for (let i = 0; i < reportMediaFiles.length; i++) {
                 const m = reportMediaFiles[i];
-                let blob = m.file, name = m.file.name, mime = m.file.type || (m.kind === 'image' ? 'image/jpeg' : 'video/mp4');
+                let blob = m.file, name = m.name || m.file.name || 'file', mime = m.file.type || (m.kind === 'image' ? 'image/jpeg' : 'video/mp4');
+                const label = `(${i + 1}/${reportMediaFiles.length})`;
                 if (m.kind === 'image') {
                     blob = await compressReportImage(m.file);
                     mime = 'image/jpeg';
                     name = name.replace(/\.[^.]+$/, '') + '.jpg';
+                } else if (m.kind === 'video') {
+                    const msgC = `⏳ جاري ضغط الفيديو ${label}...`;
+                    if (sendBtn) sendBtn.innerHTML = `<span class="loading-spinner"></span> ${msgC}`;
+                    setReportUploadProgress(true, msgC, ((i + 0.05) / reportMediaFiles.length) * 100);
+                    const cRes = await compressReportVideo(m.file, cp => {
+                        const cm = `⏳ جاري ضغط الفيديو ${label} — ${Math.round(cp * 100)}%`;
+                        if (sendBtn) sendBtn.innerHTML = `<span class="loading-spinner"></span> ${cm}`;
+                        setReportUploadProgress(true, cm, ((i + cp * 0.45) / reportMediaFiles.length) * 100);
+                    });
+                    if (cRes && cRes.compressed && cRes.blob) {
+                        blob = cRes.blob;
+                        mime = cRes.mime || mime;
+                        if (cRes.ext) name = name.replace(/\.[^.]+$/, '') + cRes.ext;
+                    }
                 }
-                const label = `(${i + 1}/${reportMediaFiles.length})`;
                 const item = await uploadFileToDrive(blob, name, mime, folderId, p => {
                     const overallPct = ((i + p) / reportMediaFiles.length) * 100;
                     const msg = `⏳ جاري رفع المرفقات ${label} — ${Math.round(p * 100)}%`;
@@ -27137,26 +27295,23 @@ function renderMediaViewer() {
             stage.style.touchAction = 'auto';
             stage.onwheel = null; stage.ontouchstart = null; stage.ontouchmove = null; stage.ontouchend = null;
             if (isOneDriveMode() && isOneDriveItemId(cur.id)) {
-                const openUrl = cur.url || fileSrc;
                 stage.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;gap:8px;">
                     <video id="media-viewer-active-vid" src="${escMediaHtml(fileSrc)}" controls autoplay playsinline preload="metadata" style="max-width:100%; max-height:calc(100% - 42px); border-radius:8px; background:#000;"></video>
                     <div id="media-viewer-vid-bar" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:0.82rem;">
-                        <a href="${escMediaHtml(openUrl)}" target="_blank" rel="noopener" style="padding:5px 12px;background:#0078d4;color:#fff;border-radius:6px;text-decoration:none;font-weight:bold;">☁️ فتح في مشغل OneDrive</a>
-                        <a href="${escMediaHtml(fileSrc)}" download="${escMediaHtml(cur.name || 'video.mp4')}" style="padding:5px 12px;background:#30363d;color:#fff;border-radius:6px;text-decoration:none;">⬇️ تحميل</a>
+                        <a href="${escMediaHtml(fileSrc)}" download="${escMediaHtml(cur.name || 'video.mp4')}" style="padding:5px 12px;background:#30363d;color:#fff;border-radius:6px;text-decoration:none;">⬇️ تحميل الفيديو</a>
                     </div>
                 </div>`;
                 const vidEl = document.getElementById('media-viewer-active-vid');
                 if (vidEl) {
                     const checkBlackCodec = () => {
                         if (vidEl.videoWidth === 0) {
-                            // كوديك HEVC/H.265 غير مدعوم في كروم على الكمبيوتر -> التبديل لمشغل OneDrive المدمج تلقائياً
+                            // كوديك HEVC/H.265 غير مدعوم في كروم على الكمبيوتر -> التبديل لمشغل العرض المدمج تلقائياً
                             driveCall({ action: 'getPreviewUrl', fileId: cur.id }).then(pRes => {
                                 if (pRes && pRes.previewUrl && document.getElementById('media-viewer-active-vid') === vidEl) {
                                     stage.innerHTML = `<div style="display:flex;flex-direction:column;width:100%;height:100%;gap:8px;">
                                         <iframe src="${escMediaHtml(pRes.previewUrl)}" allow="autoplay; fullscreen" allowfullscreen style="flex:1;width:100%;border:0;border-radius:8px;background:#000;"></iframe>
                                         <div style="display:flex;gap:8px;justify-content:center;font-size:0.82rem;">
-                                            <a href="${escMediaHtml(openUrl)}" target="_blank" rel="noopener" style="padding:5px 12px;background:#0078d4;color:#fff;border-radius:6px;text-decoration:none;font-weight:bold;">☁️ فتح في OneDrive</a>
-                                            <a href="${escMediaHtml(fileSrc)}" download="${escMediaHtml(cur.name || 'video.mp4')}" style="padding:5px 12px;background:#30363d;color:#fff;border-radius:6px;text-decoration:none;">⬇️ تحميل</a>
+                                            <a href="${escMediaHtml(fileSrc)}" download="${escMediaHtml(cur.name || 'video.mp4')}" style="padding:5px 12px;background:#30363d;color:#fff;border-radius:6px;text-decoration:none;">⬇️ تحميل الفيديو</a>
                                         </div>
                                     </div>`;
                                 }
