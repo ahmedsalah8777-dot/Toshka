@@ -26457,23 +26457,32 @@ function formatMediaSize(bytes) {
     return (b / (1024 * 1024)).toFixed(1) + ' MB';
 }
 
-function onReportMediaSelected(input) {
+async function onReportMediaSelected(input) {
     const files = Array.from(input.files || []);
-    input.value = '';
-    files.forEach(f => {
-        const isImg = f.type.startsWith('image/');
-        const isVid = f.type.startsWith('video/');
-        if (!isImg && !isVid) { alert('نوع الملف غير مدعوم: ' + f.name); return; }
-        if (reportMediaFiles.length >= REPORT_MEDIA_MAX_FILES) { alert('الحد الأقصى ' + REPORT_MEDIA_MAX_FILES + ' ملفات للبلاغ الواحد'); return; }
-        if (isVid && f.size > REPORT_VIDEO_MAX_MB * 1024 * 1024) { alert('حجم الفيديو يتجاوز ' + REPORT_VIDEO_MAX_MB + ' ميجابايت: ' + f.name); return; }
+    for (const f of files) {
+        const isImg = (f.type || '').startsWith('image/');
+        const isVid = (f.type || '').startsWith('video/');
+        if (!isImg && !isVid) { alert('نوع الملف غير مدعوم: ' + f.name); continue; }
+        if (reportMediaFiles.length >= REPORT_MEDIA_MAX_FILES) { alert('الحد الأقصى ' + REPORT_MEDIA_MAX_FILES + ' ملفات للبلاغ الواحد'); break; }
+        if (isVid && f.size > REPORT_VIDEO_MAX_MB * 1024 * 1024) { alert('حجم الفيديو يتجاوز ' + REPORT_VIDEO_MAX_MB + ' ميجابايت: ' + f.name); continue; }
+        // نسخ الملف فوراً إلى الذاكرة (Blob) قبل مسح input.value لتجنب خطأ Android/Mobile NotReadableError
+        let safeFile = f;
+        try {
+            const buf = await f.arrayBuffer();
+            safeFile = new Blob([buf], { type: f.type || (isImg ? 'image/jpeg' : 'video/mp4') });
+            safeFile.name = f.name;
+        } catch (readErr) {
+            console.warn('Immediate file buffer copy warning:', readErr);
+        }
         reportMediaFiles.push({
-            file: f,
+            file: safeFile,
             name: f.name,
-            size: f.size,
+            size: safeFile.size || f.size,
             kind: isImg ? 'image' : 'video',
-            previewUrl: URL.createObjectURL(f)
+            previewUrl: URL.createObjectURL(safeFile)
         });
-    });
+    }
+    try { input.value = ''; } catch (_) {}
     renderReportMediaPreview();
 }
 
