@@ -26402,21 +26402,19 @@ function openDriveScriptGuideModal() {
         modal.innerHTML = `
             <div class="modal-content" style="max-width:740px; width:95%; border-radius:14px; padding:20px; max-height:90vh; overflow-y:auto;">
                 <div class="modal-header" style="border-bottom:1px solid #eee; padding-bottom:10px; margin-bottom:12px;">
-                    <span>☁️ خطوات ربط OneDrive لتسجيل البلاغات ورفع الصور والفيديوهات</span>
+                    <span>☁️ خطوات ربط OneDrive for Business (عبر Cloudflare Workers)</span>
                     <span class="close-modal" onclick="closeModal('drive-script-guide-modal')">&times;</span>
                 </div>
                 <ol style="padding-right:20px; line-height:1.85; font-size:0.92rem; color:#2c3e50; margin-bottom:14px;">
-                    <li>افتح موقع <a href="https://script.google.com" target="_blank" rel="noopener" style="color:#2980b9; font-weight:bold;">Google Apps Script (script.google.com)</a> واضغط <b>New project (مشروع جديد)</b>.</li>
-                    <li>احذف أي كود موجود في <code>Code.gs</code> ثم اضغط زر <b>"📋 نسخ كود DriveUpload.gs"</b> بالأسفل والصقه هناك، واضغط حفظ (💾).</li>
-                    <li>من الأعلى اضغط <b>Deploy (نشر) &rarr; New deployment (نشر جديد)</b>، واختر النوع <b>Web app (تطبيق ويب)</b>.</li>
-                    <li>اجعل <b>Execute as</b>: <code>Me</code>، واجعل <b>Who has access</b>: <code>Anyone (أي شخص)</code> ثم اضغط <b>Deploy</b> وامنح الصلاحيات.</li>
-                    <li>انسخ رابط <b>Web app URL</b> الذي ينتهي بـ <code>/exec</code> والصقه في خانة <b>رابط تطبيق Google Apps Script</b> في شاشة الإعدادات ثم اضغط <b>حفظ</b>.</li>
+                    <li>في <a href="https://portal.azure.com" target="_blank" rel="noopener" style="color:#0078d4; font-weight:bold;">Azure Portal (App registrations)</a> أنشئ تطبيقاً (Single tenant)، ثم من <b>API permissions</b> أضف صلاحيات <b>Delegated</b>: <code>Files.ReadWrite</code> و <code>offline_access</code>، ومن <b>Certificates & secrets</b> أنشئ Client Secret وانسخ عمود <b>Value</b>.</li>
+                    <li>في <a href="https://dash.cloudflare.com" target="_blank" rel="noopener" style="color:#f38020; font-weight:bold;">Cloudflare Workers</a> أنشئ Worker جديد والصق فيه كود ملف <b><code>OneDriveUpload.worker.js</code></b> الموجود بجانب البرنامج ثم اضغط <b>Deploy</b>.</li>
+                    <li>من <b>Settings &rarr; Variables and Secrets</b> أضف: <code>TENANT_ID</code> و <code>CLIENT_ID</code> و <code>CLIENT_SECRET</code> و <code>SECRET_TOKEN</code>.</li>
+                    <li>في Azure داخل <b>Authentication &rarr; Web &rarr; Redirect URIs</b> أضف <code>https://&lt;رابط-الـWorker&gt;/callback</code>، ثم افتح <code>https://&lt;رابط-الـWorker&gt;/auth</code> لمرة واحدة للحصول على <code>REFRESH_TOKEN</code> وإضافته في Cloudflare Secrets.</li>
+                    <li>الصق رابط الـ Worker ورمز الأمان في شاشة الإعدادات واضغط <b>فحص الاتصال</b> ثم <b>حفظ</b>.</li>
                 </ol>
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-                    <b style="font-size:0.9rem; color:#1a5276;">كود Google Apps Script الكامل (موجود أيضاً في ملف DriveUpload.gs بجانب البرنامج):</b>
-                    <button type="button" class="btn btn-primary btn-sm" onclick="copyDriveAppsScriptCode()">📋 نسخ كود DriveUpload.gs</button>
+                <div style="padding:10px 12px; background:#eaf2f8; border:1px solid #aed6f1; border-radius:8px; font-size:0.88rem; color:#1a5276;">
+                    📄 كود الـ Worker الكامل والدليل المفصّل موجودان بجانب البرنامج في الملفين: <b><code>OneDriveUpload.worker.js</code></b> و <b><code>ONEDRIVE_SETUP_AR.md</code></b>.
                 </div>
-                <textarea id="drive-apps-script-code-box" readonly dir="ltr" style="width:100%; height:240px; font-family:Consolas,monospace; font-size:12px; padding:10px; background:#0d1117; color:#e6edf3; border-radius:8px; border:1px solid #30363d;"></textarea>
             </div>
         `;
         document.body.appendChild(modal);
