@@ -26516,25 +26516,27 @@ async function onReportMediaSelected(input) {
         let finalName = f.name || (isImg ? 'photo.jpg' : 'video.mp4');
 
         if (isVid && f.size > 3.5 * 1024 * 1024 && typeof compressReportVideo === 'function') {
-            // ضغط الفيديو (بما فيها 4K) فوراً لحظة اختياره قبل انتهاء صلاحية الملف على الموبايل وبدون استهلاك رام لنسخ 100MB خام
             if (sendBtn) sendBtn.disabled = true;
-            setReportUploadProgress(true, `⏳ جاري ضغط الفيديو (${formatMediaSize(f.size)})...`, 5);
-            const cRes = await compressReportVideo(f, cp => {
+            // 1) أولاً: انسخ الفيديو فوراً للذاكرة (قبل أي معالجة) لأن أندرويد يسحب صلاحية قراءة الملف بعد ثوانٍ
+            setReportUploadProgress(true, `⏳ جاري تحميل الفيديو (${formatMediaSize(f.size)})...`, 3);
+            let memCopy = await copyFileToMemoryBlob(f, 'video/mp4');
+            const sourceForCompress = memCopy.__inMemory ? memCopy : f;
+            // 2) ثانياً: اضغط من النسخة الموجودة في الذاكرة
+            setReportUploadProgress(true, `⏳ جاري ضغط الفيديو...`, 5);
+            const cRes = await compressReportVideo(sourceForCompress, cp => {
                 setReportUploadProgress(true, `⏳ جاري ضغط الفيديو — ${Math.round(cp * 100)}%`, Math.max(5, Math.round(cp * 100)));
             });
             setReportUploadProgress(false, '', 0);
             if (sendBtn) sendBtn.disabled = false;
             if (cRes && cRes.compressed && cRes.blob) {
                 safeFile = cRes.blob;
-                safeFile.__inMemory = true;
-                safeFile.__alreadyCompressed = true;
                 if (cRes.ext) finalName = finalName.replace(/\.[^.]+$/, '') + cRes.ext;
-                safeFile.name = finalName;
-            } else if (f.size <= 35 * 1024 * 1024) {
-                safeFile = await copyFileToMemoryBlob(f, 'video/mp4');
             } else {
-                allCopied = false;
+                safeFile = memCopy; // فشل الضغط: ارفع النسخة الأصلية من الذاكرة بدون ضغط
             }
+            safeFile.__inMemory = !!(safeFile.__inMemory);
+            safeFile.__alreadyCompressed = true; // لا تحاول الضغط مرة ثانية وقت الإرسال
+            try { safeFile.name = finalName; } catch (_) {}
         } else {
             safeFile = await copyFileToMemoryBlob(f, isImg ? 'image/jpeg' : 'video/mp4');
         }
