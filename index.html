@@ -28238,7 +28238,10 @@ function openSettingsPanel(name) {
     const p = document.getElementById('settings-panel-' + name);
     if (p) p.style.display = 'block';
     if (name === 'external') loadWorkOrderWhatsAppGroups();
-    if (name === 'basins') { basinRender(); basinInitRemote(basinRemoteError !== ''); }
+    if (name === 'basins') {
+        if (typeof window.basinInitRemote === 'function') window.basinInitRemote(true);
+        if (typeof window.basinRender === 'function') window.basinRender();
+    }
     window.scrollTo(0, 0);
 }
 window.openSettingsPanel = openSettingsPanel;
@@ -40799,36 +40802,44 @@ function basinShowLoadError(message) {
     basinRemoteError=message;
     basinStatus('تعذر قراءة إعدادات الأحواض من Firebase: '+message);
     basinSetButtonsDisabled(false);
+    basinUpdateRulesSaveButton();
+    if(document.getElementById('settings-panel-basins')?.style.display==='block' && !basinSaving) basinRender();
 }
 function basinInitRemote(force=false) {
     if(basinRemoteReady && !force) return;
-    if(basinRemoteListening && !force) return;
+    if(basinRemoteListening) return;
     // محاولة القراءة من الكاش المحلي (صالح لمدة 6 ساعات) لتوفير البيانات دون فتح مستمع دائم
-    if(!force) {
-        try {
-            const raw = localStorage.getItem('toshka_basin_settings_cache');
-            const ts = parseInt(localStorage.getItem('toshka_basin_settings_cache_ts') || '0', 10) || 0;
-            if(raw && ts && (Date.now() - ts) < 6 * 60 * 60 * 1000) {
-                const cachedVal = JSON.parse(raw);
+    try {
+        const raw = localStorage.getItem('toshka_basin_settings_cache');
+        const ts = parseInt(localStorage.getItem('toshka_basin_settings_cache_ts') || '0', 10) || 0;
+        if(raw) {
+            const cachedVal = JSON.parse(raw);
+            const isFresh = !!(ts && (Date.now() - ts) < 6 * 60 * 60 * 1000);
+            if(!force && isFresh) {
                 basinLastRemote = cachedVal;
                 basinConfig = cachedVal && typeof cachedVal === 'object' ? basinCompact(cachedVal) : basinDefaults();
                 basinRemoteReady = true;
                 basinRemoteError = '';
                 basinSetButtonsDisabled(false);
+                basinUpdateRulesSaveButton();
                 basinStatus('إعدادات الأحواض محمّلة من الكاش.');
                 if(document.getElementById('settings-panel-basins')?.style.display==='block' && !basinSaving) basinRender();
                 return;
             }
-        } catch(_) {}
-    }
+            if(force && !basinRemoteReady && basinLastRemote === null && cachedVal && typeof cachedVal === 'object') {
+                basinLastRemote = cachedVal;
+                basinConfig = basinCompact(cachedVal);
+            }
+        }
+    } catch(_) {}
     if(typeof db==='undefined'||!db||typeof db.ref!=='function') {
         basinShowLoadError('اتصال Firebase غير مهيأ');return;
     }
     const ref=db.ref(BASIN_DB_PATH);
     basinRemoteListening=true;
-    basinRemoteReady=false;
     basinRemoteError='';
     basinSetButtonsDisabled(false);
+    basinUpdateRulesSaveButton();
     basinStatus('جاري تحميل إعدادات الأحواض من Firebase...');
     if(basinLoadTimeout)clearTimeout(basinLoadTimeout);
     basinLoadTimeout=setTimeout(()=>{
@@ -40836,11 +40847,11 @@ function basinInitRemote(force=false) {
     },12000);
     ref.once('value').then(snapshot=>{
         basinRemoteListening=false;
-        basinRemoteCallback(snapshot);
         try {
             localStorage.setItem('toshka_basin_settings_cache', JSON.stringify(snapshot.val() || null));
             localStorage.setItem('toshka_basin_settings_cache_ts', String(Date.now()));
         } catch(_) {}
+        basinRemoteCallback(snapshot);
     }).catch(error=>{
         if(basinLoadTimeout)clearTimeout(basinLoadTimeout);
         basinRemoteListening=false;
@@ -40855,6 +40866,7 @@ function basinRemoteCallback(snapshot) {
     basinRemoteReady=true;
     basinRemoteError='';
     basinSetButtonsDisabled(false);
+    basinUpdateRulesSaveButton();
     if(value && typeof value === 'object'){
         basinConfig=basinCompact(value);
         basinStatus('إعدادات الأحواض متزامنة مع Firebase.');
@@ -40943,12 +40955,35 @@ function basinRender() {
     const c=basinGet(),list=document.getElementById('basin-list'),rules=document.getElementById('basin-rules');
     if(!list||!rules)return;
     list.replaceChildren();
-    if(!c.basins.length){const p=document.createElement('p');p.textContent='لم تُضف أحواض بعد.';list.append(p);}
+    if(!c.basins.length){
+        const p=document.createElement('p');
+        if(basinRemoteListening){
+            p.style.cssText='color:#64748b;padding:10px 0;';
+            p.textContent='⏳ جاري تحميل جدول الأحواض...';
+            list.append(p);
+        } else if(basinRemoteError){
+            p.style.cssText='color:#c0392b;padding:10px 0;';
+            p.textContent='⚠️ تعذر تحميل جدول الأحواض: '+basinRemoteError;
+            const retry=document.createElement('button');
+            retry.type='button';
+            retry.className='btn btn-outline';
+            retry.style.cssText='margin-right:10px;padding:6px 12px;';
+            retry.textContent='🔄 إعادة المحاولة';
+            retry.onclick=()=>{basinInitRemote(true);basinRender();};
+            p.append(retry);
+            list.append(p);
+        } else {
+            p.textContent='لم تُضف أحواض بعد.';
+            list.append(p);
+        }
+    }
     c.basins.forEach((b,i)=>{
         const item=document.createElement('div');item.style.cssText='border:1px solid #cbd5e1;padding:13px;margin:9px 0;border-radius:11px;display:flex;gap:10px;align-items:center;flex-wrap:wrap';
         const info=document.createElement('div');info.style.flex='1';
         const title=document.createElement('strong');title.textContent=b.name;
-        const desc=document.createElement('div');desc.style.cssText='font-size:0.9rem;color:#64748b;margin-top:5px';desc.textContent=(basinZones().find(z=>z.id===b.zoneId)?.name||'')+' • '+b.stations.length+' محطة • '+b.stations.join('، ');
+        const desc=document.createElement('div');desc.style.cssText='font-size:0.9rem;color:#64748b;margin-top:5px';
+        const zoneName=basinZones().find(z=>z.id===b.zoneId)?.name||b.zoneId||'';
+        desc.textContent=(zoneName?zoneName+' • ':'')+b.stations.length+' محطة • '+b.stations.join('، ');
         info.append(title,desc);
         const edit=document.createElement('button');edit.type='button';edit.className='btn btn-outline';edit.textContent='تعديل';edit.onclick=()=>basinOpenEditor(i);
         const del=document.createElement('button');del.type='button';del.className='btn btn-outline';del.textContent='حذف';del.onclick=()=>basinRemove(i);
@@ -40969,7 +41004,7 @@ function basinRender() {
         if(total)total.textContent=basinLiftingDraft.day==null||basinLiftingDraft.night==null?'—':Number(basinLiftingDraft.day)+Number(basinLiftingDraft.night);
         basinUpdateRulesSaveButton();
     }));
-    rules.querySelectorAll('input').forEach(el=>el.addEventListener('input',()=>{
+    rules.querySelectorAll('input[data-basin-size]').forEach(el=>el.addEventListener('input',()=>{
         const n=+el.dataset.basinSize,t=el.dataset.type;
         const val=el.value===''?null:Number(el.value);
         basinRuleDraft[n][t]=val;
@@ -41147,7 +41182,7 @@ async function basinSave(candidate,change){
         alert('لم يتم حفظ إعدادات الأحواض: '+e.message);return false;
     }finally{basinSaving=false;}
 }
-window.basinLiftingChanged=basinLiftingChanged;window.basinSaveLifting=basinSaveLifting;window.basinSaveRules=basinSaveRules;window.basinRender=basinRender;window.basinAdd=basinAdd;window.basinRemove=basinRemove;window.basinSave=basinSave;window.basinOpenEditor=basinOpenEditor;window.basinCloseEditor=basinCloseEditor;window.basinFilterStations=basinFilterStations;
+window.basinInitRemote=basinInitRemote;window.basinLiftingChanged=basinLiftingChanged;window.basinSaveLifting=basinSaveLifting;window.basinSaveRules=basinSaveRules;window.basinRender=basinRender;window.basinAdd=basinAdd;window.basinRemove=basinRemove;window.basinSave=basinSave;window.basinOpenEditor=basinOpenEditor;window.basinCloseEditor=basinCloseEditor;window.basinFilterStations=basinFilterStations;
 // تحقق الحضور: لا يُسمح بتجاوز مشغلين لكل محطة أو بعدد النبطشيات المزدوجة المسموح للحوض.
 function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
     if(!checked) return '';
