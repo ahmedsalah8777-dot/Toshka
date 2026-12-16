@@ -9098,7 +9098,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                     <label for="remember-me">تذكرني</label>
                 </div>
                 <button id="login-btn" class="btn" style="width: 100%; background-color: #bdc3c7; color: #fff; cursor: not-allowed;" disabled>جاري الاتصال بالنظام...</button>
-                <div class="signature">Implemented by Ahmed Salah Ibrahim 2025 V1.6.6.2</div>
+                <div class="signature">Implemented by Ahmed Salah Ibrahim 2025 V1.6.6.3</div>
             </div>
         </div>
 
@@ -11890,8 +11890,8 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                 </h3>
                 <div style="display: grid; gap: 12px; margin-bottom: 15px;">
                     <div>
-                        <label style="font-weight:bold; display:block; margin-bottom:5px;">رابط خدمة الربط السحابي (Cloudflare Worker URL لـ OneDrive):</label>
-                        <input type="url" id="drive-upload-url-input" dir="ltr" placeholder="https://toshka-onedrive-upload.your-account.workers.dev" style="width:100%; padding:10px; border:1px solid #ddd; border-radius:8px;">
+                        <label style="font-weight:bold; display:block; margin-bottom:5px;">رابط خدمة الربط السحابي (Google Apps Script / Cloudflare Worker لـ OneDrive):</label>
+                        <input type="url" id="drive-upload-url-input" dir="ltr" placeholder="https://script.google.com/macros/s/.../exec" style="width:100%; padding:10px; border:1px solid #ddd; border-radius:8px;">
                     </div>
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
                         <div>
@@ -24661,6 +24661,10 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                         DRIVE_UPLOAD_TOKEN = v.token.trim();
                         localStorage.setItem('toshka_drive_upload_token', DRIVE_UPLOAD_TOKEN);
                     }
+                    if (typeof v.provider === 'string' && v.provider.trim()) {
+                        DRIVE_PROVIDER = v.provider.trim().toLowerCase();
+                        localStorage.setItem('toshka_drive_provider', DRIVE_PROVIDER);
+                    }
                 }
             } catch (e) {
                 console.warn('ensureSupDriveReady error:', e);
@@ -26531,6 +26535,7 @@ function updateReportComponents() {
 let DRIVE_UPLOAD_URL = localStorage.getItem('toshka_drive_upload_url') || '';
 let DRIVE_UPLOAD_TOKEN = localStorage.getItem('toshka_drive_upload_token') || 'CHANGE_ME_SECRET';
 let DRIVE_ROOT_FOLDER_ID = localStorage.getItem('toshka_drive_root_folder_id') || '';
+let DRIVE_PROVIDER = localStorage.getItem('toshka_drive_provider') || 'onedrive';
 const REPORT_MEDIA_MAX_FILES = 6;
 const REPORT_VIDEO_MAX_MB = 150;
 const REPORT_CHUNK_BYTES = 1.5 * 1024 * 1024;
@@ -26575,6 +26580,10 @@ function loadDriveSettings() {
                     DRIVE_UPLOAD_TOKEN = v.token.trim();
                     localStorage.setItem('toshka_drive_upload_token', DRIVE_UPLOAD_TOKEN);
                 }
+                if (typeof v.provider === 'string' && v.provider.trim()) {
+                    DRIVE_PROVIDER = v.provider.trim().toLowerCase();
+                    localStorage.setItem('toshka_drive_provider', DRIVE_PROVIDER);
+                }
                 if (urlInp) urlInp.value = DRIVE_UPLOAD_URL || '';
                 if (folderInp) folderInp.value = DRIVE_ROOT_FOLDER_ID || '';
                 if (tokenInp) tokenInp.value = DRIVE_UPLOAD_TOKEN || 'CHANGE_ME_SECRET';
@@ -26610,6 +26619,7 @@ function saveDriveSettings() {
         url: DRIVE_UPLOAD_URL,
         rootFolderId: DRIVE_ROOT_FOLDER_ID,
         token: DRIVE_UPLOAD_TOKEN,
+        provider: DRIVE_PROVIDER || 'onedrive',
         updatedAt: firebase.database.ServerValue.TIMESTAMP
     }).then(() => {
         alert('✅ تم حفظ إعدادات OneDrive بنجاح ومشاركتها لجميع المستخدمين!');
@@ -26639,11 +26649,16 @@ function testDriveConnection() {
         box.innerHTML = '⏳ جاري فحص الاتصال بـ OneDrive وإنشاء/التحقق من مجلد وسجل البلاغات...';
     }
     driveCall({ action: 'ping' }).then(res => {
+        if (res && res.provider) {
+            DRIVE_PROVIDER = String(res.provider).toLowerCase();
+            try { localStorage.setItem('toshka_drive_provider', DRIVE_PROVIDER); } catch (_) {}
+        }
         if (box) {
             box.style.background = '#e8f8f5';
             box.style.border = '1px solid #a3e4d7';
             box.style.color = '#0e6251';
-            box.innerHTML = `✅ <b>الاتصال ناجح بـ OneDrive!</b><br>
+            const viaTxt = (res && res.bridge === 'apps_script') ? ' (عبر Google Apps Script)' : '';
+            box.innerHTML = `✅ <b>الاتصال ناجح بـ OneDrive${viaTxt}!</b><br>
                 ${res.folderUrl ? `📁 <a href="${res.folderUrl}" target="_blank" rel="noopener" style="color:#0078d4; font-weight:bold;">فتح المجلد الرئيسي في OneDrive ↗</a> &nbsp;|&nbsp; ` : ''}
                 ${res.sheetUrl ? `📊 <a href="${res.sheetUrl}" target="_blank" rel="noopener" style="color:#1e8449; font-weight:bold;">فتح سجل بلاغات الأعطال ↗</a>` : ''}`;
         }
@@ -27103,8 +27118,14 @@ function blobToDataUrl(blob) {
 }
 
 // POST كـ text/plain لتجنب CORS preflight مع Apps Script
+function isAppsScriptUrl(url) {
+    return /^https:\/\/script\.google\.com\//i.test(String(url !== undefined ? url : (typeof DRIVE_UPLOAD_URL !== 'undefined' ? DRIVE_UPLOAD_URL : '')).trim());
+}
+
 function isOneDriveMode() {
-    return !!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL && !/^https:\/\/script\.google\.com\//i.test(DRIVE_UPLOAD_URL));
+    if (!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) return false;
+    if (!isAppsScriptUrl(DRIVE_UPLOAD_URL)) return true;
+    return DRIVE_PROVIDER === 'onedrive' || !!(typeof DRIVE_ROOT_FOLDER_ID !== 'undefined' && DRIVE_ROOT_FOLDER_ID && isOneDriveItemId(DRIVE_ROOT_FOLDER_ID));
 }
 
 function isOneDriveItemId(fileId) {
@@ -27113,9 +27134,39 @@ function isOneDriveItemId(fileId) {
     return /^01[A-Z0-9]{20,}$/.test(s) || /^[A-F0-9]+!\d+$/i.test(s);
 }
 
+window.__odFileB64Cache = window.__odFileB64Cache || {};
+window.__odFileB64Inflight = window.__odFileB64Inflight || {};
+window.fetchOneDriveDataUrlCached = function(fileId) {
+    const fid = String(fileId || '').trim();
+    if (!fid) return Promise.resolve('');
+    if (window.__odFileB64Cache[fid]) return Promise.resolve(window.__odFileB64Cache[fid]);
+    if (window.__odFileB64Inflight[fid]) return window.__odFileB64Inflight[fid];
+    if (typeof driveCall !== 'function' || !(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) return Promise.resolve('');
+    const p = driveCall({ action: 'getFileBase64', fileId: fid }, { timeoutMs: 25000 })
+        .then(r => {
+            const d = (r && r.dataUrl) ? String(r.dataUrl) : '';
+            if (d) window.__odFileB64Cache[fid] = d;
+            delete window.__odFileB64Inflight[fid];
+            return d;
+        })
+        .catch(() => {
+            delete window.__odFileB64Inflight[fid];
+            return '';
+        });
+    window.__odFileB64Inflight[fid] = p;
+    return p;
+};
+
 function cloudFileSrc(fileId) {
     if (!fileId) return '';
-    if (isOneDriveMode() && isOneDriveItemId(fileId)) {
+    if (window.__odFileB64Cache && window.__odFileB64Cache[fileId]) {
+        return window.__odFileB64Cache[fileId];
+    }
+    if (isOneDriveItemId(fileId) && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) {
+        if (isAppsScriptUrl(DRIVE_UPLOAD_URL)) {
+            // وسيط Google Apps Script يحمّل صور OneDrive عبر POST (getFileBase64) تلقائياً في onDriveImageError
+            return '#od-gas-' + encodeURIComponent(fileId);
+        }
         return DRIVE_UPLOAD_URL.replace(/\/+$/, '') + '/file?id=' + encodeURIComponent(fileId) + '&token=' + encodeURIComponent(DRIVE_UPLOAD_TOKEN || '');
     }
     return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w1200';
@@ -27158,9 +27209,9 @@ function driveCall(payload, opts) {
 async function uploadFileToDrive(blob, name, mime, folderId, onProgress, opts) {
     const callOpts = opts && opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : undefined;
     const fastFail = !!(opts && opts.fastFail);
-    // 1) المسار السريع لـ OneDrive
-    const isGoogleScript = /^https:\/\/script\.google\.com\//i.test(DRIVE_UPLOAD_URL || '');
-    if (!isGoogleScript) {
+    // 1) المسار السريع لـ OneDrive (يعمل مع Cloudflare Worker أو وسيط Google Apps Script)
+    const useOneDriveFlow = (typeof isOneDriveMode === 'function' && isOneDriveMode());
+    if (useOneDriveFlow) {
         if (folderId && typeof isOneDriveItemId === 'function' && !isOneDriveItemId(folderId)) {
             folderId = null; // حماية تلقائية: تجاهل أي folderId قديم خاص بـ Google Drive عند الرفع لـ OneDrive
         }
@@ -27182,53 +27233,58 @@ async function uploadFileToDrive(blob, name, mime, folderId, onProgress, opts) {
             }
         }
         if (onProgress) onProgress(0.05);
-        const sess = await driveCall({ action: 'createUploadSession', folderId, name, mime }, callOpts);
-        if (!sess || !sess.uploadUrl) {
-            throw new Error('FailedToCreateUploadSession');
-        }
-        // استخدام POST البسيط عبر driveCall (بدون PUT أو CORS preflight أو روابط طويلة) — يعمل على جميع الموبايلات والشبكات
-        const CHUNK_SIZE = 320 * 1024 * 5; // 1.56 MiB (مضاعف دقيق لـ 320 KiB)
-        const totalSize = blob.size;
-        let uploadedItem = null;
-        for (let start = 0; start < totalSize; start += CHUNK_SIZE) {
-            const end = Math.min(start + CHUNK_SIZE, totalSize);
-            const chunkSlice = blob.slice(start, end);
-            const dataB64 = await blobChunkToBase64(chunkSlice);
-            let res = null, lastErr = null;
-            const maxAttempts = fastFail ? 1 : 3;
-            for (let attempt = 0; attempt < maxAttempts; attempt++) {
-                try {
-                    res = await driveCall({
-                        action: 'uploadChunk',
-                        uploadUrl: sess.uploadUrl,
-                        start: start,
-                        end: end - 1,
-                        total: totalSize,
-                        data: dataB64
-                    }, callOpts);
-                    lastErr = null;
-                    break;
-                } catch (netErr) {
-                    lastErr = netErr;
-                }
-                if (attempt + 1 < maxAttempts) await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
-            }
-            if (lastErr) throw lastErr;
-            if (onProgress) onProgress(0.1 + 0.85 * (end / totalSize));
-            if (res && res.done && res.item) {
-                uploadedItem = res.item;
-            }
-        }
-        if (!uploadedItem || !uploadedItem.id) {
-            throw new Error('OneDriveUploadIncomplete');
-        }
-        let finalUrl = uploadedItem.webUrl || '';
+        let sess = null;
         try {
-            const fin = await driveCall({ action: 'finalizeUpload', fileId: uploadedItem.id }, callOpts);
-            if (fin && fin.url) finalUrl = fin.url;
-        } catch (_) {}
-        if (onProgress) onProgress(1);
-        return { id: uploadedItem.id, url: finalUrl, name: name, mime: mime, kind: mime.startsWith('video/') ? 'video' : 'image' };
+            sess = await driveCall({ action: 'createUploadSession', folderId, name, mime }, callOpts);
+        } catch (sessErr) {
+            // إذا كان السكربت قديماً خاصاً بـ Google Drive فقط (لا يدعم createUploadSession)، نكمل للمسار البديل chunk/finish
+            if (!/UnknownAction/i.test(String(sessErr && sessErr.message || sessErr))) throw sessErr;
+        }
+        if (sess && sess.uploadUrl) {
+            // استخدام POST البسيط عبر driveCall (بدون PUT أو CORS preflight أو روابط طويلة) — يعمل على جميع الموبايلات والشبكات
+            const CHUNK_SIZE = (typeof isAppsScriptUrl === 'function' && isAppsScriptUrl()) ? (320 * 1024 * 4) : (320 * 1024 * 5);
+            const totalSize = blob.size;
+            let uploadedItem = null;
+            for (let start = 0; start < totalSize; start += CHUNK_SIZE) {
+                const end = Math.min(start + CHUNK_SIZE, totalSize);
+                const chunkSlice = blob.slice(start, end);
+                const dataB64 = await blobChunkToBase64(chunkSlice);
+                let res = null, lastErr = null;
+                const maxAttempts = fastFail ? 1 : 3;
+                for (let attempt = 0; attempt < maxAttempts; attempt++) {
+                    try {
+                        res = await driveCall({
+                            action: 'uploadChunk',
+                            uploadUrl: sess.uploadUrl,
+                            start: start,
+                            end: end - 1,
+                            total: totalSize,
+                            data: dataB64
+                        }, callOpts);
+                        lastErr = null;
+                        break;
+                    } catch (netErr) {
+                        lastErr = netErr;
+                    }
+                    if (attempt + 1 < maxAttempts) await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
+                }
+                if (lastErr) throw lastErr;
+                if (onProgress) onProgress(0.1 + 0.85 * (end / totalSize));
+                if (res && res.done && res.item) {
+                    uploadedItem = res.item;
+                }
+            }
+            if (!uploadedItem || !uploadedItem.id) {
+                throw new Error('OneDriveUploadIncomplete');
+            }
+            let finalUrl = uploadedItem.webUrl || '';
+            try {
+                const fin = await driveCall({ action: 'finalizeUpload', fileId: uploadedItem.id }, callOpts);
+                if (fin && fin.url) finalUrl = fin.url;
+            } catch (_) {}
+            if (onProgress) onProgress(1);
+            return { id: uploadedItem.id, url: finalUrl, name: name, mime: mime, kind: mime.startsWith('video/') ? 'video' : 'image' };
+        }
     }
 
     // 2) المسار البديل للملفات الصغيرة أو Google Apps Script
@@ -27279,15 +27335,18 @@ async function submitReportWithMedia(report) {
     const media = [];
 
     if (reportMediaFiles.length) {
-        if (driveOn) {
-            setReportUploadProgress(true, '⏳ جاري تجهيز البلاغ...', 5);
+        if (!driveOn) {
+            throw new Error('DriveNotConfiguredForMedia');
+        }
+        setReportUploadProgress(true, '⏳ جاري تجهيز البلاغ...', 5);
+        try {
+            const initTimeout = (typeof isAppsScriptUrl === 'function' && isAppsScriptUrl()) ? 25000 : 12000;
             const folder = await driveCall({
                 action: 'init', key,
                 title: `${report.date} ${report.time} - ${report.station} - ${report.component}`.replace(/[\\/:*?"<>|]/g, '-')
-            });
+            }, { timeoutMs: initTimeout });
             folderId = folder.folderId;
             folderUrl = folder.folderUrl || (folderId ? `https://drive.google.com/drive/folders/${folderId}` : '');
-            try {
             for (let i = 0; i < reportMediaFiles.length; i++) {
                 const m = reportMediaFiles[i];
                 let blob = m.file, name = m.name || m.file.name || 'file', mime = m.file.type || (m.kind === 'image' ? 'image/jpeg' : 'video/mp4');
@@ -27316,31 +27375,16 @@ async function submitReportWithMedia(report) {
                     const msg = `⏳ جاري رفع المرفقات ${label} — ${Math.round(p * 100)}%`;
                     if (sendBtn) sendBtn.innerHTML = `<span class="loading-spinner"></span> ${msg}`;
                     setReportUploadProgress(true, msg, overallPct);
-                });
+                }, { timeoutMs: 25000, fastFail: true });
                 media.push(item);
             }
-            } catch (uploadErr) {
-                // فشل الرفع: احذف المجلد الفارغ/الناقص حتى لا تتكرر مجلدات البلاغ
-                if (folderId) { try { await driveCall({ action: 'deleteReportData', folderId, key }); } catch (e2) {} }
-                throw uploadErr;
+        } catch (uploadErr) {
+            if (folderId) { try { await driveCall({ action: 'deleteReportData', folderId, key }, { timeoutMs: 5000 }); } catch (e2) {} }
+            const errStr = String((uploadErr && uploadErr.message) || uploadErr || '');
+            if (/NetworkBlocked|UploadTimeout/i.test(errStr)) {
+                throw new Error('DriveBlockedOnNetwork');
             }
-        } else {
-            for (let i = 0; i < reportMediaFiles.length; i++) {
-                const m = reportMediaFiles[i];
-                if (m.kind === 'video' && m.file.size > 8 * 1024 * 1024) {
-                    throw new Error('DriveNotConfiguredForLargeVideo');
-                }
-                let blob = m.file, name = m.file.name, mime = m.file.type || (m.kind === 'image' ? 'image/jpeg' : 'video/mp4');
-                if (m.kind === 'image') {
-                    blob = await compressReportImage(m.file, 1280, 0.75);
-                    mime = 'image/jpeg';
-                    name = name.replace(/\.[^.]+$/, '') + '.jpg';
-                }
-                const pct = Math.round(((i + 1) / reportMediaFiles.length) * 100);
-                setReportUploadProgress(true, `⏳ جاري تجهيز المرفقات (${i + 1}/${reportMediaFiles.length})...`, pct);
-                const dataUrl = await blobToDataUrl(blob);
-                media.push({ id: '', dataUrl: dataUrl, name: name, mime: mime, kind: m.kind });
-            }
+            throw uploadErr;
         }
     }
 
@@ -27642,15 +27686,50 @@ function attachMediaViewerPanZoom(img) {
     };
 }
 
+function __renderMediaBlockedFallback(cur, isVideo) {
+    const stage = document.getElementById('media-viewer-stage');
+    if (!stage) return;
+    const directUrl = (cur && cur.url) ? String(cur.url) : '';
+    const folderUrl = (__mediaViewerState && __mediaViewerState.folderUrl) ? String(__mediaViewerState.folderUrl) : '';
+    const nameTxt = (cur && cur.name) ? cur.name : (isVideo ? 'فيديو' : 'صورة');
+    const icon = isVideo ? '🎬' : '🖼️';
+    stage.innerHTML = `<div dir="rtl" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;max-width:420px;text-align:center;background:#161b22;border:1px solid #30363d;border-radius:14px;color:#e6edf3;box-shadow:0 8px 24px rgba(0,0,0,0.45);">
+        <div style="font-size:2.8rem;line-height:1;">${icon}</div>
+        <div style="font-weight:bold;font-size:1rem;word-break:break-word;">${escMediaHtml(nameTxt)}</div>
+        <div style="font-size:0.86rem;color:#94a3b8;line-height:1.6;">تعذر تحميل العرض المباشر على هذه الشبكة لأن جدار الحماية يحجب رابط خدمة الوسائط السحابية.</div>
+        <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
+            ${directUrl ? `<a href="${escMediaHtml(directUrl)}" target="_blank" rel="noopener" style="display:block;padding:11px 16px;background:#0284c7;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold;">🔗 فتح ${isVideo ? 'الفيديو' : 'الصورة'} مباشرة في OneDrive ↗</a>` : ''}
+            ${folderUrl ? `<a href="${escMediaHtml(folderUrl)}" target="_blank" rel="noopener" style="display:block;padding:10px 16px;background:#21262d;color:#7dd3fc;border:1px solid #30363d;border-radius:8px;text-decoration:none;font-weight:bold;">📁 فتح مجلد المرفقات ↗</a>` : ''}
+        </div>
+    </div>`;
+}
+
 function onDriveImageError(imgEl, fileId) {
     if (!imgEl || !fileId) return;
     const step = Number(imgEl.getAttribute('data-fallback-step') || '0');
-    if (isOneDriveMode() && isOneDriveItemId(fileId)) {
+    const isMainViewerImg = imgEl.id === 'media-viewer-active-img';
+    const cur = (__mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx]) || null;
+    if (isOneDriveItemId(fileId) && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) {
         if (step === 0) {
             imgEl.setAttribute('data-fallback-step', '1');
-            driveCall({ action: 'getFileBase64', fileId }).then(r => {
-                if (r && r.dataUrl) imgEl.src = r.dataUrl;
-            }).catch(() => {});
+            window.fetchOneDriveDataUrlCached(fileId).then(dataUrl => {
+                if (dataUrl) { imgEl.src = dataUrl; return; }
+                onDriveImageError(imgEl, fileId);
+            }).catch(() => {
+                onDriveImageError(imgEl, fileId);
+            });
+            return;
+        }
+        if (isMainViewerImg && step === 1 && cur && cur.url) {
+            imgEl.setAttribute('data-fallback-step', '2');
+            const dlDirect = cur.url + (cur.url.includes('?') ? '&' : '?') + 'download=1';
+            imgEl.src = dlDirect;
+            return;
+        }
+        if (isMainViewerImg) {
+            __renderMediaBlockedFallback(cur, false);
+        } else if (imgEl.hasAttribute('data-od-thumb')) {
+            imgEl.replaceWith(document.createTextNode('🖼️'));
         }
         return;
     }
@@ -27660,7 +27739,7 @@ function onDriveImageError(imgEl, fileId) {
     } else if (step === 1) {
         imgEl.setAttribute('data-fallback-step', '2');
         imgEl.src = 'https://drive.google.com/uc?export=view&id=' + encodeURIComponent(fileId);
-    } else {
+    } else if (isMainViewerImg) {
         const stage = document.getElementById('media-viewer-stage');
         if (stage) {
             stage.innerHTML = `<iframe src="https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview" allow="autoplay; fullscreen" allowfullscreen style="width:100%; height:100%; border:0; border-radius:8px;"></iframe>`;
@@ -27690,48 +27769,44 @@ function renderMediaViewer() {
         zoomBtn.textContent = '🔍 تكبير';
     }
 
-    const localSrc = cur.dataUrl || cur.previewUrl || '';
-    if (cur.id) {
-        const fileSrc = cloudFileSrc(cur.id);
-        if (isVideo) {
-            stage.style.overflow = 'auto';
-            stage.style.touchAction = 'auto';
-            stage.onwheel = null; stage.ontouchstart = null; stage.ontouchmove = null; stage.ontouchend = null;
-            if (isOneDriveMode() && isOneDriveItemId(cur.id)) {
-                stage.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;gap:8px;">
-                    <video id="media-viewer-active-vid" src="${escMediaHtml(fileSrc)}" controls autoplay playsinline preload="metadata" style="max-width:100%; max-height:calc(100% - 42px); border-radius:8px; background:#000;"></video>
-                    <div id="media-viewer-vid-bar" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:0.82rem;">
-                        <a href="${escMediaHtml(fileSrc)}" download="${escMediaHtml(cur.name || 'video.mp4')}" style="padding:5px 12px;background:#30363d;color:#fff;border-radius:6px;text-decoration:none;">⬇️ تحميل الفيديو</a>
-                    </div>
-                </div>`;
-                const vidEl = document.getElementById('media-viewer-active-vid');
-                if (vidEl) {
-                    const checkBlackCodec = () => {
-                        if (vidEl.videoWidth === 0) {
-                            // كوديك HEVC/H.265 غير مدعوم في كروم على الكمبيوتر -> التبديل لمشغل العرض المدمج تلقائياً
-                            driveCall({ action: 'getPreviewUrl', fileId: cur.id }).then(pRes => {
-                                if (pRes && pRes.previewUrl && document.getElementById('media-viewer-active-vid') === vidEl) {
-                                    stage.innerHTML = `<div style="display:flex;flex-direction:column;width:100%;height:100%;gap:8px;">
-                                        <iframe src="${escMediaHtml(pRes.previewUrl)}" allow="autoplay; fullscreen" allowfullscreen style="flex:1;width:100%;border:0;border-radius:8px;background:#000;"></iframe>
-                                        <div style="display:flex;gap:8px;justify-content:center;font-size:0.82rem;">
-                                            <a href="${escMediaHtml(fileSrc)}" download="${escMediaHtml(cur.name || 'video.mp4')}" style="padding:5px 12px;background:#30363d;color:#fff;border-radius:6px;text-decoration:none;">⬇️ تحميل الفيديو</a>
-                                        </div>
-                                    </div>`;
-                                }
-                            }).catch(() => {});
-                        }
-                    };
-                    vidEl.addEventListener('loadedmetadata', checkBlackCodec);
-                    vidEl.addEventListener('loadeddata', checkBlackCodec);
+    const renderOneDriveVideoPlayer = (vidSrc) => {
+        stage.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;gap:8px;">
+            <video id="media-viewer-active-vid" src="${escMediaHtml(vidSrc)}" controls autoplay playsinline preload="metadata" style="max-width:100%; max-height:calc(100% - 42px); border-radius:8px; background:#000;"></video>
+            <div id="media-viewer-vid-bar" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:0.82rem;">
+                <a href="${escMediaHtml(vidSrc)}" download="${escMediaHtml(cur.name || 'video.mp4')}" style="padding:5px 12px;background:#30363d;color:#fff;border-radius:6px;text-decoration:none;">⬇️ تحميل الفيديو</a>
+                ${cur.url ? `<a href="${escMediaHtml(cur.url)}" target="_blank" rel="noopener" style="padding:5px 12px;background:#0284c7;color:#fff;border-radius:6px;text-decoration:none;">🔗 فتح في OneDrive ↗</a>` : ''}
+            </div>
+        </div>`;
+        const vidEl = document.getElementById('media-viewer-active-vid');
+        if (vidEl) {
+            vidEl.addEventListener('error', () => {
+                if (document.getElementById('media-viewer-active-vid') === vidEl) {
+                    __renderMediaBlockedFallback(cur, true);
                 }
-            } else {
-                stage.innerHTML = `<iframe src="https://drive.google.com/file/d/${encodeURIComponent(cur.id)}/preview" allow="autoplay; fullscreen" allowfullscreen style="width:100%; height:100%; border:0; border-radius:8px;"></iframe>`;
-            }
-        } else {
-            stage.innerHTML = `<img id="media-viewer-active-img" src="${escMediaHtml(fileSrc)}" alt="${escMediaHtml(cur.name)}" onerror="onDriveImageError(this, '${escMediaHtml(cur.id)}')" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
-            attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
+            });
+            const checkBlackCodec = () => {
+                if (vidEl.videoWidth === 0) {
+                    // كوديك HEVC/H.265 غير مدعوم في كروم على الكمبيوتر -> التبديل لمشغل العرض المدمج تلقائياً
+                    driveCall({ action: 'getPreviewUrl', fileId: cur.id }, { timeoutMs: 12000 }).then(pRes => {
+                        if (pRes && pRes.previewUrl && document.getElementById('media-viewer-active-vid') === vidEl) {
+                            stage.innerHTML = `<div style="display:flex;flex-direction:column;width:100%;height:100%;gap:8px;">
+                                <iframe src="${escMediaHtml(pRes.previewUrl)}" allow="autoplay; fullscreen" allowfullscreen style="flex:1;width:100%;border:0;border-radius:8px;background:#000;"></iframe>
+                                <div style="display:flex;gap:8px;justify-content:center;font-size:0.82rem;">
+                                    <a href="${escMediaHtml(vidSrc)}" download="${escMediaHtml(cur.name || 'video.mp4')}" style="padding:5px 12px;background:#30363d;color:#fff;border-radius:6px;text-decoration:none;">⬇️ تحميل الفيديو</a>
+                                </div>
+                            </div>`;
+                        }
+                    }).catch(() => {});
+                }
+            };
+            vidEl.addEventListener('loadedmetadata', checkBlackCodec);
+            vidEl.addEventListener('loadeddata', checkBlackCodec);
         }
-    } else if (localSrc) {
+    };
+
+    const localSrc = cur.dataUrl || cur.previewUrl || '';
+    const isGasOd = !!(cur.id && isOneDriveItemId(cur.id) && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL && isAppsScriptUrl(DRIVE_UPLOAD_URL));
+    if (localSrc) {
         if (isVideo) {
             stage.style.overflow = 'auto';
             stage.style.touchAction = 'auto';
@@ -27741,17 +27816,68 @@ function renderMediaViewer() {
             stage.innerHTML = `<img id="media-viewer-active-img" src="${localSrc}" alt="${escMediaHtml(cur.name)}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
             attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
         }
+    } else if (cur.id) {
+        const fileSrc = cloudFileSrc(cur.id);
+        if (isVideo) {
+            stage.style.overflow = 'auto';
+            stage.style.touchAction = 'auto';
+            stage.onwheel = null; stage.ontouchstart = null; stage.ontouchmove = null; stage.ontouchend = null;
+            if (isOneDriveItemId(cur.id) && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) {
+                if (isGasOd) {
+                    const targetId = cur.id;
+                    stage.innerHTML = '<div style="color:#cbd5e1;font-size:1rem;padding:24px;text-align:center;">⏳ جاري تجهيز الفيديو من OneDrive...</div>';
+                    driveCall({ action: 'getDownloadUrl', fileId: targetId }, { timeoutMs: 20000 }).then(r => {
+                        const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+                        if (!activeCur || activeCur.id !== targetId) return;
+                        if (r && r.downloadUrl) {
+                            renderOneDriveVideoPlayer(r.downloadUrl);
+                        } else {
+                            __renderMediaBlockedFallback(cur, true);
+                        }
+                    }).catch(() => {
+                        const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+                        if (activeCur && activeCur.id === targetId) __renderMediaBlockedFallback(cur, true);
+                    });
+                } else {
+                    renderOneDriveVideoPlayer(fileSrc);
+                }
+            } else {
+                stage.innerHTML = `<iframe src="https://drive.google.com/file/d/${encodeURIComponent(cur.id)}/preview" allow="autoplay; fullscreen" allowfullscreen style="width:100%; height:100%; border:0; border-radius:8px;"></iframe>`;
+            }
+        } else if (isGasOd && !(window.__odFileB64Cache && window.__odFileB64Cache[cur.id])) {
+            const targetId = cur.id;
+            stage.innerHTML = '<div style="color:#cbd5e1;font-size:1rem;padding:24px;text-align:center;">⏳ جاري تحميل الصورة من OneDrive...</div>';
+            window.fetchOneDriveDataUrlCached(targetId).then(dataUrl => {
+                const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+                if (!activeCur || activeCur.id !== targetId) return;
+                if (dataUrl) {
+                    stage.innerHTML = `<img id="media-viewer-active-img" src="${dataUrl}" alt="${escMediaHtml(cur.name)}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
+                    attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
+                } else {
+                    __renderMediaBlockedFallback(cur, false);
+                }
+            }).catch(() => {
+                const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+                if (activeCur && activeCur.id === targetId) __renderMediaBlockedFallback(cur, false);
+            });
+        } else {
+            stage.innerHTML = `<img id="media-viewer-active-img" src="${escMediaHtml(fileSrc)}" alt="${escMediaHtml(cur.name)}" onerror="onDriveImageError(this, '${escMediaHtml(cur.id)}')" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
+            attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
+        }
     }
 
     document.getElementById('media-viewer-thumbs').innerHTML = list.map((m, i) => {
-        const thumbSrc = m.id
-            ? cloudFileSrc(m.id)
-            : (m.dataUrl || m.previewUrl || '');
+        const thumbSrc = (m.dataUrl || m.previewUrl)
+            ? (m.dataUrl || m.previewUrl)
+            : (m.id ? cloudFileSrc(m.id) : '');
+        const thumbErr = (m.id && isOneDriveItemId(m.id))
+            ? `onDriveImageError(this, '${escMediaHtml(m.id)}')`
+            : `this.replaceWith(document.createTextNode('🖼️'))`;
         return `
         <div onclick="mediaViewerGo(${i})" style="flex:0 0 auto; width:66px; height:66px; border:2px solid ${i === idx ? '#38bdf8' : '#30363d'}; border-radius:8px; overflow:hidden; cursor:pointer; background:#161b22; display:flex; align-items:center; justify-content:center; color:#fff; font-size:1.5rem; position:relative; opacity:${i === idx ? '1' : '0.68'}; transition:all 0.15s;">
             ${m.kind === 'video'
                 ? '🎬'
-                : `<img src="${thumbSrc}" style="width:100%; height:100%; object-fit:cover;">`}
+                : `<img data-od-thumb="1" src="${thumbSrc}" onerror="${thumbErr}" style="width:100%; height:100%; object-fit:cover;">`}
         </div>`;
     }).join('');
     document.getElementById('media-viewer-counter').textContent = `المرفق ${idx + 1} من ${list.length}` + (cur.name ? ` — ${cur.name}` : '');
@@ -27828,8 +27954,10 @@ document.getElementById('btn-send-report').addEventListener('click', () => {
     }).catch(error => {
         console.error("Error sending report:", error);
         setReportUploadProgress(false, '', 0);
-        if (error && error.message === "DriveNotConfiguredForLargeVideo") {
-            alert("⚠️ لرفع ملفات فيديو كبيرة (أكبر من 8MB)، يرجى ربط OneDrive أولاً من شاشة الإعدادات (☁️ إعدادات OneDrive).");
+        if (error && error.message === "DriveNotConfiguredForMedia") {
+            alert("⚠️ يرجى ربط خدمة OneDrive من شاشة الإعدادات (☁️ إعدادات الاتصال) قبل رفع الصور أو الفيديوهات (لا يتم حفظ الصور على Firebase).");
+        } else if (error && error.message === "DriveBlockedOnNetwork") {
+            alert("⚠️ شبكة الشركة تحجب رابط خدمة الرفع السحابي (Cloudflare Worker)، ولم يتم حفظ الصور على Firebase. يرجى نقل رابط الخدمة لنطاق غير محجوب (مثل Azure أو Google Apps Script أو نطاق مخصص) أو إرسال البلاغ بدون صور.");
         } else {
             alert("❌ فشل الاتصال بالسيرفر أو رفع المرفقات: " + (error && error.message ? error.message : ''));
         }
@@ -28842,7 +28970,7 @@ function openWorkOrderWhatsAppModal(order) {
     const imgsHtml = imgs.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px;">${imgs.map(m => {
         const src = m.id ? cloudFileSrc(m.id) : (m.dataUrl || m.previewUrl || m.url || '');
         const link = __woMediaLink(m);
-        return `<a href="${__woEsc(link)}" target="_blank"><img src="${__woEsc(src)}" style="width:80px;height:80px;object-fit:cover;border-radius:6px;border:1px solid #ccc;"></a>`;
+        return `<a href="${__woEsc(link)}" target="_blank"><img src="${__woEsc(src)}" onerror="onDriveImageError(this, '${__woEsc(m.id || '')}')" style="width:80px;height:80px;object-fit:cover;border-radius:6px;border:1px solid #ccc;"></a>`;
     }).join('')}</div>` : '';
     const vidsHtml = vids.map((m, i) => `<a href="${__woEsc(__woMediaLink(m))}" target="_blank" style="display:block;margin-top:6px;color:#8e44ad;font-weight:bold;">🎬 فيديو ${i + 1}${m.name ? ' — ' + __woEsc(m.name) : ''}</a>`).join('');
     modal.innerHTML = `
@@ -28896,7 +29024,7 @@ function __woLoadImg(m) {
         return __woLoadImgUrl(m.dataUrl || m.previewUrl, 15000);
     }
     const rawSrc = m.id ? cloudFileSrc(m.id) : (m.url || '');
-    if (!rawSrc) return Promise.resolve(null);
+    if (!rawSrc || rawSrc.indexOf('#od-gas-') === 0) return Promise.resolve(null);
     // إضافة _cors=1 لتفادي تعارض كاش المتصفح مع صور عارض الوسائط المحملة بدون crossOrigin
     return __woLoadImgUrl(__woAddCorsCacheBust(rawSrc), 15000);
 }
@@ -29154,20 +29282,31 @@ async function buildWorkOrderPdfPage(order) {
 }
 async function __woLoadImgRetry(m) {
     if (!m) return null;
-    // 1) تحميل مباشر (مع dataUrl/previewUrl أو cloudFileSrc + _cors=1)
-    let im = await __woLoadImg(m);
+    if (m.dataUrl || m.previewUrl) {
+        return __woLoadImgUrl(m.dataUrl || m.previewUrl, 15000);
+    }
+    const isOdId = !!(m.id && typeof isOneDriveItemId === 'function' && isOneDriveItemId(m.id));
+    const hasBridge = !!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL);
+    const isGas = !!(hasBridge && typeof isAppsScriptUrl === 'function' && isAppsScriptUrl(DRIVE_UPLOAD_URL));
+    // عند استخدام وسيط Google Apps Script لـ OneDrive: نطلب Base64 مباشرة بدون محاولة /file
+    if (m.id && isOdId && isGas && typeof window.fetchOneDriveDataUrlCached === 'function') {
+        const dataUrl = await window.fetchOneDriveDataUrlCached(m.id);
+        if (dataUrl) {
+            const im = await __woLoadImgUrl(dataUrl, 15000);
+            if (im) return im;
+        }
+    }
+    // 1) تحميل مباشر عبر cloudFileSrc + _cors=1 (في وضع Worker أو Google Drive)
+    let im = (isOdId && isGas) ? null : await __woLoadImg(m);
     if (im) return im;
     const isOdMode = (typeof isOneDriveMode === 'function' && isOneDriveMode());
-    const isOdId = !!(m.id && typeof isOneDriveItemId === 'function' && isOneDriveItemId(m.id));
     // 2) بديل OneDrive عبر getFileBase64 (يعمل عبر POST ويتجاوز مشاكل CORS وكاش GET /file)
-    if (m.id && isOdMode && isOdId && typeof driveCall === 'function') {
-        try {
-            const r = await driveCall({ action: 'getFileBase64', fileId: m.id }, { timeoutMs: 15000 });
-            if (r && r.dataUrl) {
-                im = await __woLoadImgUrl(r.dataUrl, 15000);
-                if (im) return im;
-            }
-        } catch (e) { console.warn('PDF OneDrive getFileBase64 fallback failed', e); }
+    if (m.id && isOdId && hasBridge && !isGas && typeof window.fetchOneDriveDataUrlCached === 'function') {
+        const dataUrl = await window.fetchOneDriveDataUrlCached(m.id);
+        if (dataUrl) {
+            im = await __woLoadImgUrl(dataUrl, 15000);
+            if (im) return im;
+        }
     }
     // 3) بدائل صور Google Drive القديمة
     if (m.id && !isOdId) {
@@ -29182,14 +29321,12 @@ async function __woLoadImgRetry(m) {
             if (im) return im;
         }
         // محاولة أخيرة عبر getFileBase64 إن كان الملف على OneDrive بصيغة معرّف غير قياسية
-        if (isOdMode && typeof driveCall === 'function') {
-            try {
-                const r = await driveCall({ action: 'getFileBase64', fileId: m.id }, { timeoutMs: 10000 });
-                if (r && r.dataUrl) {
-                    im = await __woLoadImgUrl(r.dataUrl, 15000);
-                    if (im) return im;
-                }
-            } catch (_) {}
+        if (isOdMode && typeof window.fetchOneDriveDataUrlCached === 'function') {
+            const dataUrl = await window.fetchOneDriveDataUrlCached(m.id);
+            if (dataUrl) {
+                im = await __woLoadImgUrl(dataUrl, 15000);
+                if (im) return im;
+            }
         }
     }
     // 4) محاولة رابط الصورة المباشر إن وُجد
@@ -29389,6 +29526,10 @@ async function woAutoSharePdf(order) {
                         DRIVE_ROOT_FOLDER_ID = extractDriveFolderId(v.rootFolderId);
                         try { localStorage.setItem('toshka_drive_root_folder_id', DRIVE_ROOT_FOLDER_ID); } catch (_) {}
                     }
+                    if (typeof v.provider === 'string' && v.provider.trim()) {
+                        DRIVE_PROVIDER = v.provider.trim().toLowerCase();
+                        try { localStorage.setItem('toshka_drive_provider', DRIVE_PROVIDER); } catch (_) {}
+                    }
                 }
             } catch (_) {}
         }
@@ -29406,7 +29547,8 @@ async function woAutoSharePdf(order) {
             __woSetSendNote('⏳ جاري رفع الملف...', '');
             try {
                 const targetWoFolderId = (order.driveFolderId && (!(typeof isOneDriveMode === 'function' && isOneDriveMode()) || (typeof isOneDriveItemId === 'function' && isOneDriveItemId(order.driveFolderId)))) ? order.driveFolderId : null;
-                const up = await uploadFileToDrive(blob, fname, 'application/pdf', targetWoFolderId, null, { timeoutMs: 12000, fastFail: true });
+                const upTimeout = (typeof isAppsScriptUrl === 'function' && isAppsScriptUrl()) ? 25000 : 12000;
+                const up = await uploadFileToDrive(blob, fname, 'application/pdf', targetWoFolderId, null, { timeoutMs: upTimeout, fastFail: true });
                 pdfUrl = up.url || (up.id ? 'https://drive.google.com/file/d/' + encodeURIComponent(up.id) + '/view' : '');
                 if (up.id && order.key && typeof db !== 'undefined') { order.pdfFileId = up.id; db.ref('work_orders/' + order.key).update({ pdfFileId: up.id, pdfUrl: pdfUrl }).catch(() => {}); }
             } catch (err) {
@@ -37203,7 +37345,7 @@ window.addEventListener('offline', function() {
         const pend = st.pending[key], cur = st.curRec[key];
         if (pend) return `<img src="${pend.previewUrl}" onclick="mrZoom('${pend.previewUrl}')"><span class="mr-photo-tag" style="background:#e67e22;">⏳ لم تُحفظ بعد</span>`;
         if (cur && cur.fileId) {
-            return `<img src="${imgUrl(cur, 600)}" onclick="mrZoom('${imgUrl(cur, 1600)}')" onerror="onDriveImageError(this, '${esc(cur.fileId)}')"><span class="mr-photo-tag" style="background:#27ae60;">✔ محفوظة</span>`;
+            return `<img src="${imgUrl(cur, 600)}" onclick="mrZoom(this.src || '${imgUrl(cur, 1600)}')" onerror="onDriveImageError(this, '${esc(cur.fileId)}')"><span class="mr-photo-tag" style="background:#27ae60;">✔ محفوظة</span>`;
         }
         return '<span>🖼️ لا توجد صورة</span>';
     }
@@ -37213,7 +37355,7 @@ window.addEventListener('offline', function() {
         const curUnit = isTrans ? ((cur && (cur.unit || cur.selectedUnit)) || 'KW') : it.unit;
         const prevUnit = isTrans ? ((prev && (prev.unit || prev.selectedUnit)) || curUnit) : it.unit;
         const prevHtml = (prev.reading !== undefined && prev.reading !== '') || prev.fileId
-            ? `<div class="mr-prev">${prev.fileId ? `<img src="${imgUrl(prev, 200)}" onclick="mrZoom('${imgUrl(prev, 1600)}')">` : ''}<div>الشهر الماضي (${esc(monthLabel(prevMonthKey(st.month)))}):<br><b>${esc(fmt(num(prev.reading)))} ${esc(prevUnit)}</b>${prev.readingDate ? `<br><span style="font-size:0.75rem;">بتاريخ ${esc(prev.readingDate)}</span>` : ''}</div></div>`
+            ? `<div class="mr-prev">${prev.fileId ? `<img src="${imgUrl(prev, 200)}" onclick="mrZoom(this.src || '${imgUrl(prev, 1600)}')" onerror="onDriveImageError(this, '${esc(prev.fileId)}')">` : ''}<div>الشهر الماضي (${esc(monthLabel(prevMonthKey(st.month)))}):<br><b>${esc(fmt(num(prev.reading)))} ${esc(prevUnit)}</b>${prev.readingDate ? `<br><span style="font-size:0.75rem;">بتاريخ ${esc(prev.readingDate)}</span>` : ''}</div></div>`
             : `<div class="mr-prev">لا توجد قراءة للشهر الماضي (${esc(monthLabel(prevMonthKey(st.month)))})</div>`;
         const hasData = cur && (cur.uploadedAt || cur.registeredAt || cur.readingDate || (cur.reading != null && cur.reading !== '') || cur.fileId);
         const dateOnlyVal = toDateOnly(cur && (cur.readingDate || cur.uploadedAt || cur.registeredAt));
@@ -37290,7 +37432,21 @@ window.addEventListener('offline', function() {
         }
     };
     window.mrZoom = function (url) {
-        const lb = $('mr-lightbox'); lb.querySelector('img').src = url; lb.style.display = 'flex';
+        const lb = $('mr-lightbox');
+        const img = lb.querySelector('img');
+        const s = String(url || '');
+        const gasIdx = s.indexOf('#od-gas-');
+        if (gasIdx !== -1 && typeof window.fetchOneDriveDataUrlCached === 'function') {
+            const fid = decodeURIComponent(s.slice(gasIdx + 8));
+            img.src = '';
+            lb.style.display = 'flex';
+            window.fetchOneDriveDataUrlCached(fid).then(dataUrl => {
+                if (dataUrl) img.src = dataUrl;
+            });
+            return;
+        }
+        img.src = s;
+        lb.style.display = 'flex';
     };
 
     // اختيار مصدر الصورة (اختيار صورة / تصوير بالكاميرا) - يستخدم نفس تصميم نافذة صور الفحص
@@ -37342,6 +37498,7 @@ window.addEventListener('offline', function() {
                 if (typeof v.url === 'string') DRIVE_UPLOAD_URL = v.url.trim();
                 if (typeof v.rootFolderId === 'string') DRIVE_ROOT_FOLDER_ID = extractDriveFolderId(v.rootFolderId);
                 if (typeof v.token === 'string' && v.token.trim()) DRIVE_UPLOAD_TOKEN = v.token.trim();
+                if (typeof v.provider === 'string' && v.provider.trim()) DRIVE_PROVIDER = v.provider.trim().toLowerCase();
             }
         } catch (e) { console.warn(e); }
         return !!DRIVE_UPLOAD_URL;
@@ -37498,19 +37655,22 @@ window.addEventListener('offline', function() {
         }
         if (!rec.fileId) return null;
         const fid = encodeURIComponent(rec.fileId);
-        const isOdFile = (typeof isOneDriveMode === 'function' && isOneDriveMode() && typeof isOneDriveItemId === 'function' && isOneDriveItemId(rec.fileId));
+        const isOdFile = !!(typeof isOneDriveItemId === 'function' && isOneDriveItemId(rec.fileId) && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL);
         let im = null;
         if (isOdFile) {
-            // 1. مسار OneDrive السريع الداعم لـ CORS عبر الـ Worker (/file)
-            if (typeof cloudFileSrc === 'function') {
+            const isGasBridge = (typeof isAppsScriptUrl === 'function' && isAppsScriptUrl(DRIVE_UPLOAD_URL));
+            // 1. مسار OneDrive السريع الداعم لـ CORS عبر الـ Worker (/file) عند عدم استخدام Apps Script
+            if (!isGasBridge && typeof cloudFileSrc === 'function') {
                 im = await loadImageElement(cloudFileSrc(rec.fileId));
                 if (im) return im;
             }
-            // 2. بديل Base64 عبر OneDrive Worker
+            // 2. مسار Base64 الموحّد عبر OneDrive Worker أو Google Apps Script Bridge
             try {
-                const b64Res = await driveCall({ action: 'getFileBase64', fileId: rec.fileId });
-                if (b64Res && b64Res.ok && b64Res.dataUrl) {
-                    im = await loadImageElement(b64Res.dataUrl);
+                const dataUrl = (typeof window.fetchOneDriveDataUrlCached === 'function')
+                    ? await window.fetchOneDriveDataUrlCached(rec.fileId)
+                    : ((await driveCall({ action: 'getFileBase64', fileId: rec.fileId })) || {}).dataUrl;
+                if (dataUrl) {
+                    im = await loadImageElement(dataUrl);
                     if (im) return im;
                 }
             } catch (e) { console.warn('OneDrive getFileBase64 failed', e); }
@@ -37858,7 +38018,12 @@ window.addEventListener('offline', function() {
                     ctx.fillText(rec && rec.fileId ? 'تعذر تحميل الصورة — انقر لفتحها من Drive' : 'لا توجد صورة', x + boxW / 2, yy + imgH / 2 + 4);
                 }
                 ctx.strokeStyle = '#d7dfe6'; ctx.lineWidth = 1; ctx.strokeRect(x, yy, boxW, imgH); ctx.lineWidth = 1;
-                if (rec && rec.fileId) pages[pages.length - 1].links.push({ x, y: yy, w: boxW, h: imgH, url: rec.url || (typeof cloudFileSrc === 'function' ? cloudFileSrc(rec.fileId) : ('https://drive.google.com/file/d/' + encodeURIComponent(rec.fileId) + '/view')) });
+                if (rec && rec.fileId) {
+                    const mrLinkUrl = rec.url || (typeof cloudFileSrc === 'function' ? cloudFileSrc(rec.fileId) : ('https://drive.google.com/file/d/' + encodeURIComponent(rec.fileId) + '/view'));
+                    if (mrLinkUrl && /^https?:\/\//i.test(mrLinkUrl)) {
+                        pages[pages.length - 1].links.push({ x, y: yy, w: boxW, h: imgH, url: mrLinkUrl });
+                    }
+                }
                 // شريحة تصنيف أعلى الصندوق
                 ctx.font = 'bold 10.5px ' + FONT;
                 const tagW = ctx.measureText(tag).width + 16;
