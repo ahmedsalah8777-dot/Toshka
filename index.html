@@ -679,6 +679,12 @@
             box-shadow: 0 0 10px rgba(142, 68, 173, 0.85), 0 2px 4px rgba(0,0,0,0.2) !important;
             animation: pulse-alert-purple 1.8s infinite ease-in-out !important;
         }
+        .alert-glow-sky {
+            background-color: #0284c7 !important;
+            border-color: #ffffff !important;
+            box-shadow: 0 0 10px rgba(2, 132, 199, 0.85), 0 2px 4px rgba(0,0,0,0.2) !important;
+            animation: pulse-alert-sky 1.8s infinite ease-in-out !important;
+        }
         .pending-approval-badge-glow {
             display: inline-flex;
             align-items: center;
@@ -742,6 +748,21 @@
             } 
         }
 
+        @keyframes pulse-alert-sky { 
+            0% { 
+                transform: scale(1); 
+                box-shadow: 0 0 0 0 rgba(2, 132, 199, 0.85), 0 0 6px rgba(2, 132, 199, 0.75); 
+            } 
+            50% { 
+                transform: scale(1.1); 
+                box-shadow: 0 0 0 6px rgba(2, 132, 199, 0), 0 0 14px rgba(2, 132, 199, 0.95), 0 0 20px rgba(2, 132, 199, 0.45); 
+            } 
+            100% { 
+                transform: scale(1); 
+                box-shadow: 0 0 0 0 rgba(2, 132, 199, 0), 0 0 6px rgba(2, 132, 199, 0.75); 
+            } 
+        }
+
         @keyframes pulse-alert-hourglass { 
             0% { 
                 transform: scale(1); 
@@ -759,22 +780,25 @@
         .station-alerts-bar {
             display: flex;
             flex-direction: row;
+            flex-wrap: nowrap;
             align-items: center;
-            justify-content: space-around;
-            gap: 8px;
+            justify-content: space-between;
+            gap: 4px;
             width: 100%;
             margin-top: 6px;
-            padding-top: 5px;
+            padding: 5px 2px 0;
             border-top: 1px solid rgba(0, 0, 0, 0.07);
             direction: rtl;
+            overflow: visible !important;
         }
         .station-alerts-bar > .alert-slot {
             display: flex;
             align-items: center;
             justify-content: center;
-            width: 24px;
+            flex: 1 1 0;
+            min-width: 0;
             height: 24px;
-            flex-shrink: 0;
+            overflow: visible !important;
         }
         [data-theme="dark"] .station-alerts-bar {
             border-top-color: rgba(255, 255, 255, 0.1);
@@ -1696,6 +1720,23 @@
                 overflow: hidden; 
                 text-overflow: ellipsis; 
                 line-height: 1.25;
+            }
+            .station-card .station-alerts-bar {
+                gap: 2px;
+                padding: 4px 0 0;
+                overflow: visible !important;
+            }
+            .station-card .station-alerts-bar > .alert-slot {
+                height: 22px;
+                overflow: visible !important;
+            }
+            .station-card .station-alerts-bar .missed-update-icon,
+            .station-card .station-alerts-bar .pending-approval-badge-glow,
+            .station-card .station-alerts-bar .alert-icon-ghost {
+                width: 19px;
+                height: 19px;
+                font-size: 10px;
+                border-width: 1px;
             }
             .station-card-readings {
                 line-height: 1.2 !important;
@@ -14235,7 +14276,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                         if (typeof window.attachStationsLive === 'function') window.attachStationsLive();
                         var activeScreen = document.querySelector('.screen.active');
                         var sid = activeScreen ? activeScreen.id.replace('-screen', '') : '';
-                        if (sid === 'fault-reporting' && typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive();
+                        if (sid === 'fault-reporting' && typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive(true);
                         if ((sid === 'work-orders' || sid === 'archive-work-orders') && typeof window.attachWorkOrdersLive === 'function') window.attachWorkOrdersLive();
                     }
                 }
@@ -14303,6 +14344,10 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 var stationKey = snap.key;
                 if (stationData && stationKey) {
                     appData.stations[stationKey] = stationData;
+                    if (!appData.pendingReportsByStation) appData.pendingReportsByStation = {};
+                    appData.pendingReportsByStation[stationKey] = (stationData.pendingReports && typeof stationData.pendingReports === 'object')
+                        ? Object.assign({}, stationData.pendingReports)
+                        : {};
                     scheduleStationsCache();
                     applyStationsUpdateTime(stationData.lastUpdate);
                     scheduleStationRender(stationKey);
@@ -14317,6 +14362,182 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 delete appData.listeners.flushStationCache;
             }
             if (appData.listeners) appData.listeners.stationsRef = null;
+        };
+
+        // --- متابعة بلاغات الأعطال التي لم يتم عليها إجراء المشرف (لأيقونة 📢 على كارت المحطة) ---
+        window.isReportPendingSupervisorAction = function(rep) {
+            return !!(rep && rep.supervisorStatus === 'pending' && rep.status !== 'work_order' && rep.status !== 'archived');
+        };
+        function __resolveStationKeyForPending(stationName) {
+            const name = String(stationName || '').trim();
+            if (!name) return '';
+            if (appData.stations && appData.stations[name]) return name;
+            if (appData.stations) {
+                const found = Object.keys(appData.stations).find(k => appData.stations[k] && String(appData.stations[k].name || '').trim() === name);
+                if (found) return found;
+            }
+            return name;
+        }
+        function __rerenderStationsForPendingAlert() {
+            const stationsScreen = document.getElementById('stations-screen');
+            if (stationsScreen && stationsScreen.classList.contains('active') && typeof renderStations === 'function') {
+                const at = document.querySelector('.nav-tab.active');
+                renderStations(at ? at.dataset.zone : 'all');
+            }
+        }
+        window.getStationPendingReportsCount = function(stationName) {
+            const stKey = __resolveStationKeyForPending(stationName);
+            if (!stKey) return 0;
+            const map = (appData.pendingReportsByStation && appData.pendingReportsByStation[stKey])
+                ? appData.pendingReportsByStation[stKey]
+                : (appData.stations && appData.stations[stKey] && appData.stations[stKey].pendingReports && typeof appData.stations[stKey].pendingReports === 'object'
+                    ? appData.stations[stKey].pendingReports
+                    : null);
+            if (!map || typeof map !== 'object') return 0;
+            let cnt = 0;
+            Object.keys(map).forEach(k => { if (map[k]) cnt++; });
+            return cnt;
+        };
+        window.syncStationPendingReportFlag = function(stationName, reportKey, isPending, localOnly = false) {
+            if (!reportKey) return;
+            const stKey = __resolveStationKeyForPending(stationName);
+            if (!stKey) return;
+            if (!appData.pendingReportsByStation) appData.pendingReportsByStation = {};
+            if (!appData.pendingReportsByStation[stKey] || typeof appData.pendingReportsByStation[stKey] !== 'object') {
+                const existing = appData.stations && appData.stations[stKey] && appData.stations[stKey].pendingReports;
+                appData.pendingReportsByStation[stKey] = (existing && typeof existing === 'object') ? Object.assign({}, existing) : {};
+            }
+            if (isPending) {
+                appData.pendingReportsByStation[stKey][reportKey] = true;
+            } else {
+                delete appData.pendingReportsByStation[stKey][reportKey];
+            }
+            if (appData.stations && appData.stations[stKey]) {
+                if (!appData.stations[stKey].pendingReports || typeof appData.stations[stKey].pendingReports !== 'object') {
+                    appData.stations[stKey].pendingReports = {};
+                }
+                if (isPending) {
+                    appData.stations[stKey].pendingReports[reportKey] = true;
+                } else {
+                    delete appData.stations[stKey].pendingReports[reportKey];
+                    if (Object.keys(appData.stations[stKey].pendingReports).length === 0) {
+                        delete appData.stations[stKey].pendingReports;
+                    }
+                }
+                if (!localOnly && typeof db !== 'undefined' && db && typeof db.ref === 'function') {
+                    const flagRef = db.ref('stations/' + stKey + '/pendingReports/' + reportKey);
+                    (isPending ? flagRef.set(true) : flagRef.remove()).catch(() => {});
+                }
+            }
+            __rerenderStationsForPendingAlert();
+        };
+        window.reconcilePendingReportsFromMap = function(reportsMap, opts) {
+            const o = opts || {};
+            const zoneFilter = o.zoneFilter || 'all';
+            const isComplete = !!o.isCompleteSnapshot;
+            const oldestKey = o.oldestKey || '';
+            if (!appData.pendingReportsByStation) appData.pendingReportsByStation = {};
+            const seenByStation = {};
+            const pendingByStation = {};
+            Object.keys(reportsMap || {}).forEach(repKey => {
+                const rep = reportsMap[repKey];
+                if (!rep || !rep.station) return;
+                const stKey = __resolveStationKeyForPending(rep.station);
+                if (!stKey) return;
+                if (!seenByStation[stKey]) seenByStation[stKey] = {};
+                seenByStation[stKey][repKey] = true;
+                if (window.isReportPendingSupervisorAction(rep)) {
+                    if (!pendingByStation[stKey]) pendingByStation[stKey] = {};
+                    pendingByStation[stKey][repKey] = true;
+                }
+            });
+            const allStationKeys = new Set([
+                ...Object.keys(appData.stations || {}),
+                ...Object.keys(seenByStation),
+                ...Object.keys(pendingByStation)
+            ]);
+            let changedAny = false;
+            allStationKeys.forEach(stKey => {
+                const stObj = appData.stations && appData.stations[stKey];
+                if (zoneFilter !== 'all' && stObj && stObj.zone !== zoneFilter) return;
+                const current = Object.assign(
+                    {},
+                    (stObj && stObj.pendingReports && typeof stObj.pendingReports === 'object') ? stObj.pendingReports : {},
+                    (appData.pendingReportsByStation[stKey] && typeof appData.pendingReportsByStation[stKey] === 'object') ? appData.pendingReportsByStation[stKey] : {}
+                );
+                const next = Object.assign({}, current);
+                const seen = seenByStation[stKey] || {};
+                const pending = pendingByStation[stKey] || {};
+                // إضافة البلاغات قيد الانتظار، وإزالة البلاغات التي تم تأكيدها أو إلغاؤها أو تحويلها
+                Object.keys(seen).forEach(k => {
+                    if (pending[k]) next[k] = true;
+                    else delete next[k];
+                });
+                // إزالة أي بلاغ محذوف نهائياً من قاعدة البيانات
+                Object.keys(current).forEach(k => {
+                    if (!seen[k] && (isComplete || (oldestKey && k > oldestKey))) {
+                        delete next[k];
+                    }
+                });
+                const prevKeys = Object.keys(current).filter(k => current[k]).sort().join(',');
+                const nextKeys = Object.keys(next).filter(k => next[k]).sort().join(',');
+                appData.pendingReportsByStation[stKey] = next;
+                if (stObj) {
+                    if (Object.keys(next).length > 0) stObj.pendingReports = Object.assign({}, next);
+                    else delete stObj.pendingReports;
+                }
+                if (prevKeys !== nextKeys) {
+                    changedAny = true;
+                    // مزامنة الفارق فقط مع Firebase لتصحيح البلاغات السابقة دون ضغط على الشبكة
+                    if (stObj && typeof db !== 'undefined' && db && typeof db.ref === 'function') {
+                        Object.keys(next).forEach(k => {
+                            if (!current[k]) db.ref('stations/' + stKey + '/pendingReports/' + k).set(true).catch(() => {});
+                        });
+                        Object.keys(current).forEach(k => {
+                            if (!next[k]) db.ref('stations/' + stKey + '/pendingReports/' + k).remove().catch(() => {});
+                        });
+                    }
+                }
+            });
+            if (changedAny) __rerenderStationsForPendingAlert();
+        };
+        window.syncPendingFaultReportsFromServer = function(force = false) {
+            if (!appData.currentUser) return;
+            if (appData._pendingReportsSyncedInSession && !force) return;
+            if (appData._pendingReportsSyncing) return;
+            const limit = (typeof FAULT_REPORTS_LIVE_LIMIT !== 'undefined') ? FAULT_REPORTS_LIVE_LIMIT : 300;
+            if (!force && appData._faultReportsAllLoaded && appData.cachedFaultReports) {
+                const keys = Object.keys(appData.cachedFaultReports).sort();
+                appData._pendingReportsSyncedInSession = true;
+                window.reconcilePendingReportsFromMap(appData.cachedFaultReports, {
+                    zoneFilter: 'all',
+                    isCompleteSnapshot: keys.length < limit,
+                    oldestKey: keys[0] || ''
+                });
+                return;
+            }
+            if (typeof db === 'undefined' || !db || typeof db.ref !== 'function') return;
+            appData._pendingReportsSyncing = true;
+            db.ref('fault_reports').orderByKey().limitToLast(limit).once('value').then(snap => {
+                appData._pendingReportsSyncing = false;
+                appData._pendingReportsSyncedInSession = true;
+                const map = {};
+                const keys = [];
+                snap.forEach(child => {
+                    map[child.key] = child.val();
+                    keys.push(child.key);
+                });
+                if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
+                Object.keys(map).forEach(k => { appData.cachedFaultReports[k] = map[k]; });
+                appData._faultReportsAllLoaded = true;
+                window.reconcilePendingReportsFromMap(map, {
+                    zoneFilter: 'all',
+                    isCompleteSnapshot: keys.length < limit,
+                    oldestKey: keys[0] || ''
+                });
+            }).catch(() => {
+                appData._pendingReportsSyncing = false;
+            });
         };
 
         function forceRepairStations() {
@@ -14794,7 +15015,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 }
             }
             if(screenId === 'stations') {
-                loadAppConfig(function() { loadStations(function() { renderZonesTabs(); var at = document.querySelector('.nav-tab.active'); renderStations(at ? at.dataset.zone : 'all'); }); });
+                loadAppConfig(function() { loadStations(function() { renderZonesTabs(); var at = document.querySelector('.nav-tab.active'); renderStations(at ? at.dataset.zone : 'all'); if (typeof window.syncPendingFaultReportsFromServer === 'function') window.syncPendingFaultReportsFromServer(); }); });
                 attachStationsLive();
             }
             if(screenId === 'users') {
@@ -15671,6 +15892,15 @@ window.handleTabClick = (zone, btn) => {
                 } else {
                     approvalStatusHtml = '';
                 }
+                // --- تنبيه وجود بلاغ عطل بانتظار إجراء المشرف (لحين التأكيد أو الإلغاء/الحذف) ---
+                let pendingReportAlertHtml = '';
+                const pendingReportsCount = (typeof window.getStationPendingReportsCount === 'function') ? window.getStationPendingReportsCount(s.name) : 0;
+                if (pendingReportsCount > 0) {
+                    const repTitle = pendingReportsCount === 1
+                        ? 'يوجد بلاغ عطل بانتظار إجراء المشرف (تأكيد أو إلغاء/حذف)'
+                        : `يوجد ${pendingReportsCount} بلاغات أعطال بانتظار إجراء المشرف (تأكيد أو إلغاء/حذف)`;
+                    pendingReportAlertHtml = `<span class="missed-update-icon alert-glow-sky" title="${repTitle}">📢</span>`;
+                }
                 // ----------------------
 card.innerHTML = `
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
@@ -15691,11 +15921,12 @@ card.innerHTML = `
                         </div>
                     </div>
                     <div class="station-alerts-bar">
-                        <!-- الترتيب في سطر واحد من اليمين إلى اليسار: 1-تنبيه التمام، 2-تنبيه الفحص، 3-تنبيه الاعتماد، 4-تنبيه الاستهلاكات -->
+                        <!-- الترتيب في سطر واحد من اليمين إلى اليسار: 1-تنبيه التمام، 2-تنبيه الفحص، 3-تنبيه الاعتماد، 4-تنبيه الاستهلاكات، 5-تنبيه البلاغات -->
                         <div class="alert-slot" title="تنبيه التمام">${missedUpdateHtml || '<span class="alert-icon-ghost" title="تحديث التمام في الموعد">!</span>'}</div>
                         <div class="alert-slot" title="تنبيه الفحص">${inspectionAlertHtml || '<span class="alert-icon-ghost" title="الفحص الأسبوعي مكتمل">🔧</span>'}</div>
                         <div class="alert-slot" title="تنبيه الاعتماد">${approvalStatusHtml || '<span class="alert-icon-ghost" title="لا يوجد فحص بانتظار الاعتماد">⏳</span>'}</div>
                         <div class="alert-slot" title="تنبيه الاستهلاكات">${(window.mrCardAlertHtml && window.mrCardAlertHtml(s)) || '<span class="alert-icon-ghost" title="تسجيل الاستهلاك مكتمل">🔢</span>'}</div>
+                        <div class="alert-slot" title="تنبيه البلاغات">${pendingReportAlertHtml || '<span class="alert-icon-ghost" title="لا توجد بلاغات بانتظار إجراء المشرف">📢</span>'}</div>
                     </div>`;
                 card.onclick = () => showStationDetails(s.name);
                 grid.appendChild(card);
@@ -26890,25 +27121,68 @@ function cloudFileSrc(fileId) {
     return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w1200';
 }
 
-function driveCall(payload) {
+function driveCall(payload, opts) {
     payload.token = DRIVE_UPLOAD_TOKEN;
     if (DRIVE_ROOT_FOLDER_ID && !payload.rootFolderId) {
         payload.rootFolderId = DRIVE_ROOT_FOLDER_ID;
     }
-    return fetch(DRIVE_UPLOAD_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) })
-        .then(r => r.json())
-        .then(j => { if (!j || !j.ok) throw new Error((j && j.error) || 'DriveError'); return j; });
+    const timeoutMs = (opts && opts.timeoutMs) ? Number(opts.timeoutMs) : 0;
+    const ctrl = (timeoutMs > 0 && typeof AbortController !== 'undefined') ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, timeoutMs) : null;
+    const fetchOpts = { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) };
+    if (ctrl) fetchOpts.signal = ctrl.signal;
+    return fetch(DRIVE_UPLOAD_URL, fetchOpts)
+        .then(async r => {
+            const raw = await r.text();
+            let j = null;
+            try { j = JSON.parse(raw); } catch (_) {}
+            if (!j) {
+                if (!r.ok || /^\s*</.test(raw)) {
+                    throw new Error('NetworkBlockedByFirewall (HTTP ' + r.status + ')');
+                }
+                throw new Error('InvalidServerResponse');
+            }
+            if (!j.ok) throw new Error(j.error || 'DriveError');
+            return j;
+        })
+        .catch(err => {
+            if (err && err.name === 'AbortError') throw new Error('UploadTimeout');
+            if (err && /Failed to fetch|NetworkError|Load failed/i.test(String(err.message || err))) {
+                throw new Error('NetworkBlockedOrOffline');
+            }
+            throw err;
+        })
+        .finally(() => { if (timer) clearTimeout(timer); });
 }
 
-async function uploadFileToDrive(blob, name, mime, folderId, onProgress) {
-    // 1) المسار السريع لـ OneDrive: الرفع المباشر الثنائي عبر Upload Session (بدون Base64 وبأقصى سرعة)
+async function uploadFileToDrive(blob, name, mime, folderId, onProgress, opts) {
+    const callOpts = opts && opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : undefined;
+    const fastFail = !!(opts && opts.fastFail);
+    // 1) المسار السريع لـ OneDrive
     const isGoogleScript = /^https:\/\/script\.google\.com\//i.test(DRIVE_UPLOAD_URL || '');
     if (!isGoogleScript) {
         if (folderId && typeof isOneDriveItemId === 'function' && !isOneDriveItemId(folderId)) {
             folderId = null; // حماية تلقائية: تجاهل أي folderId قديم خاص بـ Google Drive عند الرفع لـ OneDrive
         }
+        // للملفات الصغيرة (مثل ملفات PDF أو الصور المضغوطة <= 2.5MB): طلب واحد سريع ومباشر لتقليل أخطاء البروكسي وجدار الحماية
+        if (blob.size <= 2.5 * 1024 * 1024) {
+            try {
+                if (onProgress) onProgress(0.2);
+                const singleData = await blobChunkToBase64(blob);
+                if (onProgress) onProgress(0.5);
+                const singleRes = await driveCall({ action: 'upload', folderId, name, mime, data: singleData }, callOpts);
+                if (singleRes && singleRes.fileId) {
+                    if (onProgress) onProgress(1);
+                    return { id: singleRes.fileId, url: singleRes.url || '', name: name, mime: mime, kind: mime.startsWith('video/') ? 'video' : 'image' };
+                }
+            } catch (singleErr) {
+                if (fastFail && /NetworkBlocked|UploadTimeout/i.test(String(singleErr && singleErr.message || singleErr))) {
+                    throw singleErr;
+                }
+            }
+        }
         if (onProgress) onProgress(0.05);
-        const sess = await driveCall({ action: 'createUploadSession', folderId, name, mime });
+        const sess = await driveCall({ action: 'createUploadSession', folderId, name, mime }, callOpts);
         if (!sess || !sess.uploadUrl) {
             throw new Error('FailedToCreateUploadSession');
         }
@@ -26921,7 +27195,8 @@ async function uploadFileToDrive(blob, name, mime, folderId, onProgress) {
             const chunkSlice = blob.slice(start, end);
             const dataB64 = await blobChunkToBase64(chunkSlice);
             let res = null, lastErr = null;
-            for (let attempt = 0; attempt < 3; attempt++) {
+            const maxAttempts = fastFail ? 1 : 3;
+            for (let attempt = 0; attempt < maxAttempts; attempt++) {
                 try {
                     res = await driveCall({
                         action: 'uploadChunk',
@@ -26930,13 +27205,13 @@ async function uploadFileToDrive(blob, name, mime, folderId, onProgress) {
                         end: end - 1,
                         total: totalSize,
                         data: dataB64
-                    });
+                    }, callOpts);
                     lastErr = null;
                     break;
                 } catch (netErr) {
                     lastErr = netErr;
                 }
-                await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
+                if (attempt + 1 < maxAttempts) await new Promise(r => setTimeout(r, 900 * (attempt + 1)));
             }
             if (lastErr) throw lastErr;
             if (onProgress) onProgress(0.1 + 0.85 * (end / totalSize));
@@ -26949,7 +27224,7 @@ async function uploadFileToDrive(blob, name, mime, folderId, onProgress) {
         }
         let finalUrl = uploadedItem.webUrl || '';
         try {
-            const fin = await driveCall({ action: 'finalizeUpload', fileId: uploadedItem.id });
+            const fin = await driveCall({ action: 'finalizeUpload', fileId: uploadedItem.id }, callOpts);
             if (fin && fin.url) finalUrl = fin.url;
         } catch (_) {}
         if (onProgress) onProgress(1);
@@ -26962,20 +27237,24 @@ async function uploadFileToDrive(blob, name, mime, folderId, onProgress) {
         const data = await blobChunkToBase64(blob);
         if (onProgress) onProgress(0.5);
         try {
-            const singleRes = await driveCall({ action: 'upload', folderId, name, mime, data });
+            const singleRes = await driveCall({ action: 'upload', folderId, name, mime, data }, callOpts);
             if (onProgress) onProgress(1);
             return { id: singleRes.fileId, url: singleRes.url || '', name: name, mime: mime, kind: mime.startsWith('video/') ? 'video' : 'image' };
-        } catch (err) {}
+        } catch (err) {
+            if (fastFail && /NetworkBlocked|UploadTimeout/i.test(String(err && err.message || err))) {
+                throw err;
+            }
+        }
     }
     const uploadId = Date.now() + '_' + Math.random().toString(36).slice(2, 8);
     const total = Math.max(1, Math.ceil(blob.size / REPORT_CHUNK_BYTES));
     for (let i = 0; i < total; i++) {
         const part = blob.slice(i * REPORT_CHUNK_BYTES, (i + 1) * REPORT_CHUNK_BYTES);
         const data = await blobChunkToBase64(part);
-        await driveCall({ action: 'chunk', uploadId, folderId, index: i, data });
+        await driveCall({ action: 'chunk', uploadId, folderId, index: i, data }, callOpts);
         if (onProgress) onProgress((i + 1) / total);
     }
-    const res = await driveCall({ action: 'finish', uploadId, folderId, total, name, mime });
+    const res = await driveCall({ action: 'finish', uploadId, folderId, total, name, mime }, callOpts);
     return { id: res.fileId, url: res.url || '', name: name, mime: mime, kind: mime.startsWith('video/') ? 'video' : 'image' };
 }
 
@@ -27070,6 +27349,11 @@ async function submitReportWithMedia(report) {
     if (folderId) toSave.driveFolderId = folderId;
     if (folderUrl) toSave.driveFolderUrl = folderUrl;
     await ref.set(toSave);
+    if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
+    appData.cachedFaultReports[key] = Object.assign({}, toSave, { timestamp: Date.now() });
+    if (typeof window.syncStationPendingReportFlag === 'function' && typeof window.isReportPendingSupervisorAction === 'function') {
+        window.syncStationPendingReportFlag(toSave.station, key, window.isReportPendingSupervisorAction(toSave));
+    }
 
     if (driveOn) {
         driveCall({
@@ -27087,10 +27371,14 @@ async function submitReportWithMedia(report) {
             }
         }).then(res => {
             if (res && (res.sheetUrl || res.folderUrl)) {
-                ref.update({
+                const extra = {
                     driveSheetUrl: res.sheetUrl || null,
                     driveFolderUrl: res.folderUrl || folderUrl || null
-                }).catch(() => {});
+                };
+                if (appData.cachedFaultReports && appData.cachedFaultReports[key]) {
+                    Object.assign(appData.cachedFaultReports[key], extra);
+                }
+                ref.update(extra).catch(() => {});
             }
         }).catch(e => console.warn('Drive record failed', e));
     }
@@ -27528,11 +27816,11 @@ document.getElementById('btn-send-report').addEventListener('click', () => {
     });
 
     Promise.race([sendPromise, timeoutPromise]).then(() => {
-        alert("تم إرسال البلاغ وحفظ المرفقات بنجاح ✅");
         document.getElementById('report-desc').value = '';
         document.getElementById('report-component').value = '';
-        // تحديث الجدول تلقائياً بعد إرسال البلاغ
+        // تحديث الجدول فوراً قبل إظهار رسالة التنبيه ليظهر البلاغ الجديد مباشرة
         renderFaultReportsTable();
+        alert("تم إرسال البلاغ وحفظ المرفقات بنجاح ✅");
         
         // إعادة تفعيل الزر بعد النجاح
         sendBtn.innerHTML = originalBtnText;
@@ -27556,11 +27844,22 @@ document.getElementById('btn-send-report').addEventListener('click', () => {
 const FAULT_REPORTS_LIVE_LIMIT = 300;
 const WORK_ORDERS_LIVE_LIMIT = 350;
 
-window.attachFaultReportsLive = function() {
+window.attachFaultReportsLive = function(incrementalOnly = false) {
     if (!appData.listeners) appData.listeners = {};
     if (appData.listeners.faultReportsRef) return;
-    // استعلام مقيّد بالمفتاح (مفهرس دائماً على السيرفر) يجمع child_added/changed/removed في اشتراك واحد بدون تنزيل الأرشيف القديم
-    const liveQuery = db.ref('fault_reports').orderByKey().limitToLast(FAULT_REPORTS_LIVE_LIMIT);
+    let liveQuery = null;
+    if (incrementalOnly && appData.cachedFaultReports) {
+        const keys = Object.keys(appData.cachedFaultReports).sort();
+        const newestKey = keys.length ? keys[keys.length - 1] : '';
+        if (newestKey) {
+            // اشتراك تفاضلي خفيف يجلب فقط البلاغات الجديدة بعد آخر مفتاح محمّل (~1-2 KB بدلاً من 300 بلاغ)
+            liveQuery = db.ref('fault_reports').orderByKey().startAt(newestKey);
+        }
+    }
+    if (!liveQuery) {
+        // استعلام مقيّد بالمفتاح (مفهرس دائماً على السيرفر) يجمع child_added/changed/removed في اشتراك واحد بدون تنزيل الأرشيف القديم
+        liveQuery = db.ref('fault_reports').orderByKey().limitToLast(FAULT_REPORTS_LIVE_LIMIT);
+    }
     appData.listeners.faultReportsRef = liveQuery;
     appData.listeners.faultReportsAddQuery = null;
 
@@ -27570,9 +27869,13 @@ window.attachFaultReportsLive = function() {
         uiQueued = true;
         requestAnimationFrame(() => {
             uiQueued = false;
-            if (document.querySelector('.modal.show')) return;
+            if (document.querySelector('.modal.show')) {
+                appData._faultReportsPendingUiRefresh = true;
+                return;
+            }
             const frScreen = document.getElementById('fault-reporting-screen');
             if (frScreen && frScreen.classList.contains('active') && typeof renderFaultReportsTable === 'function') {
+                appData._faultReportsPendingUiRefresh = false;
                 renderFaultReportsTable(false);
             }
         });
@@ -27581,13 +27884,21 @@ window.attachFaultReportsLive = function() {
     liveQuery.on('child_changed', snap => {
         if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
         if (snap.key) {
-            appData.cachedFaultReports[snap.key] = snap.val();
+            const val = snap.val();
+            appData.cachedFaultReports[snap.key] = val;
+            if (val && val.station && typeof window.syncStationPendingReportFlag === 'function' && typeof window.isReportPendingSupervisorAction === 'function') {
+                window.syncStationPendingReportFlag(val.station, snap.key, window.isReportPendingSupervisorAction(val), true);
+            }
             scheduleFaultReportsUiRefresh();
         }
     });
     liveQuery.on('child_removed', snap => {
         if (appData.cachedFaultReports && snap.key && appData.cachedFaultReports[snap.key]) {
+            const prev = appData.cachedFaultReports[snap.key];
             delete appData.cachedFaultReports[snap.key];
+            if (prev && prev.station && typeof window.syncStationPendingReportFlag === 'function') {
+                window.syncStationPendingReportFlag(prev.station, snap.key, false, true);
+            }
             scheduleFaultReportsUiRefresh();
         }
     });
@@ -27595,7 +27906,11 @@ window.attachFaultReportsLive = function() {
         if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
         if (!snap.key) return;
         const alreadyHad = !!appData.cachedFaultReports[snap.key];
-        appData.cachedFaultReports[snap.key] = snap.val();
+        const val = snap.val();
+        appData.cachedFaultReports[snap.key] = val;
+        if (val && val.station && typeof window.syncStationPendingReportFlag === 'function' && typeof window.isReportPendingSupervisorAction === 'function') {
+            window.syncStationPendingReportFlag(val.station, snap.key, window.isReportPendingSupervisorAction(val), true);
+        }
         if (!alreadyHad) scheduleFaultReportsUiRefresh();
     });
 };
@@ -27811,6 +28126,7 @@ function renderFaultReportsTable(forceReload = false) {
     const zoneSatisfied = hasReports && (filterZone === 'all' || appData._faultReportsAllLoaded || appData._faultReportsZoneLoaded === filterZone);
 
     if (!forceReload && zoneSatisfied && hasWorkOrders) {
+        if (typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive(true);
         renderWithData(appData.cachedFaultReports, appData.workOrders);
         return;
     }
@@ -27823,10 +28139,26 @@ function renderFaultReportsTable(forceReload = false) {
     }
     query.once('value', (snap) => {
         if (!appData.cachedFaultReports || forceReload) appData.cachedFaultReports = {};
-        snap.forEach(child => { appData.cachedFaultReports[child.key] = child.val(); });
+        const fetchedMap = {};
+        const fetchedKeys = [];
+        snap.forEach(child => {
+            const v = child.val();
+            appData.cachedFaultReports[child.key] = v;
+            fetchedMap[child.key] = v;
+            fetchedKeys.push(child.key);
+        });
         if (filterZone === 'all') appData._faultReportsAllLoaded = true;
         else appData._faultReportsZoneLoaded = filterZone;
-        window.attachFaultReportsLive();
+        if (typeof window.reconcilePendingReportsFromMap === 'function') {
+            const lim = (typeof FAULT_REPORTS_LIVE_LIMIT !== 'undefined') ? FAULT_REPORTS_LIVE_LIMIT : 300;
+            window.reconcilePendingReportsFromMap(fetchedMap, {
+                zoneFilter: filterZone,
+                isCompleteSnapshot: filterZone !== 'all' || fetchedKeys.length < lim,
+                oldestKey: fetchedKeys[0] || ''
+            });
+        }
+        if (forceReload && typeof window.detachFaultReportsLive === 'function') window.detachFaultReportsLive();
+        window.attachFaultReportsLive(true);
 
         if (!forceReload && hasWorkOrders) {
             renderWithData(appData.cachedFaultReports, appData.workOrders);
@@ -27845,6 +28177,12 @@ function renderFaultReportsTable(forceReload = false) {
 window.confirmReport = function(key, isConfirmed) {
     if(!confirm(isConfirmed ? "تأكيد صحة البلاغ؟" : "هل أنت متأكد من إلغاء البلاغ؟")) return;
     const nowStd = typeof getStandardDateTime === 'function' ? getStandardDateTime() : null;
+    const cachedStation = (appData.cachedFaultReports && appData.cachedFaultReports[key] && appData.cachedFaultReports[key].station) || '';
+    const clearPendingFlag = (st) => {
+        if (st && typeof window.syncStationPendingReportFlag === 'function') {
+            window.syncStationPendingReportFlag(st, key, false);
+        }
+    };
     db.ref(`fault_reports/${key}`).update({
         supervisorStatus: isConfirmed ? 'confirmed' : 'cancelled',
         confirmedBy: appData.currentUser.username,
@@ -27852,6 +28190,18 @@ window.confirmReport = function(key, isConfirmed) {
         confirmedDate: nowStd ? nowStd.date : '',
         confirmedTime: nowStd ? nowStd.time : ''
     }).then(() => {
+        if (appData.cachedFaultReports && appData.cachedFaultReports[key]) {
+            appData.cachedFaultReports[key].supervisorStatus = isConfirmed ? 'confirmed' : 'cancelled';
+            appData.cachedFaultReports[key].confirmedBy = appData.currentUser.username;
+            appData.cachedFaultReports[key].confirmedAt = Date.now();
+            appData.cachedFaultReports[key].confirmedDate = nowStd ? nowStd.date : '';
+            appData.cachedFaultReports[key].confirmedTime = nowStd ? nowStd.time : '';
+        }
+        if (cachedStation) {
+            clearPendingFlag(cachedStation);
+        } else {
+            db.ref(`fault_reports/${key}/station`).once('value').then(s => clearPendingFlag(s.val())).catch(() => {});
+        }
         // تحديث الجدول تلقائياً بعد التأكيد أو الإلغاء
         renderFaultReportsTable();
     }).catch(err => {
@@ -27956,12 +28306,22 @@ function calculateFaultReportsSupervisorScore(targetYear, targetMonthIndex, stat
 }
 window.deleteReport = function(key) {
     if(!confirm("هل أنت متأكد من حذف هذا البلاغ نهائياً من السجل؟")) return;
-    db.ref(`fault_reports/${key}`).remove()
-    .then(() => {
-        // تحديث الجدول تلقائياً بعد الحذف
-        renderFaultReportsTable();
-    })
-    .catch(err => alert("حدث خطأ: " + err.message));
+    const cachedStation = (appData.cachedFaultReports && appData.cachedFaultReports[key] && appData.cachedFaultReports[key].station) || '';
+    const stationPromise = cachedStation
+        ? Promise.resolve(cachedStation)
+        : db.ref(`fault_reports/${key}/station`).once('value').then(s => s.val() || '').catch(() => '');
+    stationPromise.then(stName => {
+        return db.ref(`fault_reports/${key}`).remove().then(() => {
+            if (appData.cachedFaultReports && appData.cachedFaultReports[key]) {
+                delete appData.cachedFaultReports[key];
+            }
+            if (stName && typeof window.syncStationPendingReportFlag === 'function') {
+                window.syncStationPendingReportFlag(stName, key, false);
+            }
+            // تحديث الجدول تلقائياً بعد الحذف
+            renderFaultReportsTable();
+        });
+    }).catch(err => alert("حدث خطأ: " + err.message));
 };
 // دالة تعديل وصف البلاغ
 window.editReportDescription = function(key, currentDesc) {
@@ -27972,10 +28332,12 @@ window.editReportDescription = function(key, currentDesc) {
     if (newDesc !== null && newDesc.trim() !== "" && newDesc !== currentDesc) {
         db.ref('fault_reports/' + key).update({ description: newDesc })
             .then(() => {
-                // التحديث سيظهر تلقائياً لأن الجدول يستمع للتغييرات
-                alert("✅ تم تعديل الوصف بنجاح");
+                if (appData.cachedFaultReports && appData.cachedFaultReports[key]) {
+                    appData.cachedFaultReports[key].description = newDesc;
+                }
                 // تحديث الجدول تلقائياً بعد التعديل
                 renderFaultReportsTable();
+                alert("✅ تم تعديل الوصف بنجاح");
             })
             .catch(err => alert("حدث خطأ: " + err.message));
     }
@@ -28089,8 +28451,16 @@ document.getElementById('btn-save-desc-edit').addEventListener('click', () => {
 });
 
 window.closeModal = function(id) {
-    document.getElementById(id).classList.remove('show');
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('show');
     currentReportId = null;
+    if (appData._faultReportsPendingUiRefresh && !document.querySelector('.modal.show')) {
+        appData._faultReportsPendingUiRefresh = false;
+        const frScreen = document.getElementById('fault-reporting-screen');
+        if (frScreen && frScreen.classList.contains('active') && typeof renderFaultReportsTable === 'function') {
+            renderFaultReportsTable(false);
+        }
+    }
 };
 
 // إنشاء أمر الشغل
@@ -28124,15 +28494,22 @@ document.getElementById('btn-confirm-work-order').addEventListener('click', () =
         }, timeoutDuration);
     });
 
-    const savePromise = workOrderDeptModalMode === 'edit'
-        ? db.ref(`work_orders/${currentWorkOrderDeptEditId}`).update({ departments: selectedDepts })
-        : db.ref(`fault_reports/${currentReportId}`).once('value').then((snap) => {
+    const isEditMode = workOrderDeptModalMode === 'edit';
+    const issuedReportId = currentReportId;
+    const editedWoId = currentWorkOrderDeptEditId;
+    const savePromise = isEditMode
+        ? db.ref(`work_orders/${editedWoId}`).update({ departments: selectedDepts }).then(() => {
+            if (appData.workOrders && editedWoId && appData.workOrders[editedWoId]) {
+                appData.workOrders[editedWoId].departments = selectedDepts;
+            }
+        })
+        : db.ref(`fault_reports/${issuedReportId}`).once('value').then((snap) => {
             const report = snap.val();
             if (!report) throw new Error("NoReport");
             const nowStd = getStandardDateTime();
 
             const workOrder = {
-                reportId: currentReportId,
+                reportId: issuedReportId,
                 startTimestamp: firebase.database.ServerValue.TIMESTAMP,
                 startDate: nowStd.date,
                 startTime: nowStd.time,
@@ -28153,24 +28530,36 @@ document.getElementById('btn-confirm-work-order').addEventListener('click', () =
 
             window.__lastIssuedWorkOrder = workOrder;
             const woRef = db.ref('work_orders').push(); workOrder.key = woRef.key; return woRef.set(workOrder)
-                .then(() => db.ref(`fault_reports/${currentReportId}`).update({ status: 'work_order' }));
+                .then(() => db.ref(`fault_reports/${issuedReportId}`).update({ status: 'work_order' }))
+                .then(() => {
+                    // تحديث الكاش المحلي فوراً لاختفاء البلاغ من جدول البلاغات وظهور أمر الشغل مباشرة دون الحاجة لتحديث الشاشة
+                    if (appData.cachedFaultReports && issuedReportId && appData.cachedFaultReports[issuedReportId]) {
+                        appData.cachedFaultReports[issuedReportId].status = 'work_order';
+                    }
+                    if (!appData.workOrders) appData.workOrders = {};
+                    appData.workOrders[workOrder.key] = Object.assign({}, workOrder, { startTimestamp: Date.now() });
+                    if (report.station && typeof window.syncStationPendingReportFlag === 'function') {
+                        window.syncStationPendingReportFlag(report.station, issuedReportId, false);
+                    }
+                });
         });
 
     Promise.race([savePromise, timeoutPromise]).then(() => {
         closeModal('modal-dept-select');
-        if (workOrderDeptModalMode === 'edit') {
-            alert("تم تحديث الأقسام المختصة بنجاح");
-        } else {
-            alert("تم إصدار أمر الشغل بنجاح وتحويله للقسم المختص 🛠️");
-            if (window.__lastIssuedWorkOrder) openWorkOrderWhatsAppModal(window.__lastIssuedWorkOrder);
-        }
         currentReportId = null;
         currentWorkOrderDeptEditId = null;
         workOrderDeptModalMode = 'create';
         btn.disabled = false;
         btn.innerHTML = originalHtml || 'إصدار أمر الشغل';
+        // تحديث الجداول فوراً قبل رسائل التنبيه ونافذة الواتساب
         renderFaultReportsTable();
         renderWorkOrdersTables();
+        if (isEditMode) {
+            alert("تم تحديث الأقسام المختصة بنجاح");
+        } else {
+            alert("تم إصدار أمر الشغل بنجاح وتحويله للقسم المختص 🛠️");
+            if (window.__lastIssuedWorkOrder) openWorkOrderWhatsAppModal(window.__lastIssuedWorkOrder);
+        }
     }).catch(err => {
         console.warn('Work order save failed:', err && err.message);
         alert("❌ فشل الاتصال بالسيرفر");
@@ -28271,21 +28660,85 @@ function __woSendViaChromeExt(inviteUrl, deptName, text, pdfBase64, pdfName) {
         payload: { inviteUrl: inviteUrl, deptName: deptName, text: text, pdfBase64: pdfBase64 || '', pdfName: pdfName || 'work-order.pdf' }
     }, '*');
 }
-function __woShowWaButtons(waUrl, text, depts, groups) {
+function __woCanSharePdfFile(blob, fname) {
+    try {
+        const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent || '');
+        if (!isMobile || !blob || typeof File !== 'function' || !navigator.share || !navigator.canShare) return false;
+        const f = new File([blob], fname || 'work-order.pdf', { type: 'application/pdf' });
+        return !!navigator.canShare({ files: [f] });
+    } catch (_) { return false; }
+}
+function __woBuildLocalPdfExtraBtns(opts) {
+    if (!opts || !opts.localPdfFallback || !opts.blob) return '';
+    const hasExt = __woHasChromeExt();
+    const canShare = __woCanSharePdfFile(opts.blob, opts.fname);
+    let html = '';
+    if (canShare) {
+        html += `<button type="button" id="wo-share-local-pdf-btn" style="${__woBtnStyle}background:#075e54;">📤 مشاركة ملف PDF مباشرة عبر واتساب</button>`;
+    }
+    if (!hasExt) {
+        html += `<button type="button" id="wo-dl-local-pdf-btn" style="${__woBtnStyle}background:#2980b9;">📥 تحميل ملف PDF مرة أخرى</button>`;
+    }
+    return html;
+}
+function __woBindLocalPdfExtraBtns(text, opts, closeModal) {
+    if (!opts || !opts.localPdfFallback || !opts.blob) return;
+    const shareBtn = document.getElementById('wo-share-local-pdf-btn');
+    if (shareBtn) {
+        shareBtn.addEventListener('click', () => {
+            try {
+                const file = new File([opts.blob], opts.fname || 'work-order.pdf', { type: 'application/pdf' });
+                navigator.share({ files: [file], text: text, title: 'أمر شغل' })
+                    .then(() => { if (closeModal) closeModal(); })
+                    .catch(e => { if (!e || e.name !== 'AbortError') __woDownloadBlob(opts.blob, opts.fname || 'work-order.pdf'); });
+            } catch (_) {
+                __woDownloadBlob(opts.blob, opts.fname || 'work-order.pdf');
+            }
+        });
+    }
+    const dlBtn = document.getElementById('wo-dl-local-pdf-btn');
+    if (dlBtn) {
+        dlBtn.addEventListener('click', () => {
+            __woDownloadBlob(opts.blob, opts.fname || 'work-order.pdf');
+            __woToast('📥 تم تحميل ملف أمر الشغل (PDF) على الجهاز');
+        });
+    }
+}
+function __woShowWaButtons(waUrl, text, depts, groups, opts) {
     depts = Array.isArray(depts) ? depts : (depts ? [depts] : []);
     groups = groups || {};
     const linked = depts.filter(d => groups[d]);
-    if (!linked.length) { __woShowWaButton(waUrl); return; }
+    if (!linked.length) { __woShowWaButton(waUrl, text, opts); return; }
     const hasExt = __woHasChromeExt();
-    const btns = linked.map((d, i) => {
-        const rawUrl = groups[d] || '';
-        // تمرير نص الأمر في هاش الرابط حتى تلتقطه الإضافة دائماً حتى من داخل صفحات iframe
-        const hashUrl = rawUrl + (rawUrl.includes('#') ? '&' : '#') + 'toshka_msg=' + encodeURIComponent(text);
-        return `<a class="wo-grp-btn" data-dept="${__woEsc(d)}" data-url="${__woEsc(rawUrl)}" href="${__woEsc(hashUrl)}" target="_blank" rel="noopener" style="${__woBtnStyle}background:#25d366;">💬 إرسال لجروب ${__woEsc(d)}</a>`;
-    }).join('')
+    const isLocalFallback = !!(opts && opts.localPdfFallback);
+    const canShare = isLocalFallback && __woCanSharePdfFile(opts.blob, opts.fname);
+    const extraBtns = __woBuildLocalPdfExtraBtns(opts);
+    const btns = extraBtns
+        + linked.map((d, i) => {
+            const rawUrl = groups[d] || '';
+            // تمرير نص الأمر في هاش الرابط حتى تلتقطه الإضافة دائماً حتى من داخل صفحات iframe
+            const hashUrl = rawUrl + (rawUrl.includes('#') ? '&' : '#') + 'toshka_msg=' + encodeURIComponent(text);
+            return `<a class="wo-grp-btn" data-dept="${__woEsc(d)}" data-url="${__woEsc(rawUrl)}" href="${__woEsc(hashUrl)}" target="_blank" rel="noopener" style="${__woBtnStyle}background:#25d366;">💬 إرسال لجروب ${__woEsc(d)}</a>`;
+        }).join('')
         + `<a id="wo-send-wa-other" href="${waUrl}" target="_blank" rel="noopener" style="${__woBtnStyle}background:#128c7e;">💬 إرسال لجهة أخرى</a>`;
-    __woSetSendNote(hasExt ? '✅ إضافة الإرسال التلقائي مفعلة — اضغط على جروب القسم للإرسال الفوري' : 'اضغط على جروب القسم لإرسال أمر الشغل إلى الجروب', btns);
+    let noteText = hasExt
+        ? '✅ إضافة الإرسال التلقائي مفعلة — اضغط على جروب القسم للإرسال الفوري'
+        : 'اضغط على جروب القسم لإرسال أمر الشغل إلى الجروب';
+    if (isLocalFallback) {
+        const prefix = (opts && opts.uploadFailed)
+            ? '⚠️ تعذر الرفع السحابي على هذه الشبكة — '
+            : '📄 تم تجهيز ملف أمر الشغل (PDF) محلياً — ';
+        if (hasExt) {
+            noteText = prefix + 'إضافة الإرسال التلقائي جاهزة للإرسال مباشرة للواتساب';
+        } else if (canShare) {
+            noteText = prefix + 'اضغط "مشاركة ملف PDF مباشرة عبر واتساب" أو اختر جروب القسم أدناه';
+        } else {
+            noteText = prefix + 'تم تحميل ملف PDF على الجهاز، اضغط على جروب القسم لفتح واتساب وإرفاق الملف';
+        }
+    }
+    __woSetSendNote(noteText, btns);
     const closeModal = () => setTimeout(() => { const m = document.getElementById('wo-pdf-ready-modal'); if (m) m.style.display = 'none'; }, 50);
+    __woBindLocalPdfExtraBtns(text, opts, closeModal);
     document.querySelectorAll('.wo-grp-btn').forEach(a => a.addEventListener('click', (ev) => {
         const inv = a.getAttribute('data-url') || '';
         const dept = a.getAttribute('data-dept') || '';
@@ -28317,7 +28770,7 @@ function __woShowWaButtons(waUrl, text, depts, groups) {
         try {
             if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).catch(() => {});
             else { const ta = document.createElement('textarea'); ta.value = text; ta.style.cssText = 'position:fixed;opacity:0;'; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove(); }
-            __woToast('📋 تم نسخ أمر الشغل — الصقه في الجروب ثم اضغط إرسال');
+            __woToast(isLocalFallback ? '📋 تم نسخ أمر الشغل — الصقه في الجروب وأرفق ملف PDF المحمّل ثم اضغط إرسال' : '📋 تم نسخ أمر الشغل — الصقه في الجروب ثم اضغط إرسال');
         } catch (e) {}
         closeModal();
     }));
@@ -28415,17 +28868,37 @@ function openWorkOrderWhatsAppModal(order) {
     </div>`;
     modal.style.display = 'flex';
 }
-function __woLoadImg(m) {
+function __woLoadImgUrl(src, timeoutMs) {
     return new Promise(res => {
-        const src = m.id ? cloudFileSrc(m.id) : (m.dataUrl || m.previewUrl || m.url || '');
         if (!src) return res(null);
+        let settled = false;
+        const done = (val) => {
+            if (settled) return;
+            settled = true;
+            clearTimeout(timer);
+            res(val);
+        };
         const im = new Image();
-        if (!/^data:|^blob:/.test(src)) im.crossOrigin = 'anonymous';
-        im.onload = () => res(im);
-        im.onerror = () => res(null);
+        if (!/^data:|^blob:/i.test(src)) im.crossOrigin = 'anonymous';
+        im.onload = () => done((im.naturalWidth || im.width) > 0 ? im : null);
+        im.onerror = () => done(null);
+        const timer = setTimeout(() => done(null), timeoutMs || 15000);
         im.src = src;
-        setTimeout(() => res(null), 15000);
     });
+}
+function __woAddCorsCacheBust(url) {
+    if (!url || /^data:|^blob:/i.test(url)) return url;
+    return url + (url.includes('?') ? '&' : '?') + '_cors=1';
+}
+function __woLoadImg(m) {
+    if (!m) return Promise.resolve(null);
+    if (m.dataUrl || m.previewUrl) {
+        return __woLoadImgUrl(m.dataUrl || m.previewUrl, 15000);
+    }
+    const rawSrc = m.id ? cloudFileSrc(m.id) : (m.url || '');
+    if (!rawSrc) return Promise.resolve(null);
+    // إضافة _cors=1 لتفادي تعارض كاش المتصفح مع صور عارض الوسائط المحملة بدون crossOrigin
+    return __woLoadImgUrl(__woAddCorsCacheBust(rawSrc), 15000);
 }
 function __woWrap(ctx, text, maxW) {
     const out = [];
@@ -28444,7 +28917,7 @@ async function buildWorkOrderCardCanvas(order) {
     const media = __woMediaList(order);
     const imgs = media.filter(m => m.kind !== 'video').slice(0, 6);
     const vids = media.filter(m => m.kind === 'video');
-    const loaded = await Promise.all(imgs.map(__woLoadImg));
+    const loaded = await Promise.all(imgs.map(__woLoadImgRetry));
     const depts = Array.isArray(order.departments) ? order.departments.join('، ') : (order.departments || '-');
     const rows = [
         ['المنطقة', order.zone], ['المحطة', order.station], ['المكون', order.component],
@@ -28596,6 +29069,7 @@ async function buildWorkOrderPdfPage(order) {
     ctx.fillStyle = '#222'; ctx.font = '22px Tahoma, Arial';
     descLines.forEach(l => { y += 32; ctx.fillText(l, W - P - 10, y); });
     y += 30;
+    const missingImgLinks = [];
     if (loaded.length) {
         ctx.fillStyle = '#1a5276'; ctx.font = 'bold 22px Tahoma, Arial'; ctx.fillText('صور العطل:', W - P, y + 10);
         y += 24;
@@ -28603,12 +29077,31 @@ async function buildWorkOrderPdfPage(order) {
         loaded.forEach((im, i) => {
             const col = i % cols, rw = Math.floor(i / cols);
             const x = W - P - (col + 1) * cw - col * 10, yy = y + rw * (photoH + 10);
+            const imgLink = __woMediaLink(imgs[i] || {});
             ctx.fillStyle = '#eee'; ctx.fillRect(x, yy, cw, photoH);
             if (im) {
                 const s = Math.max(cw / im.width, photoH / im.height);
                 const sw = cw / s, sh = photoH / s;
                 ctx.drawImage(im, (im.width - sw) / 2, (im.height - sh) / 2, sw, sh, x, yy, cw, photoH);
-            } else { ctx.fillStyle = '#999'; ctx.textAlign = 'center'; ctx.fillText('🖼️', x + cw / 2, yy + photoH / 2); ctx.textAlign = 'right'; }
+                if (imgLink) links.push({ x, y: yy, w: cw, h: photoH, url: imgLink });
+            } else if (imgLink) {
+                ctx.fillStyle = '#eff6ff';
+                ctx.fillRect(x, yy, cw, photoH);
+                ctx.strokeStyle = '#93c5fd';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(x + 1, yy + 1, cw - 2, photoH - 2);
+                ctx.lineWidth = 1;
+                ctx.direction = 'rtl'; ctx.textAlign = 'center';
+                ctx.fillStyle = '#1d4ed8'; ctx.font = 'bold 24px Tahoma, Arial';
+                ctx.fillText('🖼️ صورة ' + (i + 1), x + cw / 2, yy + photoH / 2 - 12);
+                ctx.fillStyle = '#2563eb'; ctx.font = 'bold 17px Tahoma, Arial';
+                ctx.fillText('🔗 اضغط لفتح الصورة', x + cw / 2, yy + photoH / 2 + 22);
+                ctx.textAlign = 'right';
+                links.push({ x, y: yy, w: cw, h: photoH, url: imgLink });
+                missingImgLinks.push({ idx: i + 1, url: imgLink });
+            } else {
+                ctx.fillStyle = '#999'; ctx.textAlign = 'center'; ctx.fillText('🖼️', x + cw / 2, yy + photoH / 2); ctx.textAlign = 'right';
+            }
         });
         y += photoRows * (photoH + 10) + 10;
     }
@@ -28657,14 +29150,54 @@ async function buildWorkOrderPdfPage(order) {
     ctx.fillText('✅ تم / 💬 تعليق', W / 2, btnY + 41);
     ctx.textAlign = 'right';
     links.push({ x: btnX, y: btnY, w: btnW, h: btnH, url: actUrl });
-    return { canvas: c, links, W, H, S };
+    return { canvas: c, links, W, H, S, missingImgLinks };
 }
 async function __woLoadImgRetry(m) {
+    if (!m) return null;
+    // 1) تحميل مباشر (مع dataUrl/previewUrl أو cloudFileSrc + _cors=1)
     let im = await __woLoadImg(m);
-    if (!im && m.id) {
-        im = await new Promise(res => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => res(i); i.onerror = () => res(null); i.src = 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(m.id) + '&sz=w1000'; setTimeout(() => res(null), 15000); });
+    if (im) return im;
+    const isOdMode = (typeof isOneDriveMode === 'function' && isOneDriveMode());
+    const isOdId = !!(m.id && typeof isOneDriveItemId === 'function' && isOneDriveItemId(m.id));
+    // 2) بديل OneDrive عبر getFileBase64 (يعمل عبر POST ويتجاوز مشاكل CORS وكاش GET /file)
+    if (m.id && isOdMode && isOdId && typeof driveCall === 'function') {
+        try {
+            const r = await driveCall({ action: 'getFileBase64', fileId: m.id }, { timeoutMs: 15000 });
+            if (r && r.dataUrl) {
+                im = await __woLoadImgUrl(r.dataUrl, 15000);
+                if (im) return im;
+            }
+        } catch (e) { console.warn('PDF OneDrive getFileBase64 fallback failed', e); }
     }
-    return im;
+    // 3) بدائل صور Google Drive القديمة
+    if (m.id && !isOdId) {
+        const fid = encodeURIComponent(m.id);
+        const gdUrls = [
+            'https://lh3.googleusercontent.com/d/' + fid + '=w1000',
+            'https://drive.google.com/thumbnail?id=' + fid + '&sz=w1000',
+            'https://drive.google.com/uc?export=view&id=' + fid
+        ];
+        for (const u of gdUrls) {
+            im = await __woLoadImgUrl(u, 12000);
+            if (im) return im;
+        }
+        // محاولة أخيرة عبر getFileBase64 إن كان الملف على OneDrive بصيغة معرّف غير قياسية
+        if (isOdMode && typeof driveCall === 'function') {
+            try {
+                const r = await driveCall({ action: 'getFileBase64', fileId: m.id }, { timeoutMs: 10000 });
+                if (r && r.dataUrl) {
+                    im = await __woLoadImgUrl(r.dataUrl, 15000);
+                    if (im) return im;
+                }
+            } catch (_) {}
+        }
+    }
+    // 4) محاولة رابط الصورة المباشر إن وُجد
+    if (m.url && !/^data:|^blob:/i.test(m.url)) {
+        im = await __woLoadImgUrl(m.url, 8000);
+        if (im) return im;
+    }
+    return null;
 }
 function __woBuildPdfBlob(page) {
     const enc = new TextEncoder();
@@ -28805,11 +29338,24 @@ function __woSetSendNote(msg, action) {
     const n = document.getElementById('wo-send-note'); if (n) n.textContent = msg;
     const a = document.getElementById('wo-send-action'); if (a && action !== undefined) a.innerHTML = action;
 }
-function __woShowWaButton(waUrl) {
-    __woSetSendNote('ملف أمر الشغل جاهز للإرسال', `<a id="wo-send-wa" href="${waUrl}" target="_blank" rel="noopener" style="${__woBtnStyle}background:#25d366;">💬 إرسال عبر واتساب</a>`);
+function __woShowWaButton(waUrl, text, opts) {
+    const isLocalFallback = !!(opts && opts.localPdfFallback);
+    const canShare = isLocalFallback && __woCanSharePdfFile(opts.blob, opts.fname);
+    const extraBtns = __woBuildLocalPdfExtraBtns(opts);
+    const prefix = (opts && opts.uploadFailed)
+        ? '⚠️ تعذر الرفع السحابي على هذه الشبكة — '
+        : '📄 تم تجهيز ملف أمر الشغل (PDF) محلياً — ';
+    const noteText = isLocalFallback
+        ? (canShare
+            ? prefix + 'اضغط "مشاركة ملف PDF مباشرة عبر واتساب" أو "إرسال عبر واتساب"'
+            : prefix + 'تم تحميل ملف PDF على الجهاز، اضغط الزر أدناه لفتح واتساب وإرفاق الملف')
+        : 'ملف أمر الشغل جاهز للإرسال';
+    __woSetSendNote(noteText, extraBtns + `<a id="wo-send-wa" href="${waUrl}" target="_blank" rel="noopener" style="${__woBtnStyle}background:#25d366;">💬 إرسال عبر واتساب</a>`);
+    const closeModal = () => { setTimeout(() => { const m = document.getElementById('wo-pdf-ready-modal'); if (m) m.style.display = 'none'; }, 50); };
+    __woBindLocalPdfExtraBtns(text || '', opts, closeModal);
     const a = document.getElementById('wo-send-wa');
     // إغلاق شاشة الإرسال بمجرد الضغط (الرابط يفتح واتساب ثم تُغلق الشاشة)
-    if (a) a.addEventListener('click', () => { setTimeout(() => { const m = document.getElementById('wo-pdf-ready-modal'); if (m) m.style.display = 'none'; }, 50); });
+    if (a) a.addEventListener('click', closeModal);
 }
 // سطر ملخص المرفقات (عدد الصور والفيديوهات) — يرجع نصاً فارغاً إن لم توجد مرفقات
 function __woAttachSummaryLine(order) {
@@ -28827,38 +29373,79 @@ async function woAutoSharePdf(order) {
     __woOpenSendModalLoading();
     const groupsP = __woGetGroups();
     try {
+        // التأكد من تحميل إعدادات رابط OneDrive/Worker قبل تحميل الصور وبناء الـ PDF
+        if (!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) && typeof db !== 'undefined' && db && typeof db.ref === 'function') {
+            try {
+                const ds = await Promise.race([db.ref('driveSettings').once('value'), new Promise(r => setTimeout(() => r(null), 3000))]);
+                const v = ds && ds.val ? ds.val() : null;
+                if (v && v.url) {
+                    DRIVE_UPLOAD_URL = String(v.url).trim();
+                    try { localStorage.setItem('toshka_drive_upload_url', DRIVE_UPLOAD_URL); } catch (_) {}
+                    if (v.token) {
+                        DRIVE_UPLOAD_TOKEN = String(v.token).trim();
+                        try { localStorage.setItem('toshka_drive_upload_token', DRIVE_UPLOAD_TOKEN); } catch (_) {}
+                    }
+                    if (v.rootFolderId && typeof extractDriveFolderId === 'function') {
+                        DRIVE_ROOT_FOLDER_ID = extractDriveFolderId(v.rootFolderId);
+                        try { localStorage.setItem('toshka_drive_root_folder_id', DRIVE_ROOT_FOLDER_ID); } catch (_) {}
+                    }
+                }
+            } catch (_) {}
+        }
         const page = await buildWorkOrderPdfPage(order);
         __woSetSendThumb(page.canvas.toDataURL('image/jpeg', 0.5));
         const blob = __woBuildPdfBlob(page);
         const fname = 'work-order-' + String(order.station || 'WO').replace(/[\\/:*?"<>|\s]+/g, '_') + '-' + (order.startDate || '').replace(/[\\/:*?"<>|\s]+/g, '-') + '.pdf';
         window.__woLastPdfName = fname;
+        window.__woLastPdfBlob = blob;
         try { window.__woLastPdfB64 = await blobChunkToBase64(blob); } catch (e) { window.__woLastPdfB64 = ''; }
-        if (!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) {
-            __woDownloadBlob(blob, fname);
-            __woSetSendNote('تم تحميل ملف أمر الشغل (PDF) على الجهاز.', '');
-            return;
-        }
-        __woSetSendNote('⏳ جاري رفع الملف...', '');
         let pdfUrl = '';
-        try {
-            const targetWoFolderId = (order.driveFolderId && (!(typeof isOneDriveMode === 'function' && isOneDriveMode()) || (typeof isOneDriveItemId === 'function' && isOneDriveItemId(order.driveFolderId)))) ? order.driveFolderId : null;
-            const up = await uploadFileToDrive(blob, fname, 'application/pdf', targetWoFolderId);
-            pdfUrl = up.url || (up.id ? 'https://drive.google.com/file/d/' + encodeURIComponent(up.id) + '/view' : '');
-            if (up.id && order.key && typeof db !== 'undefined') { order.pdfFileId = up.id; db.ref('work_orders/' + order.key).update({ pdfFileId: up.id, pdfUrl: pdfUrl }).catch(() => {}); }
-        } catch (err) { console.warn('PDF upload failed', err); }
-        if (!pdfUrl) {
-            __woDownloadBlob(blob, fname);
-            __woSetSendNote('تعذر رفع الملف، تم تحميله على الجهاز.', '');
-            return;
+        let uploadFailed = false;
+        let uploadErrMsg = '';
+        if (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) {
+            __woSetSendNote('⏳ جاري رفع الملف...', '');
+            try {
+                const targetWoFolderId = (order.driveFolderId && (!(typeof isOneDriveMode === 'function' && isOneDriveMode()) || (typeof isOneDriveItemId === 'function' && isOneDriveItemId(order.driveFolderId)))) ? order.driveFolderId : null;
+                const up = await uploadFileToDrive(blob, fname, 'application/pdf', targetWoFolderId, null, { timeoutMs: 12000, fastFail: true });
+                pdfUrl = up.url || (up.id ? 'https://drive.google.com/file/d/' + encodeURIComponent(up.id) + '/view' : '');
+                if (up.id && order.key && typeof db !== 'undefined') { order.pdfFileId = up.id; db.ref('work_orders/' + order.key).update({ pdfFileId: up.id, pdfUrl: pdfUrl }).catch(() => {}); }
+            } catch (err) {
+                uploadFailed = true;
+                uploadErrMsg = (err && err.message) ? String(err.message) : '';
+                console.warn('PDF upload failed', err);
+            }
         }
-        const text = '🛠️ *أمر شغل' + (order.isUrgent ? ' عاجل 🔴' : '') + '*\n'
-            + '🏭 ' + (order.station || '-') + ' — ⚙️ ' + (order.component || '-') + '\n'
-            + '⚠️ وصف العطل: ' + (order.description || '-') + '\n'
-            + __woAttachSummaryLine(order)
-            + '📄 ملف أمر الشغل (PDF): ' + pdfUrl;
+        const isLocalFallback = !pdfUrl;
+        const folderLink = __woFolderLink(order);
+        const missingLinksTxt = (page.missingImgLinks && page.missingImgLinks.length)
+            ? page.missingImgLinks.map(x => '🖼️ رابط الصورة ' + x.idx + ': ' + x.url).join('\n') + '\n'
+            : '';
+        const text = isLocalFallback
+            ? ('🛠️ *أمر شغل' + (order.isUrgent ? ' عاجل 🔴' : '') + '*\n'
+                + '🏭 ' + (order.station || '-') + ' — ⚙️ ' + (order.component || '-') + '\n'
+                + '⚠️ وصف العطل: ' + (order.description || '-') + '\n'
+                + __woAttachSummaryLine(order)
+                + missingLinksTxt
+                + (folderLink ? '📁 مجلد المرفقات: ' + folderLink + '\n' : '')
+                + '📄 (ملف أمر الشغل PDF مرفق)')
+            : ('🛠️ *أمر شغل' + (order.isUrgent ? ' عاجل 🔴' : '') + '*\n'
+                + '🏭 ' + (order.station || '-') + ' — ⚙️ ' + (order.component || '-') + '\n'
+                + '⚠️ وصف العطل: ' + (order.description || '-') + '\n'
+                + __woAttachSummaryLine(order)
+                + missingLinksTxt
+                + '📄 ملف أمر الشغل (PDF): ' + pdfUrl);
+        if (isLocalFallback && !__woHasChromeExt() && !__woCanSharePdfFile(blob, fname)) {
+            __woDownloadBlob(blob, fname);
+        }
         const isMobile = /Android|webOS|iPhone|iPad|iPod/i.test(navigator.userAgent);
         const groups = await groupsP;
-        __woShowWaButtons((isMobile ? 'whatsapp://send?text=' : 'https://api.whatsapp.com/send?text=') + encodeURIComponent(text), text, order.departments, groups);
+        __woShowWaButtons(
+            (isMobile ? 'whatsapp://send?text=' : 'https://api.whatsapp.com/send?text=') + encodeURIComponent(text),
+            text,
+            order.departments,
+            groups,
+            isLocalFallback ? { localPdfFallback: true, uploadFailed, uploadErrMsg, blob, fname } : null
+        );
     } catch (e) { console.warn(e); __woSetSendNote('تعذر إنشاء ملف PDF: ' + (e && e.message ? e.message : ''), ''); }
 }
 window.woAutoSharePdf = woAutoSharePdf;
@@ -28899,6 +29486,13 @@ async function deleteWorkOrderDriveData(order, woKey) {
                 if (!Array.isArray(rMedia)) rMedia = Object.values(rMedia);
                 rMedia.forEach(m => { if (m && m.id && !fileIds.includes(m.id)) fileIds.push(m.id); });
                 db.ref('fault_reports/' + order.reportId).update({ status: 'archived', media: null, driveFolderId: null, driveFolderUrl: null, driveSheetUrl: null }).catch(() => {});
+                if (appData.cachedFaultReports && appData.cachedFaultReports[order.reportId]) {
+                    appData.cachedFaultReports[order.reportId].status = 'archived';
+                    delete appData.cachedFaultReports[order.reportId].media;
+                }
+                if ((order.station || rep.station) && typeof window.syncStationPendingReportFlag === 'function') {
+                    window.syncStationPendingReportFlag(order.station || rep.station, order.reportId, false);
+                }
             }
         } catch (e) {}
     }
