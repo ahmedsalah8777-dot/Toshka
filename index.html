@@ -13204,8 +13204,19 @@ function renderEmergencyImage() {
         const bindImg = (el) => {
             if (!el) return;
             el.removeAttribute('data-fallback-step');
+            el.setAttribute('data-legacy-url', emergencyData.emergencyImageUrl || '');
             el.onerror = function() { if (typeof onDriveImageError === 'function') onDriveImageError(this, imgId); };
-            el.src = src;
+            if (src && src.indexOf('#od-legacy-') === 0 && typeof window.fetchDriveDataUrlCached === 'function') {
+                window.fetchDriveDataUrlCached(imgId, { priority: true }).then(dataUrl => {
+                    if (dataUrl && emergencyData.emergencyImageId === imgId) { el.src = dataUrl; }
+                    else if (emergencyData.emergencyImageUrl && emergencyData.emergencyImageId === imgId) {
+                        const u = emergencyData.emergencyImageUrl;
+                        el.src = u + (u.includes('?') ? '&' : '?') + 'download=1';
+                    }
+                });
+            } else {
+                el.src = src;
+            }
         };
         bindImg(imageDisplay);
         bindImg(fullscreenImage);
@@ -17172,7 +17183,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                     ? registerMediaEntry([{ id: p.id, kind: 'image', name: (slot.key || 'photo') + '.jpg', url: p.url || '' }], viewTitle, '', '')
                     : '';
                 const clickAttr = regId ? `onclick="openMediaViewer('${esc(regId)}', 0)" style="cursor:pointer;"` : '';
-                imgHtml = `<div ${clickAttr}><img loading="lazy" src="${esc(srcUrl)}" onerror="onDriveImageError(this, '${esc(p.id)}')" style="width:100%; height:150px; object-fit:cover; border-radius:6px; display:block;" alt="${esc(slot.label)}"></div>`;
+                imgHtml = `<div ${clickAttr}><img loading="lazy" data-legacy-url="${esc(p.url || '')}" src="${esc(srcUrl)}" onerror="onDriveImageError(this, '${esc(p.id)}')" style="width:100%; height:150px; object-fit:cover; border-radius:6px; display:block;" alt="${esc(slot.label)}"></div>`;
                 metaHtml = `<div class="ins-photo-meta" style="font-size:0.75rem; color:#666; margin-top:5px; line-height:1.5;">🕒 ${esc(p.uploadedAt)}<br>👤 ${esc(p.uploadedBy)}${p.role ? ' (' + esc(p.role) + ')' : ''}</div>`;
             } else {
                 imgHtml = `<div class="ins-photo-empty" style="height:150px; display:flex; align-items:center; justify-content:center; background:#f5f5f5; border:2px dashed #bbb; border-radius:6px; color:#999; font-size:0.85rem;">لم يتم رفع صورة</div>`;
@@ -24697,6 +24708,10 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                         DRIVE_UPLOAD_TOKEN = v.token.trim();
                         localStorage.setItem('toshka_drive_upload_token', DRIVE_UPLOAD_TOKEN);
                     }
+                    if (typeof v.legacyOneDriveUrl === 'string') {
+                        LEGACY_ONEDRIVE_URL = v.legacyOneDriveUrl.trim();
+                        localStorage.setItem('toshka_legacy_od_url', LEGACY_ONEDRIVE_URL);
+                    }
                     DRIVE_PROVIDER = 'gdrive';
                     localStorage.setItem('toshka_drive_provider', 'gdrive');
                 }
@@ -26568,6 +26583,7 @@ function updateReportComponents() {
 let DRIVE_UPLOAD_URL = localStorage.getItem('toshka_drive_upload_url') || '';
 let DRIVE_UPLOAD_TOKEN = localStorage.getItem('toshka_drive_upload_token') || 'CHANGE_ME_SECRET';
 let DRIVE_ROOT_FOLDER_ID = localStorage.getItem('toshka_drive_root_folder_id') || '';
+let LEGACY_ONEDRIVE_URL = localStorage.getItem('toshka_legacy_od_url') || '';
 let DRIVE_PROVIDER = 'gdrive';
 const REPORT_MEDIA_MAX_FILES = 6;
 const REPORT_VIDEO_MAX_MB = 150;
@@ -26578,6 +26594,9 @@ window.__mediaRegistry = {};
 
 function hasCloudDriveReady() {
     return !!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL);
+}
+function hasLegacyOneDriveReader() {
+    return hasCloudDriveReady();
 }
 function isDirectOneDriveConnected() {
     return false;
@@ -26616,7 +26635,7 @@ function loadDriveSettings() {
         db.ref('driveSettings').once('value').then(snap => {
             const v = snap.val();
             if (v && typeof v === 'object') {
-                if (typeof v.url === 'string') {
+                if (typeof v.url === 'string' && v.url.trim()) {
                     DRIVE_UPLOAD_URL = v.url.trim();
                     localStorage.setItem('toshka_drive_upload_url', DRIVE_UPLOAD_URL);
                 }
@@ -26666,6 +26685,7 @@ async function saveDriveSettings() {
     localStorage.setItem('toshka_drive_upload_token', DRIVE_UPLOAD_TOKEN);
     localStorage.setItem('toshka_drive_provider', 'gdrive');
     try {
+        localStorage.removeItem('toshka_legacy_od_url');
         localStorage.removeItem('toshka_od_spa_tokens');
         localStorage.removeItem('toshka_od_pkce_pending');
         localStorage.removeItem('toshka_od_spa_tenant_id');
@@ -26712,7 +26732,7 @@ function testDriveConnection() {
         box.innerHTML = '⏳ جاري فحص الاتصال بـ Google Drive والتحقق من المجلد الرئيسي ومجلد أوامر الشغل PDF وسجل البلاغات...';
     }
     driveCall({ action: 'ping' }, { timeoutMs: 25000 }).then(res => {
-        if (res && res.folderId && !DRIVE_ROOT_FOLDER_ID) {
+        if (res && res.folderId && !DRIVE_ROOT_FOLDER_ID && !(typeof __isLegacyOneDriveId === 'function' && __isLegacyOneDriveId(res.folderId))) {
             DRIVE_ROOT_FOLDER_ID = String(res.folderId).trim();
             try { localStorage.setItem('toshka_drive_root_folder_id', DRIVE_ROOT_FOLDER_ID); } catch (_) {}
             if (folderInp) folderInp.value = DRIVE_ROOT_FOLDER_ID;
@@ -26725,7 +26745,13 @@ function testDriveConnection() {
             if (res.folderUrl) links.push(`📁 <a href="${escMediaHtml(res.folderUrl)}" target="_blank" rel="noopener" style="color:#1a5276; font-weight:bold;">المجلد الرئيسي ↗</a>`);
             if (res.workOrdersFolderUrl) links.push(`📄 <a href="${escMediaHtml(res.workOrdersFolderUrl)}" target="_blank" rel="noopener" style="color:#7d3c98; font-weight:bold;">ملف أوامر الشغل PDF ↗</a>`);
             if (res.sheetUrl) links.push(`📊 <a href="${escMediaHtml(res.sheetUrl)}" target="_blank" rel="noopener" style="color:#1e8449; font-weight:bold;">سجل بلاغات الأعطال ↗</a>`);
-            box.innerHTML = `✅ <b>الاتصال ناجح بـ Google Drive!</b>${links.length ? '<br>' + links.join(' &nbsp;|&nbsp; ') : ''}`;
+            let legLine = '';
+            if (res && res.legacyOneDrive === 'ok') {
+                legLine = '<br><span style="color:#0d47a1;">✅ أرشيف OneDrive القديم مفعّل داخل نفس السكريبت (جاهز لعرض الصور والفيديوهات القديمة).</span>';
+            } else if (res && res.legacyOneDrive === 'error') {
+                legLine = '<br><span style="color:#b45309;">⚠️ خطأ في إعدادات أرشيف OneDrive القديم داخل السكريبت: ' + escMediaHtml(res.legacyOneDriveError || '') + '</span>';
+            }
+            box.innerHTML = `✅ <b>الاتصال ناجح بـ Google Drive!</b>${links.length ? '<br>' + links.join(' &nbsp;|&nbsp; ') : ''}${legLine}`;
         }
     }).catch(err => {
         if (box) {
@@ -26753,7 +26779,7 @@ function openDriveScriptGuideModal() {
                 <ol style="padding-right:20px; line-height:1.85; font-size:0.92rem; color:#2c3e50; margin-bottom:14px;">
                     <li>افتح <a href="https://script.google.com" target="_blank" rel="noopener" style="color:#1e8449; font-weight:bold;">Google Apps Script</a> بحساب Google Drive المطلوب، وأنشئ مشروعاً جديداً (New project).</li>
                     <li>امسح الكود الافتراضي والصق الكود الكامل بالأسفل (نفس محتوى ملف <code>GoogleDrive_AppsScript.gs</code>).</li>
-                    <li>تأكد أن <code>SECRET_TOKEN</code> أعلى الكود يطابق رمز الأمان في إعدادات الاتصال، ثم احفظ (<code>Ctrl+S</code>).</li>
+                    <li>تأكد أن <code>SECRET_TOKEN</code> أعلى الكود يطابق رمز الأمان في إعدادات الاتصال. ولعرض الصور والفيديوهات القديمة المحفوظة سابقاً على OneDrive من نفس السكريبت، ضع قيم <code>OD_TENANT_ID</code> و<code>OD_CLIENT_ID</code> و<code>OD_CLIENT_SECRET</code> و<code>OD_REFRESH_TOKEN</code> في <code>CONFIG</code> (اختياري)، ثم احفظ (<code>Ctrl+S</code>).</li>
                     <li>شغّل دالة <b><code>testConnection</code></b> مرة واحدة من أعلى المحرر ووافق على صلاحيات Google Drive وGoogle Sheets.</li>
                     <li>اضغط <b>Deploy &rarr; New deployment &rarr; Web app</b> واختر <b>Execute as: Me</b> و<b>Who has access: Anyone</b> ثم انسخ الرابط المنتهي بـ <code>/exec</code> والصقه هنا واضغط <b>فحص الاتصال والمجلدات</b> ثم <b>حفظ إعدادات الاتصال</b>.</li>
                 </ol>
@@ -26782,7 +26808,7 @@ function copyDriveAppsScriptCode() {
 }
 
 function getDriveAppsScriptSource() {
-    return "// ============================================================================\n// كود Google Apps Script لربط منظومة محطات توشكى V1.6 مع Google Drive\n// يدعم كافة وظائف التطبيق 100%:\n// - رفع صور وفيديوهات البلاغات (رفع مباشر + رفع مجزّأ للملفات الكبيرة)\n// - مجلد خاص لملفات أوامر الشغل PDF (ملف أوامر الشغل PDF) مع طابع وقت لمنع التكرار\n// - سجل بلاغات الأعطال في Google Sheet تلقائياً\n// - صور الفحص، الاستهلاكات، السركي، النتائج، الطوارئ\n// - عرض الصور عبر Base64 (getFileBase64) وروابط المعاينة والتحميل\n// - الحذف الفردي والمجمّع (deleteReportData) والتنظيم (organize)\n// ============================================================================\n\nconst CONFIG = {\n  SECRET_TOKEN: \u0027Asi01014567772\u0027, // نفس رمز الأمان الموجود في إعدادات التطبيق\n  DEFAULT_ROOT_FOLDER_NAME: \u0027منظومة محطات توشكى - Google Drive V1.6\u0027\n};\n\nconst LOG_SHEET_NAME = \u0027سجل بلاغات الأعطال - توشكى\u0027;\nconst FAULTS_FOLDER = \u0027ملف الأعطال\u0027;\nconst CONSUMPTION_FOLDER = \u0027ملف الاستهلاكات\u0027;\nconst SERKI_FOLDER = \u0027ملف السركي\u0027;\nconst RESULTS_FOLDER = \u0027ملف النتائج\u0027;\nconst PHOTOS_FOLDER = \u0027ملف صور الفحص\u0027;\nconst WORK_ORDERS_PDF_FOLDER = \u0027ملف أوامر الشغل PDF\u0027;\nconst CHUNKS_TMP_FOLDER = \u0027_upload_chunks_tmp\u0027;\n\nconst TOP_FOLDER_MAP = {\n  \u0027صور الفحص\u0027: PHOTOS_FOLDER,\n  \u0027نتائج\u0027: RESULTS_FOLDER,\n  \u0027الاستهلاكات\u0027: CONSUMPTION_FOLDER,\n  \u0027ملف السركي\u0027: SERKI_FOLDER,\n  \u0027سركي\u0027: SERKI_FOLDER,\n  \u0027ملف سركي\u0027: SERKI_FOLDER,\n  \u0027أوامر الشغل\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027اوامر الشغل\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027أوامر الشغل PDF\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027اوامر الشغل PDF\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027ملف أوامر الشغل\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027ملف اوامر الشغل\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027ملف أوامر الشغل PDF\u0027: WORK_ORDERS_PDF_FOLDER\n};\n\nconst SHEET_HEADERS = [\n  \u0027رقم البلاغ (ID)\u0027, \u0027التاريخ\u0027, \u0027الوقت\u0027, \u0027المنطقة\u0027, \u0027المحطة\u0027,\n  \u0027المكون / العطل\u0027, \u0027وصف العطل\u0027, \u0027مقدم البلاغ\u0027, \u0027عدد المرفقات\u0027,\n  \u0027رابط مجلد البلاغ\u0027, \u0027روابط الصور والفيديوهات\u0027\n];\n\nfunction getEnv_() {\n  const props = PropertiesService.getScriptProperties().getProperties();\n  return {\n    SECRET_TOKEN: String(props.SECRET_TOKEN || CONFIG.SECRET_TOKEN || \u0027Asi01014567772\u0027).trim(),\n    DEFAULT_ROOT_FOLDER_NAME: String(props.DEFAULT_ROOT_FOLDER_NAME || CONFIG.DEFAULT_ROOT_FOLDER_NAME || \u0027منظومة محطات توشكى - Google Drive V1.6\u0027).trim()\n  };\n}\n\nfunction jsonOut_(obj) {\n  return ContentService\n    .createTextOutput(JSON.stringify(obj))\n    .setMimeType(ContentService.MimeType.JSON);\n}\n\nfunction sanitizeName_(name) {\n  return String(name || \u0027file\u0027)\n    .replace(/[\\\\/:*?\"\u003c\u003e|#%]/g, \u0027-\u0027)\n    .replace(/^\\.+/, \u0027\u0027)\n    .trim() || \u0027file\u0027;\n}\n\nfunction tryShareAnyoneView_(item) {\n  try {\n    item.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);\n  } catch (_) {}\n}\n\nfunction getOrCreateRootFolder_(env, customId) {\n  if (customId) {\n    try {\n      const f = DriveApp.getFolderById(String(customId).trim());\n      if (f \u0026\u0026 !f.isTrashed()) return f;\n    } catch (_) {}\n  }\n  const it = DriveApp.getFoldersByName(env.DEFAULT_ROOT_FOLDER_NAME);\n  while (it.hasNext()) {\n    const f = it.next();\n    if (!f.isTrashed()) return f;\n  }\n  return DriveApp.createFolder(env.DEFAULT_ROOT_FOLDER_NAME);\n}\n\nfunction getOrCreateSubFolder_(parentFolder, name) {\n  const safeName = sanitizeName_(name);\n  const it = parentFolder.getFoldersByName(safeName);\n  while (it.hasNext()) {\n    const f = it.next();\n    if (!f.isTrashed()) return f;\n  }\n  return parentFolder.createFolder(safeName);\n}\n\nfunction findFileInFolder_(folder, fileName) {\n  const it = folder.getFilesByName(fileName);\n  while (it.hasNext()) {\n    const f = it.next();\n    if (!f.isTrashed()) return f;\n  }\n  return null;\n}\n\nfunction isWorkOrderPdf_(body, safeName) {\n  if (body \u0026\u0026 body.category === \u0027work_order_pdf\u0027) return true;\n  const name = String(safeName || (body \u0026\u0026 body.name) || \u0027\u0027);\n  const mime = String((body \u0026\u0026 body.mime) || \u0027\u0027).toLowerCase();\n  return /^work-order-.*\\.pdf$/i.test(name) || (mime === \u0027application/pdf\u0027 \u0026\u0026 /^work-order-/i.test(name));\n}\n\nfunction uniqueWorkOrderPdfName_(safeName) {\n  const stamp = (typeof Utilities !== \u0027undefined\u0027 \u0026\u0026 typeof Utilities.formatDate === \u0027function\u0027)\n    ? Utilities.formatDate(new Date(), \u0027Africa/Cairo\u0027, \u0027HH-mm-ss\u0027)\n    : new Date().toISOString().slice(11, 19).replace(/:/g, \u0027-\u0027);\n  if (/\\.pdf$/i.test(safeName)) {\n    return safeName.replace(/\\.pdf$/i, \u0027_\u0027 + stamp + \u0027.pdf\u0027);\n  }\n  return safeName + \u0027_\u0027 + stamp + \u0027.pdf\u0027;\n}\n\nfunction getOrCreateWorkOrdersPdfFolder_(rootFolder) {\n  return getOrCreateSubFolder_(rootFolder, WORK_ORDERS_PDF_FOLDER);\n}\n\nfunction getOrCreateLogSpreadsheet_(rootFolder) {\n  const existing = findFileInFolder_(rootFolder, LOG_SHEET_NAME);\n  if (existing) {\n    try {\n      return SpreadsheetApp.openById(existing.getId());\n    } catch (_) {}\n  }\n  const ss = SpreadsheetApp.create(LOG_SHEET_NAME);\n  const sheet = ss.getSheets()[0];\n  sheet.setName(\u0027سجل الأعطال\u0027);\n  sheet.setRightToLeft(true);\n  sheet.appendRow(SHEET_HEADERS);\n  sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setFontWeight(\u0027bold\u0027);\n  sheet.setFrozenRows(1);\n  try {\n    const ssFile = DriveApp.getFileById(ss.getId());\n    ssFile.moveTo(rootFolder);\n  } catch (_) {}\n  return ss;\n}\n\nfunction getTargetFolder_(rootFolder, folderId) {\n  if (folderId) {\n    try {\n      const f = DriveApp.getFolderById(String(folderId).trim());\n      if (f \u0026\u0026 !f.isTrashed()) return f;\n    } catch (_) {}\n  }\n  return rootFolder;\n}\n\n// دالة اختبار سريعة من محرر Apps Script لمنح الصلاحيات والتأكد من جاهزية Google Drive\nfunction testConnection() {\n  const env = getEnv_();\n  const root = getOrCreateRootFolder_(env, \u0027\u0027);\n  const wo = getOrCreateWorkOrdersPdfFolder_(root);\n  const ss = getOrCreateLogSpreadsheet_(root);\n  Logger.log(\u0027✅ Google Drive OK! root=\u0027 + root.getName() + \u0027 (\u0027 + root.getId() + \u0027) | woFolder=\u0027 + wo.getName() + \u0027 | sheet=\u0027 + ss.getUrl());\n}\n\nfunction doGet(e) {\n  const env = getEnv_();\n  return jsonOut_({\n    ok: true,\n    status: \u0027Active\u0027,\n    provider: \u0027Google Drive\u0027,\n    bridge: \u0027Google Apps Script\u0027,\n    service: env.DEFAULT_ROOT_FOLDER_NAME,\n    time: new Date().toISOString()\n  });\n}\n\nfunction doPost(e) {\n  try {\n    const env = getEnv_();\n    const raw = (e \u0026\u0026 e.postData \u0026\u0026 e.postData.contents) ? e.postData.contents : \u0027{}\u0027;\n    const body = JSON.parse(raw);\n\n    if (env.SECRET_TOKEN \u0026\u0026 body.token !== env.SECRET_TOKEN) {\n      return jsonOut_({ ok: false, error: \u0027InvalidToken\u0027 });\n    }\n\n    const action = body.action;\n\n    if (action === \u0027getFileBase64\u0027) {\n      const fileId = String(body.fileId || \u0027\u0027).trim();\n      if (!fileId) return jsonOut_({ ok: false, error: \u0027MissingFileId\u0027 });\n      const file = DriveApp.getFileById(fileId);\n      if (file.getSize() \u003e 15 * 1024 * 1024) {\n        return jsonOut_({ ok: false, error: \u0027FileTooLargeForBase64\u0027 });\n      }\n      const blob = file.getBlob();\n      const ct = blob.getContentType() || file.getMimeType() || \u0027image/jpeg\u0027;\n      const b64 = Utilities.base64Encode(blob.getBytes());\n      return jsonOut_({ ok: true, dataUrl: \u0027data:\u0027 + ct + \u0027;base64,\u0027 + b64 });\n    }\n\n    if (action === \u0027getDownloadUrl\u0027) {\n      const fileId = String(body.fileId || \u0027\u0027).trim();\n      if (!fileId) return jsonOut_({ ok: false, error: \u0027MissingFileId\u0027 });\n      const file = DriveApp.getFileById(fileId);\n      return jsonOut_({\n        ok: true,\n        downloadUrl: \u0027https://drive.google.com/uc?export=download\u0026id=\u0027 + encodeURIComponent(fileId),\n        webUrl: file.getUrl(),\n        mime: file.getMimeType() || \u0027application/octet-stream\u0027\n      });\n    }\n\n    if (action === \u0027getPreviewUrl\u0027) {\n      const fileId = String(body.fileId || \u0027\u0027).trim();\n      if (!fileId) return jsonOut_({ ok: false, error: \u0027MissingFileId\u0027 });\n      return jsonOut_({\n        ok: true,\n        previewUrl: \u0027https://drive.google.com/file/d/\u0027 + encodeURIComponent(fileId) + \u0027/preview\u0027\n      });\n    }\n\n    const root = getOrCreateRootFolder_(env, body.rootFolderId);\n\n    if (action === \u0027ping\u0027) {\n      const ss = getOrCreateLogSpreadsheet_(root);\n      const woFolder = getOrCreateWorkOrdersPdfFolder_(root);\n      return jsonOut_({\n        ok: true,\n        provider: \u0027gdrive\u0027,\n        bridge: \u0027google_drive\u0027,\n        folderId: root.getId(),\n        folderUrl: root.getUrl(),\n        sheetUrl: ss.getUrl(),\n        workOrdersFolderId: woFolder.getId(),\n        workOrdersFolderUrl: woFolder.getUrl()\n      });\n    }\n\n    if (action === \u0027ensurePath\u0027) {\n      const parts = (body.path || []).map(function(x) { return String(x || \u0027\u0027).trim(); }).filter(Boolean);\n      let cur = root;\n      if (parts.length) parts[0] = TOP_FOLDER_MAP[parts[0]] || parts[0];\n      for (let i = 0; i \u003c parts.length; i++) {\n        cur = getOrCreateSubFolder_(cur, parts[i]);\n      }\n      tryShareAnyoneView_(cur);\n      return jsonOut_({ ok: true, folderId: cur.getId(), folderUrl: cur.getUrl() });\n    }\n\n    if (action === \u0027init\u0027) {\n      const faultsFolder = getOrCreateSubFolder_(root, FAULTS_FOLDER);\n      const title = body.title || (\u0027بلاغ \u0027 + (body.key || Date.now()));\n      const f = getOrCreateSubFolder_(faultsFolder, title);\n      tryShareAnyoneView_(f);\n      return jsonOut_({ ok: true, folderId: f.getId(), folderUrl: f.getUrl() });\n    }\n\n    if (action === \u0027upload\u0027) {\n      let safeName = sanitizeName_(body.name || \u0027file\u0027);\n      const isWoPdf = isWorkOrderPdf_(body, safeName);\n      const targetFolder = isWoPdf ? getOrCreateWorkOrdersPdfFolder_(root) : getTargetFolder_(root, body.folderId);\n      if (isWoPdf) safeName = uniqueWorkOrderPdfName_(safeName);\n      const bytes = Utilities.base64Decode(body.data || \u0027\u0027);\n      const blob = Utilities.newBlob(bytes, body.mime || \u0027application/octet-stream\u0027, safeName);\n      const file = targetFolder.createFile(blob);\n      tryShareAnyoneView_(file);\n      return jsonOut_({\n        ok: true,\n        fileId: file.getId(),\n        url: file.getUrl(),\n        webUrl: file.getUrl(),\n        folderId: targetFolder.getId(),\n        folderName: isWoPdf ? WORK_ORDERS_PDF_FOLDER : targetFolder.getName()\n      });\n    }\n\n    if (action === \u0027chunk\u0027) {\n      const uploadId = sanitizeName_(body.uploadId || \u0027\u0027);\n      const idx = Number(body.index);\n      if (!uploadId || isNaN(idx) || idx \u003c 0) {\n        return jsonOut_({ ok: false, error: \u0027MissingChunkParams\u0027 });\n      }\n      const tmpFolder = getOrCreateSubFolder_(root, CHUNKS_TMP_FOLDER);\n      const partName = uploadId + \u0027_\u0027 + idx + \u0027.part\u0027;\n      const oldPart = findFileInFolder_(tmpFolder, partName);\n      if (oldPart) { try { oldPart.setTrashed(true); } catch (_) {} }\n      const bytes = Utilities.base64Decode(body.data || \u0027\u0027);\n      tmpFolder.createFile(Utilities.newBlob(bytes, \u0027application/octet-stream\u0027, partName));\n      return jsonOut_({ ok: true, index: idx });\n    }\n\n    if (action === \u0027finish\u0027) {\n      const uploadId = sanitizeName_(body.uploadId || \u0027\u0027);\n      const total = Number(body.total) || 0;\n      if (!uploadId || total \u003c= 0) {\n        return jsonOut_({ ok: false, error: \u0027MissingFinishParams\u0027 });\n      }\n      const tmpFolder = getOrCreateSubFolder_(root, CHUNKS_TMP_FOLDER);\n      const allBytes = [];\n      const partFiles = [];\n      for (let i = 0; i \u003c total; i++) {\n        const pf = findFileInFolder_(tmpFolder, uploadId + \u0027_\u0027 + i + \u0027.part\u0027);\n        if (!pf) return jsonOut_({ ok: false, error: \u0027MissingChunk_\u0027 + i });\n        partFiles.push(pf);\n        const pb = pf.getBlob().getBytes();\n        for (let j = 0; j \u003c pb.length; j++) allBytes.push(pb[j]);\n      }\n      let safeName = sanitizeName_(body.name || \u0027file\u0027);\n      const isWoPdf = isWorkOrderPdf_(body, safeName);\n      const targetFolder = isWoPdf ? getOrCreateWorkOrdersPdfFolder_(root) : getTargetFolder_(root, body.folderId);\n      if (isWoPdf) safeName = uniqueWorkOrderPdfName_(safeName);\n      const blob = Utilities.newBlob(allBytes, body.mime || \u0027application/octet-stream\u0027, safeName);\n      const file = targetFolder.createFile(blob);\n      tryShareAnyoneView_(file);\n      for (let i = 0; i \u003c partFiles.length; i++) {\n        try { partFiles[i].setTrashed(true); } catch (_) {}\n      }\n      return jsonOut_({\n        ok: true,\n        fileId: file.getId(),\n        url: file.getUrl(),\n        webUrl: file.getUrl(),\n        folderId: targetFolder.getId(),\n        folderName: isWoPdf ? WORK_ORDERS_PDF_FOLDER : targetFolder.getName()\n      });\n    }\n\n    if (action === \u0027record\u0027) {\n      const r = body.report || {};\n      let folderUrl = \u0027\u0027;\n      let repFolder = null;\n      if (body.folderId) {\n        try {\n          repFolder = DriveApp.getFolderById(String(body.folderId).trim());\n          folderUrl = repFolder.getUrl();\n        } catch (_) {}\n      }\n      const mediaLinks = (r.media || [])\n        .map(function(m) { return m.url || (m.id ? (\u0027https://drive.google.com/file/d/\u0027 + encodeURIComponent(m.id) + \u0027/view\u0027) : \u0027\u0027); })\n        .filter(Boolean)\n        .join(\u0027\\n\u0027);\n\n      if (repFolder) {\n        const txt = [\n          \u0027رقم البلاغ: \u0027 + (body.key || \u0027\u0027),\n          \u0027التاريخ: \u0027 + (r.date || \u0027\u0027) + \u0027 \u0027 + (r.time || \u0027\u0027),\n          \u0027المنطقة: \u0027 + (r.zone || \u0027\u0027),\n          \u0027المحطة: \u0027 + (r.station || \u0027\u0027),\n          \u0027المكون / العطل: \u0027 + (r.component || \u0027\u0027),\n          \u0027مقدم البلاغ: \u0027 + (r.reporter || \u0027\u0027),\n          \u0027وصف العطل: \u0027 + (r.description || \u0027\u0027),\n          \u0027عدد المرفقات: \u0027 + (r.mediaCount || 0),\n          \u0027روابط المرفقات:\\n\u0027 + mediaLinks\n        ].join(\u0027\\r\\n\u0027);\n        const oldTxt = findFileInFolder_(repFolder, \u0027بيانات_البلاغ.txt\u0027);\n        if (oldTxt) { try { oldTxt.setTrashed(true); } catch (_) {} }\n        repFolder.createFile(\u0027بيانات_البلاغ.txt\u0027, txt, MimeType.PLAIN_TEXT);\n      }\n\n      const ss = getOrCreateLogSpreadsheet_(root);\n      const sheet = ss.getSheets()[0];\n      sheet.appendRow([\n        body.key || \u0027\u0027,\n        r.date || \u0027\u0027,\n        r.time || \u0027\u0027,\n        r.zone || \u0027\u0027,\n        r.station || \u0027\u0027,\n        r.component || \u0027\u0027,\n        r.description || \u0027\u0027,\n        r.reporter || \u0027\u0027,\n        r.mediaCount || 0,\n        folderUrl,\n        mediaLinks\n      ]);\n      return jsonOut_({ ok: true, sheetUrl: ss.getUrl(), folderUrl: folderUrl });\n    }\n\n    if (action === \u0027deleteReportData\u0027) {\n      const folderIds = [];\n      if (Array.isArray(body.folderIds)) folderIds.push.apply(folderIds, body.folderIds);\n      if (body.folderId) folderIds.push(body.folderId);\n\n      const fileIds = Array.isArray(body.fileIds) ? body.fileIds.slice() : [];\n\n      for (let i = 0; i \u003c folderIds.length; i++) {\n        if (!folderIds[i]) continue;\n        try { DriveApp.getFolderById(String(folderIds[i]).trim()).setTrashed(true); } catch (_) {}\n      }\n      for (let i = 0; i \u003c fileIds.length; i++) {\n        if (!fileIds[i]) continue;\n        try { DriveApp.getFileById(String(fileIds[i]).trim()).setTrashed(true); } catch (_) {}\n      }\n\n      const allKeys = Array.isArray(body.keys) ? body.keys.slice() : [];\n      if (body.key) allKeys.push(body.key);\n      if (allKeys.length) {\n        try {\n          const keyMap = {};\n          for (let i = 0; i \u003c allKeys.length; i++) keyMap[String(allKeys[i])] = true;\n          const ss = getOrCreateLogSpreadsheet_(root);\n          const sheet = ss.getSheets()[0];\n          const lastRow = sheet.getLastRow();\n          if (lastRow \u003e 1) {\n            const colA = sheet.getRange(2, 1, lastRow - 1, 1).getValues();\n            for (let rowIdx = colA.length - 1; rowIdx \u003e= 0; rowIdx--) {\n              if (keyMap[String(colA[rowIdx][0] || \u0027\u0027)]) {\n                sheet.deleteRow(rowIdx + 2);\n              }\n            }\n          }\n        } catch (_) {}\n      }\n      return jsonOut_({ ok: true, batch: true });\n    }\n\n    if (action === \u0027organize\u0027) {\n      const dry = body.dryRun !== false;\n      const keep = {};\n      keep[FAULTS_FOLDER] = true;\n      keep[CONSUMPTION_FOLDER] = true;\n      keep[SERKI_FOLDER] = true;\n      keep[RESULTS_FOLDER] = true;\n      keep[PHOTOS_FOLDER] = true;\n      keep[WORK_ORDERS_PDF_FOLDER] = true;\n      keep[CHUNKS_TMP_FOLDER] = true;\n      const plan = { renamed: [], merged: [], movedToFaults: [], movedWorkOrderPdfs: [] };\n\n      const looseWoPdfs = [];\n      const fIt = root.getFiles();\n      while (fIt.hasNext()) {\n        const fl = fIt.next();\n        if (!fl.isTrashed() \u0026\u0026 /^work-order-.*\\.pdf$/i.test(String(fl.getName() || \u0027\u0027))) {\n          looseWoPdfs.push(fl);\n        }\n      }\n      const woFolder = (dry || !looseWoPdfs.length) ? null : getOrCreateWorkOrdersPdfFolder_(root);\n      for (let i = 0; i \u003c looseWoPdfs.length; i++) {\n        plan.movedWorkOrderPdfs.push(looseWoPdfs[i].getName());\n        if (!dry \u0026\u0026 woFolder) looseWoPdfs[i].moveTo(woFolder);\n      }\n\n      const subFolders = [];\n      const dIt = root.getFolders();\n      while (dIt.hasNext()) {\n        const d = dIt.next();\n        if (!d.isTrashed()) subFolders.push(d);\n      }\n      const faultsFolder = dry ? null : getOrCreateSubFolder_(root, FAULTS_FOLDER);\n      for (let i = 0; i \u003c subFolders.length; i++) {\n        const f = subFolders[i];\n        const fName = f.getName();\n        if (keep[fName]) continue;\n        const target = TOP_FOLDER_MAP[fName];\n        if (target) {\n          const existingTarget = subFolders.find(function(x) { return x.getName() === target; });\n          if (existingTarget) {\n            plan.merged.push(fName + \u0027 -\u003e \u0027 + target);\n            if (!dry) {\n              const sf = f.getFiles();\n              while (sf.hasNext()) sf.next().moveTo(existingTarget);\n              const sd = f.getFolders();\n              while (sd.hasNext()) sd.next().moveTo(existingTarget);\n              f.setTrashed(true);\n            }\n          } else {\n            plan.renamed.push(fName + \u0027 -\u003e \u0027 + target);\n            if (!dry) f.setName(target);\n          }\n        } else {\n          plan.movedToFaults.push(fName);\n          if (!dry \u0026\u0026 faultsFolder) f.moveTo(faultsFolder);\n        }\n      }\n      return jsonOut_({ ok: true, dryRun: dry, plan: plan });\n    }\n\n    if (action === \u0027trashEmptyFolders\u0027) {\n      const dry = body.dryRun !== false;\n      const faultsFolder = getOrCreateSubFolder_(root, FAULTS_FOLDER);\n      const found = [];\n      const it = faultsFolder.getFolders();\n      while (it.hasNext()) {\n        const f = it.next();\n        if (f.isTrashed()) continue;\n        if (!f.getFiles().hasNext() \u0026\u0026 !f.getFolders().hasNext()) {\n          found.push({ id: f.getId(), name: f.getName() });\n          if (!dry) f.setTrashed(true);\n        }\n      }\n      return jsonOut_({ ok: true, dryRun: dry, count: found.length, folders: found });\n    }\n\n    return jsonOut_({ ok: false, error: \u0027UnknownAction\u0027 });\n  } catch (err) {\n    return jsonOut_({ ok: false, error: String((err \u0026\u0026 err.message) || err) });\n  }\n}\n";
+    return "// ============================================================================\n// كود Google Apps Script الموحّد لربط منظومة محطات توشكى V1.6 مع Google Drive\n// + دعم قراءة/عرض/تحميل/حذف البيانات القديمة المحفوظة سابقاً على OneDrive من نفس السكريبت\n//\n// - جميع الملفات الجديدة تُرفع وتُحفظ دائماً على Google Drive (مع سجل Google Sheet ومجلد ملف أوامر الشغل PDF).\n// - أي ملف قديم معرّفه من OneDrive (يبدأ بـ 01...) يُعرض ويُحمَّل تلقائياً من OneDrive عبر نفس الرابط.\n// ============================================================================\n\nconst CONFIG = {\n  SECRET_TOKEN: \u0027Asi01014567772\u0027, // نفس رمز الأمان الموجود في إعدادات التطبيق\n  DEFAULT_ROOT_FOLDER_NAME: \u0027منظومة محطات توشكى - Google Drive V1.6\u0027,\n\n  // ===== اختياري: لعرض البيانات القديمة المحفوظة سابقاً على OneDrive من نفس السكريبت =====\n  // املأ هذه القيم الأربعة بنفس قيم OneDrive السابقة لعرض الصور والفيديوهات القديمة تلقائياً\n  // (واتركها فارغة إذا لم تعد بحاجة لبيانات OneDrive القديمة)\n  OD_TENANT_ID: \u0027\u0027,\n  OD_CLIENT_ID: \u0027\u0027,\n  OD_CLIENT_SECRET: \u0027\u0027,\n  OD_REFRESH_TOKEN: \u0027\u0027,\n  OD_ONEDRIVE_USER: \u0027\u0027\n};\n\nconst LOG_SHEET_NAME = \u0027سجل بلاغات الأعطال - توشكى\u0027;\nconst FAULTS_FOLDER = \u0027ملف الأعطال\u0027;\nconst CONSUMPTION_FOLDER = \u0027ملف الاستهلاكات\u0027;\nconst SERKI_FOLDER = \u0027ملف السركي\u0027;\nconst RESULTS_FOLDER = \u0027ملف النتائج\u0027;\nconst PHOTOS_FOLDER = \u0027ملف صور الفحص\u0027;\nconst WORK_ORDERS_PDF_FOLDER = \u0027ملف أوامر الشغل PDF\u0027;\nconst CHUNKS_TMP_FOLDER = \u0027_upload_chunks_tmp\u0027;\n\nconst TOP_FOLDER_MAP = {\n  \u0027صور الفحص\u0027: PHOTOS_FOLDER,\n  \u0027نتائج\u0027: RESULTS_FOLDER,\n  \u0027الاستهلاكات\u0027: CONSUMPTION_FOLDER,\n  \u0027ملف السركي\u0027: SERKI_FOLDER,\n  \u0027سركي\u0027: SERKI_FOLDER,\n  \u0027ملف سركي\u0027: SERKI_FOLDER,\n  \u0027أوامر الشغل\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027اوامر الشغل\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027أوامر الشغل PDF\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027اوامر الشغل PDF\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027ملف أوامر الشغل\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027ملف اوامر الشغل\u0027: WORK_ORDERS_PDF_FOLDER,\n  \u0027ملف أوامر الشغل PDF\u0027: WORK_ORDERS_PDF_FOLDER\n};\n\nconst SHEET_HEADERS = [\n  \u0027رقم البلاغ (ID)\u0027, \u0027التاريخ\u0027, \u0027الوقت\u0027, \u0027المنطقة\u0027, \u0027المحطة\u0027,\n  \u0027المكون / العطل\u0027, \u0027وصف العطل\u0027, \u0027مقدم البلاغ\u0027, \u0027عدد المرفقات\u0027,\n  \u0027رابط مجلد البلاغ\u0027, \u0027روابط الصور والفيديوهات\u0027\n];\n\nfunction cleanAscii_(v) {\n  return String(v == null ? \u0027\u0027 : v).replace(/[^\\x21-\\x7E]/g, \u0027\u0027);\n}\n\nfunction getEnv_() {\n  const props = PropertiesService.getScriptProperties().getProperties();\n  const cfgRt = cleanAscii_(CONFIG.OD_REFRESH_TOKEN);\n  const propRt = cleanAscii_(props.OD_REFRESH_TOKEN || props.REFRESH_TOKEN);\n  const propBase = cleanAscii_(props.OD_REFRESH_TOKEN_BASE || props.REFRESH_TOKEN_BASE);\n  const effectiveRt = cfgRt ? (propRt \u0026\u0026 propBase === cfgRt ? propRt : cfgRt) : propRt;\n  return {\n    SECRET_TOKEN: String(props.SECRET_TOKEN || CONFIG.SECRET_TOKEN || \u0027Asi01014567772\u0027).trim(),\n    DEFAULT_ROOT_FOLDER_NAME: String(props.DEFAULT_ROOT_FOLDER_NAME || CONFIG.DEFAULT_ROOT_FOLDER_NAME || \u0027منظومة محطات توشكى - Google Drive V1.6\u0027).trim(),\n    OD_TENANT_ID: cleanAscii_(props.OD_TENANT_ID || props.TENANT_ID || CONFIG.OD_TENANT_ID),\n    OD_CLIENT_ID: cleanAscii_(props.OD_CLIENT_ID || props.CLIENT_ID || CONFIG.OD_CLIENT_ID),\n    OD_CLIENT_SECRET: cleanAscii_(props.OD_CLIENT_SECRET || props.CLIENT_SECRET || CONFIG.OD_CLIENT_SECRET),\n    OD_REFRESH_TOKEN: effectiveRt,\n    OD_REFRESH_TOKEN_BASE: cfgRt,\n    OD_ONEDRIVE_USER: String(props.OD_ONEDRIVE_USER || props.ONEDRIVE_USER || CONFIG.OD_ONEDRIVE_USER || \u0027\u0027).trim()\n  };\n}\n\nfunction isLegacyOneDriveId_(fileId) {\n  const s = String(fileId || \u0027\u0027).trim();\n  return /^01[A-Z0-9]{20,}$/.test(s) || /^[A-F0-9]+!\\d+$/i.test(s);\n}\n\nfunction hasOneDriveConfig_(env) {\n  return !!(env.OD_TENANT_ID \u0026\u0026 env.OD_CLIENT_ID \u0026\u0026 env.OD_CLIENT_SECRET \u0026\u0026 (env.OD_REFRESH_TOKEN || env.OD_ONEDRIVE_USER));\n}\n\nfunction formEncode_(obj) {\n  return Object.keys(obj)\n    .map(function(k) { return encodeURIComponent(k) + \u0027=\u0027 + encodeURIComponent(obj[k] == null ? \u0027\u0027 : String(obj[k])); })\n    .join(\u0027\u0026\u0027);\n}\n\nfunction getHeaderIgnoreCase_(headers, name) {\n  if (!headers) return \u0027\u0027;\n  const target = String(name || \u0027\u0027).toLowerCase();\n  const keys = Object.keys(headers);\n  for (let i = 0; i \u003c keys.length; i++) {\n    if (String(keys[i]).toLowerCase() === target) return headers[keys[i]] || \u0027\u0027;\n  }\n  return \u0027\u0027;\n}\n\nfunction odGetAccessToken_(env) {\n  if (!hasOneDriveConfig_(env)) throw new Error(\u0027MissingLegacyOneDriveConfig\u0027);\n  const cache = CacheService.getScriptCache();\n  const cached = cache.get(\u0027ms_graph_access_token\u0027);\n  if (cached) return cached;\n\n  const url = \u0027https://login.microsoftonline.com/\u0027 + encodeURIComponent(env.OD_TENANT_ID) + \u0027/oauth2/v2.0/token\u0027;\n  const payload = {\n    client_id: env.OD_CLIENT_ID,\n    client_secret: env.OD_CLIENT_SECRET\n  };\n  if (env.OD_REFRESH_TOKEN) {\n    payload.grant_type = \u0027refresh_token\u0027;\n    payload.refresh_token = env.OD_REFRESH_TOKEN;\n    payload.scope = \u0027offline_access Files.ReadWrite User.Read\u0027;\n  } else {\n    payload.grant_type = \u0027client_credentials\u0027;\n    payload.scope = \u0027https://graph.microsoft.com/.default\u0027;\n  }\n\n  const res = UrlFetchApp.fetch(url, {\n    method: \u0027post\u0027,\n    contentType: \u0027application/x-www-form-urlencoded\u0027,\n    payload: formEncode_(payload),\n    muteHttpExceptions: true\n  });\n  const code = res.getResponseCode();\n  const data = JSON.parse(res.getContentText() || \u0027{}\u0027);\n  if (code \u003c 200 || code \u003e= 300 || !data.access_token) {\n    throw new Error(\u0027OneDriveAuthError: \u0027 + (data.error_description || data.error || code));\n  }\n\n  if (data.refresh_token \u0026\u0026 data.refresh_token !== env.OD_REFRESH_TOKEN) {\n    try {\n      const sp = PropertiesService.getScriptProperties();\n      sp.setProperty(\u0027OD_REFRESH_TOKEN\u0027, data.refresh_token);\n      if (env.OD_REFRESH_TOKEN_BASE) sp.setProperty(\u0027OD_REFRESH_TOKEN_BASE\u0027, env.OD_REFRESH_TOKEN_BASE);\n    } catch (_) {}\n  }\n\n  const ttl = Math.max(60, Math.min(3300, (Number(data.expires_in) || 3599) - 120));\n  cache.put(\u0027ms_graph_access_token\u0027, data.access_token, ttl);\n  return data.access_token;\n}\n\nfunction odDriveBase_(env) {\n  if (env.OD_REFRESH_TOKEN) return \u0027https://graph.microsoft.com/v1.0/me/drive\u0027;\n  return \u0027https://graph.microsoft.com/v1.0/users/\u0027 + encodeURIComponent(env.OD_ONEDRIVE_USER) + \u0027/drive\u0027;\n}\n\nfunction odGraphFetch_(env, path, options) {\n  const opts = options || {};\n  const token = odGetAccessToken_(env);\n  const url = path.indexOf(\u0027https://\u0027) === 0 ? path : (odDriveBase_(env) + path);\n  const headers = Object.assign({ Authorization: \u0027Bearer \u0027 + token }, opts.headers || {});\n  const fetchOpts = {\n    method: (opts.method || \u0027get\u0027).toLowerCase(),\n    headers: headers,\n    muteHttpExceptions: true\n  };\n  if (opts.followRedirects === false) fetchOpts.followRedirects = false;\n  if (opts.contentType) fetchOpts.contentType = opts.contentType;\n  if (opts.payload !== undefined) fetchOpts.payload = opts.payload;\n  return UrlFetchApp.fetch(url, fetchOpts);\n}\n\nfunction odGraphJson_(env, path, options) {\n  const res = odGraphFetch_(env, path, options);\n  const code = res.getResponseCode();\n  if (code === 204) return null;\n  const text = res.getContentText() || \u0027\u0027;\n  let data = null;\n  try { data = text ? JSON.parse(text) : null; } catch (_) { data = { raw: text }; }\n  if (code \u003c 200 || code \u003e= 300) {\n    const msg = (data \u0026\u0026 data.error \u0026\u0026 data.error.message) || text || (\u0027HTTP \u0027 + code);\n    throw new Error(\u0027OneDriveGraphError (\u0027 + code + \u0027): \u0027 + msg);\n  }\n  return data;\n}\n\nfunction odDownloadItemResponse_(env, itemId, itemObj) {\n  const item = itemObj || odGraphJson_(env, \u0027/items/\u0027 + encodeURIComponent(itemId));\n  const dlUrl = item \u0026\u0026 item[\u0027@microsoft.graph.downloadUrl\u0027];\n  if (dlUrl) {\n    const directRes = UrlFetchApp.fetch(dlUrl, { method: \u0027get\u0027, muteHttpExceptions: true });\n    const dCode = directRes.getResponseCode();\n    if (dCode \u003e= 200 \u0026\u0026 dCode \u003c 300) return directRes;\n  }\n  const res = odGraphFetch_(env, \u0027/items/\u0027 + encodeURIComponent(itemId) + \u0027/content\u0027, { followRedirects: false });\n  const code = res.getResponseCode();\n  if (code \u003e= 300 \u0026\u0026 code \u003c 400) {\n    const loc = getHeaderIgnoreCase_(res.getHeaders(), \u0027location\u0027);\n    if (loc) return UrlFetchApp.fetch(loc, { method: \u0027get\u0027, muteHttpExceptions: true });\n  }\n  return res;\n}\n\nfunction jsonOut_(obj) {\n  return ContentService\n    .createTextOutput(JSON.stringify(obj))\n    .setMimeType(ContentService.MimeType.JSON);\n}\n\nfunction sanitizeName_(name) {\n  return String(name || \u0027file\u0027)\n    .replace(/[\\\\/:*?\"\u003c\u003e|#%]/g, \u0027-\u0027)\n    .replace(/^\\.+/, \u0027\u0027)\n    .trim() || \u0027file\u0027;\n}\n\nfunction tryShareAnyoneView_(item) {\n  try {\n    item.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);\n  } catch (_) {}\n}\n\nfunction getOrCreateRootFolder_(env, customId) {\n  if (customId \u0026\u0026 !isLegacyOneDriveId_(customId)) {\n    try {\n      const f = DriveApp.getFolderById(String(customId).trim());\n      if (f \u0026\u0026 !f.isTrashed()) return f;\n    } catch (_) {}\n  }\n  const it = DriveApp.getFoldersByName(env.DEFAULT_ROOT_FOLDER_NAME);\n  while (it.hasNext()) {\n    const f = it.next();\n    if (!f.isTrashed()) return f;\n  }\n  return DriveApp.createFolder(env.DEFAULT_ROOT_FOLDER_NAME);\n}\n\nfunction getOrCreateSubFolder_(parentFolder, name) {\n  const safeName = sanitizeName_(name);\n  const it = parentFolder.getFoldersByName(safeName);\n  while (it.hasNext()) {\n    const f = it.next();\n    if (!f.isTrashed()) return f;\n  }\n  return parentFolder.createFolder(safeName);\n}\n\nfunction findFileInFolder_(folder, fileName) {\n  const it = folder.getFilesByName(fileName);\n  while (it.hasNext()) {\n    const f = it.next();\n    if (!f.isTrashed()) return f;\n  }\n  return null;\n}\n\nfunction isWorkOrderPdf_(body, safeName) {\n  if (body \u0026\u0026 body.category === \u0027work_order_pdf\u0027) return true;\n  const name = String(safeName || (body \u0026\u0026 body.name) || \u0027\u0027);\n  const mime = String((body \u0026\u0026 body.mime) || \u0027\u0027).toLowerCase();\n  return /^work-order-.*\\.pdf$/i.test(name) || (mime === \u0027application/pdf\u0027 \u0026\u0026 /^work-order-/i.test(name));\n}\n\nfunction uniqueWorkOrderPdfName_(safeName) {\n  const stamp = (typeof Utilities !== \u0027undefined\u0027 \u0026\u0026 typeof Utilities.formatDate === \u0027function\u0027)\n    ? Utilities.formatDate(new Date(), \u0027Africa/Cairo\u0027, \u0027HH-mm-ss\u0027)\n    : new Date().toISOString().slice(11, 19).replace(/:/g, \u0027-\u0027);\n  if (/\\.pdf$/i.test(safeName)) {\n    return safeName.replace(/\\.pdf$/i, \u0027_\u0027 + stamp + \u0027.pdf\u0027);\n  }\n  return safeName + \u0027_\u0027 + stamp + \u0027.pdf\u0027;\n}\n\nfunction getOrCreateWorkOrdersPdfFolder_(rootFolder) {\n  return getOrCreateSubFolder_(rootFolder, WORK_ORDERS_PDF_FOLDER);\n}\n\nfunction getOrCreateLogSpreadsheet_(rootFolder) {\n  const existing = findFileInFolder_(rootFolder, LOG_SHEET_NAME);\n  if (existing) {\n    try {\n      return SpreadsheetApp.openById(existing.getId());\n    } catch (_) {}\n  }\n  const ss = SpreadsheetApp.create(LOG_SHEET_NAME);\n  const sheet = ss.getSheets()[0];\n  sheet.setName(\u0027سجل الأعطال\u0027);\n  sheet.setRightToLeft(true);\n  sheet.appendRow(SHEET_HEADERS);\n  sheet.getRange(1, 1, 1, SHEET_HEADERS.length).setFontWeight(\u0027bold\u0027);\n  sheet.setFrozenRows(1);\n  try {\n    const ssFile = DriveApp.getFileById(ss.getId());\n    ssFile.moveTo(rootFolder);\n  } catch (_) {}\n  return ss;\n}\n\nfunction getTargetFolder_(rootFolder, folderId) {\n  if (folderId \u0026\u0026 !isLegacyOneDriveId_(folderId)) {\n    try {\n      const f = DriveApp.getFolderById(String(folderId).trim());\n      if (f \u0026\u0026 !f.isTrashed()) return f;\n    } catch (_) {}\n  }\n  return rootFolder;\n}\n\n// دالة اختبار سريعة من محرر Apps Script لمنح الصلاحيات والتأكد من جاهزية Google Drive (+ أرشيف OneDrive القديم إن كان مضبوطاً)\nfunction testConnection() {\n  const env = getEnv_();\n  const root = getOrCreateRootFolder_(env, \u0027\u0027);\n  const wo = getOrCreateWorkOrdersPdfFolder_(root);\n  const ss = getOrCreateLogSpreadsheet_(root);\n  let odStatus = \u0027not_configured\u0027;\n  if (hasOneDriveConfig_(env)) {\n    CacheService.getScriptCache().remove(\u0027ms_graph_access_token\u0027);\n    const tok = odGetAccessToken_(env);\n    odStatus = \u0027OK (tokenLen=\u0027 + tok.length + \u0027)\u0027;\n  }\n  Logger.log(\u0027✅ Google Drive OK! root=\u0027 + root.getName() + \u0027 (\u0027 + root.getId() + \u0027) | woFolder=\u0027 + wo.getName() + \u0027 | sheet=\u0027 + ss.getUrl() + \u0027 | legacyOneDrive=\u0027 + odStatus);\n}\n\nfunction doGet(e) {\n  const env = getEnv_();\n  return jsonOut_({\n    ok: true,\n    status: \u0027Active\u0027,\n    provider: \u0027Google Drive\u0027,\n    legacyOneDriveConfigured: hasOneDriveConfig_(env),\n    bridge: \u0027Google Apps Script\u0027,\n    service: env.DEFAULT_ROOT_FOLDER_NAME,\n    time: new Date().toISOString()\n  });\n}\n\nfunction doPost(e) {\n  try {\n    const env = getEnv_();\n    const raw = (e \u0026\u0026 e.postData \u0026\u0026 e.postData.contents) ? e.postData.contents : \u0027{}\u0027;\n    const body = JSON.parse(raw);\n\n    if (env.SECRET_TOKEN \u0026\u0026 body.token !== env.SECRET_TOKEN) {\n      return jsonOut_({ ok: false, error: \u0027InvalidToken\u0027 });\n    }\n\n    const action = body.action;\n\n    // ===== قراءة وعرض وتحميل الملفات (يدعم تلقائياً Google Drive + ملفات OneDrive القديمة من نفس السكريبت) =====\n    if (action === \u0027getFileBase64\u0027) {\n      const fileId = String(body.fileId || \u0027\u0027).trim();\n      if (!fileId) return jsonOut_({ ok: false, error: \u0027MissingFileId\u0027 });\n      if (isLegacyOneDriveId_(fileId)) {\n        const item = odGraphJson_(env, \u0027/items/\u0027 + encodeURIComponent(fileId));\n        if (item \u0026\u0026 item.size \u0026\u0026 Number(item.size) \u003e 15 * 1024 * 1024) {\n          return jsonOut_({ ok: false, error: \u0027FileTooLargeForBase64\u0027 });\n        }\n        const res = odDownloadItemResponse_(env, fileId, item);\n        const code = res.getResponseCode();\n        if (code \u003c 200 || code \u003e= 300) throw new Error(\u0027OneDriveDownloadError (\u0027 + code + \u0027)\u0027);\n        const ct = (item \u0026\u0026 item.file \u0026\u0026 item.file.mimeType) || getHeaderIgnoreCase_(res.getHeaders(), \u0027content-type\u0027) || \u0027image/jpeg\u0027;\n        const b64 = Utilities.base64Encode(res.getContent());\n        return jsonOut_({ ok: true, dataUrl: \u0027data:\u0027 + ct + \u0027;base64,\u0027 + b64 });\n      }\n      const file = DriveApp.getFileById(fileId);\n      if (file.getSize() \u003e 15 * 1024 * 1024) {\n        return jsonOut_({ ok: false, error: \u0027FileTooLargeForBase64\u0027 });\n      }\n      const blob = file.getBlob();\n      const ct = blob.getContentType() || file.getMimeType() || \u0027image/jpeg\u0027;\n      const b64 = Utilities.base64Encode(blob.getBytes());\n      return jsonOut_({ ok: true, dataUrl: \u0027data:\u0027 + ct + \u0027;base64,\u0027 + b64 });\n    }\n\n    if (action === \u0027getDownloadUrl\u0027) {\n      const fileId = String(body.fileId || \u0027\u0027).trim();\n      if (!fileId) return jsonOut_({ ok: false, error: \u0027MissingFileId\u0027 });\n      if (isLegacyOneDriveId_(fileId)) {\n        const item = odGraphJson_(env, \u0027/items/\u0027 + encodeURIComponent(fileId));\n        return jsonOut_({\n          ok: true,\n          downloadUrl: item[\u0027@microsoft.graph.downloadUrl\u0027] || \u0027\u0027,\n          webUrl: item.webUrl || \u0027\u0027,\n          mime: (item.file \u0026\u0026 item.file.mimeType) || \u0027application/octet-stream\u0027\n        });\n      }\n      const file = DriveApp.getFileById(fileId);\n      return jsonOut_({\n        ok: true,\n        downloadUrl: \u0027https://drive.google.com/uc?export=download\u0026id=\u0027 + encodeURIComponent(fileId),\n        webUrl: file.getUrl(),\n        mime: file.getMimeType() || \u0027application/octet-stream\u0027\n      });\n    }\n\n    if (action === \u0027getPreviewUrl\u0027) {\n      const fileId = String(body.fileId || \u0027\u0027).trim();\n      if (!fileId) return jsonOut_({ ok: false, error: \u0027MissingFileId\u0027 });\n      if (isLegacyOneDriveId_(fileId)) {\n        const prev = odGraphJson_(env, \u0027/items/\u0027 + encodeURIComponent(fileId) + \u0027/preview\u0027, {\n          method: \u0027post\u0027,\n          contentType: \u0027application/json\u0027,\n          payload: \u0027{}\u0027\n        });\n        return jsonOut_({ ok: true, previewUrl: (prev \u0026\u0026 prev.getUrl) || \u0027\u0027 });\n      }\n      return jsonOut_({\n        ok: true,\n        previewUrl: \u0027https://drive.google.com/file/d/\u0027 + encodeURIComponent(fileId) + \u0027/preview\u0027\n      });\n    }\n\n    // ===== كافة عمليات الكتابة والرفع والتنظيم تعمل على Google Drive =====\n    const root = getOrCreateRootFolder_(env, body.rootFolderId);\n\n    if (action === \u0027ping\u0027) {\n      const ss = getOrCreateLogSpreadsheet_(root);\n      const woFolder = getOrCreateWorkOrdersPdfFolder_(root);\n      let legacyOneDrive = \u0027off\u0027;\n      let legacyOneDriveError = \u0027\u0027;\n      if (hasOneDriveConfig_(env)) {\n        try {\n          odGetAccessToken_(env);\n          legacyOneDrive = \u0027ok\u0027;\n        } catch (odErr) {\n          legacyOneDrive = \u0027error\u0027;\n          legacyOneDriveError = String((odErr \u0026\u0026 odErr.message) || odErr);\n        }\n      }\n      return jsonOut_({\n        ok: true,\n        provider: \u0027gdrive\u0027,\n        bridge: \u0027google_drive\u0027,\n        legacyOneDrive: legacyOneDrive,\n        legacyOneDriveError: legacyOneDriveError,\n        folderId: root.getId(),\n        folderUrl: root.getUrl(),\n        sheetUrl: ss.getUrl(),\n        workOrdersFolderId: woFolder.getId(),\n        workOrdersFolderUrl: woFolder.getUrl()\n      });\n    }\n\n    if (action === \u0027ensurePath\u0027) {\n      const parts = (body.path || []).map(function(x) { return String(x || \u0027\u0027).trim(); }).filter(Boolean);\n      let cur = root;\n      if (parts.length) parts[0] = TOP_FOLDER_MAP[parts[0]] || parts[0];\n      for (let i = 0; i \u003c parts.length; i++) {\n        cur = getOrCreateSubFolder_(cur, parts[i]);\n      }\n      tryShareAnyoneView_(cur);\n      return jsonOut_({ ok: true, folderId: cur.getId(), folderUrl: cur.getUrl() });\n    }\n\n    if (action === \u0027init\u0027) {\n      const faultsFolder = getOrCreateSubFolder_(root, FAULTS_FOLDER);\n      const title = body.title || (\u0027بلاغ \u0027 + (body.key || Date.now()));\n      const f = getOrCreateSubFolder_(faultsFolder, title);\n      tryShareAnyoneView_(f);\n      return jsonOut_({ ok: true, folderId: f.getId(), folderUrl: f.getUrl() });\n    }\n\n    if (action === \u0027upload\u0027) {\n      let safeName = sanitizeName_(body.name || \u0027file\u0027);\n      const isWoPdf = isWorkOrderPdf_(body, safeName);\n      const targetFolder = isWoPdf ? getOrCreateWorkOrdersPdfFolder_(root) : getTargetFolder_(root, body.folderId);\n      if (isWoPdf) safeName = uniqueWorkOrderPdfName_(safeName);\n      const bytes = Utilities.base64Decode(body.data || \u0027\u0027);\n      const blob = Utilities.newBlob(bytes, body.mime || \u0027application/octet-stream\u0027, safeName);\n      const file = targetFolder.createFile(blob);\n      tryShareAnyoneView_(file);\n      return jsonOut_({\n        ok: true,\n        fileId: file.getId(),\n        url: file.getUrl(),\n        webUrl: file.getUrl(),\n        folderId: targetFolder.getId(),\n        folderName: isWoPdf ? WORK_ORDERS_PDF_FOLDER : targetFolder.getName()\n      });\n    }\n\n    if (action === \u0027chunk\u0027) {\n      const uploadId = sanitizeName_(body.uploadId || \u0027\u0027);\n      const idx = Number(body.index);\n      if (!uploadId || isNaN(idx) || idx \u003c 0) {\n        return jsonOut_({ ok: false, error: \u0027MissingChunkParams\u0027 });\n      }\n      const tmpFolder = getOrCreateSubFolder_(root, CHUNKS_TMP_FOLDER);\n      const partName = uploadId + \u0027_\u0027 + idx + \u0027.part\u0027;\n      const oldPart = findFileInFolder_(tmpFolder, partName);\n      if (oldPart) { try { oldPart.setTrashed(true); } catch (_) {} }\n      const bytes = Utilities.base64Decode(body.data || \u0027\u0027);\n      tmpFolder.createFile(Utilities.newBlob(bytes, \u0027application/octet-stream\u0027, partName));\n      return jsonOut_({ ok: true, index: idx });\n    }\n\n    if (action === \u0027finish\u0027) {\n      const uploadId = sanitizeName_(body.uploadId || \u0027\u0027);\n      const total = Number(body.total) || 0;\n      if (!uploadId || total \u003c= 0) {\n        return jsonOut_({ ok: false, error: \u0027MissingFinishParams\u0027 });\n      }\n      const tmpFolder = getOrCreateSubFolder_(root, CHUNKS_TMP_FOLDER);\n      const allBytes = [];\n      const partFiles = [];\n      for (let i = 0; i \u003c total; i++) {\n        const pf = findFileInFolder_(tmpFolder, uploadId + \u0027_\u0027 + i + \u0027.part\u0027);\n        if (!pf) return jsonOut_({ ok: false, error: \u0027MissingChunk_\u0027 + i });\n        partFiles.push(pf);\n        const pb = pf.getBlob().getBytes();\n        for (let j = 0; j \u003c pb.length; j++) allBytes.push(pb[j]);\n      }\n      let safeName = sanitizeName_(body.name || \u0027file\u0027);\n      const isWoPdf = isWorkOrderPdf_(body, safeName);\n      const targetFolder = isWoPdf ? getOrCreateWorkOrdersPdfFolder_(root) : getTargetFolder_(root, body.folderId);\n      if (isWoPdf) safeName = uniqueWorkOrderPdfName_(safeName);\n      const blob = Utilities.newBlob(allBytes, body.mime || \u0027application/octet-stream\u0027, safeName);\n      const file = targetFolder.createFile(blob);\n      tryShareAnyoneView_(file);\n      for (let i = 0; i \u003c partFiles.length; i++) {\n        try { partFiles[i].setTrashed(true); } catch (_) {}\n      }\n      return jsonOut_({\n        ok: true,\n        fileId: file.getId(),\n        url: file.getUrl(),\n        webUrl: file.getUrl(),\n        folderId: targetFolder.getId(),\n        folderName: isWoPdf ? WORK_ORDERS_PDF_FOLDER : targetFolder.getName()\n      });\n    }\n\n    if (action === \u0027record\u0027) {\n      const r = body.report || {};\n      let folderUrl = \u0027\u0027;\n      let repFolder = null;\n      if (body.folderId \u0026\u0026 !isLegacyOneDriveId_(body.folderId)) {\n        try {\n          repFolder = DriveApp.getFolderById(String(body.folderId).trim());\n          folderUrl = repFolder.getUrl();\n        } catch (_) {}\n      }\n      const mediaLinks = (r.media || [])\n        .map(function(m) { return m.url || (m.id ? (\u0027https://drive.google.com/file/d/\u0027 + encodeURIComponent(m.id) + \u0027/view\u0027) : \u0027\u0027); })\n        .filter(Boolean)\n        .join(\u0027\\n\u0027);\n\n      if (repFolder) {\n        const txt = [\n          \u0027رقم البلاغ: \u0027 + (body.key || \u0027\u0027),\n          \u0027التاريخ: \u0027 + (r.date || \u0027\u0027) + \u0027 \u0027 + (r.time || \u0027\u0027),\n          \u0027المنطقة: \u0027 + (r.zone || \u0027\u0027),\n          \u0027المحطة: \u0027 + (r.station || \u0027\u0027),\n          \u0027المكون / العطل: \u0027 + (r.component || \u0027\u0027),\n          \u0027مقدم البلاغ: \u0027 + (r.reporter || \u0027\u0027),\n          \u0027وصف العطل: \u0027 + (r.description || \u0027\u0027),\n          \u0027عدد المرفقات: \u0027 + (r.mediaCount || 0),\n          \u0027روابط المرفقات:\\n\u0027 + mediaLinks\n        ].join(\u0027\\r\\n\u0027);\n        const oldTxt = findFileInFolder_(repFolder, \u0027بيانات_البلاغ.txt\u0027);\n        if (oldTxt) { try { oldTxt.setTrashed(true); } catch (_) {} }\n        repFolder.createFile(\u0027بيانات_البلاغ.txt\u0027, txt, MimeType.PLAIN_TEXT);\n      }\n\n      const ss = getOrCreateLogSpreadsheet_(root);\n      const sheet = ss.getSheets()[0];\n      sheet.appendRow([\n        body.key || \u0027\u0027,\n        r.date || \u0027\u0027,\n        r.time || \u0027\u0027,\n        r.zone || \u0027\u0027,\n        r.station || \u0027\u0027,\n        r.component || \u0027\u0027,\n        r.description || \u0027\u0027,\n        r.reporter || \u0027\u0027,\n        r.mediaCount || 0,\n        folderUrl,\n        mediaLinks\n      ]);\n      return jsonOut_({ ok: true, sheetUrl: ss.getUrl(), folderUrl: folderUrl });\n    }\n\n    if (action === \u0027deleteReportData\u0027) {\n      const folderIds = [];\n      if (Array.isArray(body.folderIds)) folderIds.push.apply(folderIds, body.folderIds);\n      if (body.folderId) folderIds.push(body.folderId);\n\n      const fileIds = Array.isArray(body.fileIds) ? body.fileIds.slice() : [];\n      const odOk = hasOneDriveConfig_(env);\n\n      for (let i = 0; i \u003c folderIds.length; i++) {\n        const id = String(folderIds[i] || \u0027\u0027).trim();\n        if (!id) continue;\n        if (isLegacyOneDriveId_(id)) {\n          if (odOk) { try { odGraphFetch_(env, \u0027/items/\u0027 + encodeURIComponent(id), { method: \u0027delete\u0027 }); } catch (_) {} }\n        } else {\n          try { DriveApp.getFolderById(id).setTrashed(true); } catch (_) {}\n        }\n      }\n      for (let i = 0; i \u003c fileIds.length; i++) {\n        const id = String(fileIds[i] || \u0027\u0027).trim();\n        if (!id) continue;\n        if (isLegacyOneDriveId_(id)) {\n          if (odOk) { try { odGraphFetch_(env, \u0027/items/\u0027 + encodeURIComponent(id), { method: \u0027delete\u0027 }); } catch (_) {} }\n        } else {\n          try { DriveApp.getFileById(id).setTrashed(true); } catch (_) {}\n        }\n      }\n\n      const allKeys = Array.isArray(body.keys) ? body.keys.slice() : [];\n      if (body.key) allKeys.push(body.key);\n      if (allKeys.length) {\n        try {\n          const keyMap = {};\n          for (let i = 0; i \u003c allKeys.length; i++) keyMap[String(allKeys[i])] = true;\n          const ss = getOrCreateLogSpreadsheet_(root);\n          const sheet = ss.getSheets()[0];\n          const lastRow = sheet.getLastRow();\n          if (lastRow \u003e 1) {\n            const colA = sheet.getRange(2, 1, lastRow - 1, 1).getValues();\n            for (let rowIdx = colA.length - 1; rowIdx \u003e= 0; rowIdx--) {\n              if (keyMap[String(colA[rowIdx][0] || \u0027\u0027)]) {\n                sheet.deleteRow(rowIdx + 2);\n              }\n            }\n          }\n        } catch (_) {}\n      }\n      return jsonOut_({ ok: true, batch: true });\n    }\n\n    if (action === \u0027organize\u0027) {\n      const dry = body.dryRun !== false;\n      const keep = {};\n      keep[FAULTS_FOLDER] = true;\n      keep[CONSUMPTION_FOLDER] = true;\n      keep[SERKI_FOLDER] = true;\n      keep[RESULTS_FOLDER] = true;\n      keep[PHOTOS_FOLDER] = true;\n      keep[WORK_ORDERS_PDF_FOLDER] = true;\n      keep[CHUNKS_TMP_FOLDER] = true;\n      const plan = { renamed: [], merged: [], movedToFaults: [], movedWorkOrderPdfs: [] };\n\n      const looseWoPdfs = [];\n      const fIt = root.getFiles();\n      while (fIt.hasNext()) {\n        const fl = fIt.next();\n        if (!fl.isTrashed() \u0026\u0026 /^work-order-.*\\.pdf$/i.test(String(fl.getName() || \u0027\u0027))) {\n          looseWoPdfs.push(fl);\n        }\n      }\n      const woFolder = (dry || !looseWoPdfs.length) ? null : getOrCreateWorkOrdersPdfFolder_(root);\n      for (let i = 0; i \u003c looseWoPdfs.length; i++) {\n        plan.movedWorkOrderPdfs.push(looseWoPdfs[i].getName());\n        if (!dry \u0026\u0026 woFolder) looseWoPdfs[i].moveTo(woFolder);\n      }\n\n      const subFolders = [];\n      const dIt = root.getFolders();\n      while (dIt.hasNext()) {\n        const d = dIt.next();\n        if (!d.isTrashed()) subFolders.push(d);\n      }\n      const faultsFolder = dry ? null : getOrCreateSubFolder_(root, FAULTS_FOLDER);\n      for (let i = 0; i \u003c subFolders.length; i++) {\n        const f = subFolders[i];\n        const fName = f.getName();\n        if (keep[fName]) continue;\n        const target = TOP_FOLDER_MAP[fName];\n        if (target) {\n          const existingTarget = subFolders.find(function(x) { return x.getName() === target; });\n          if (existingTarget) {\n            plan.merged.push(fName + \u0027 -\u003e \u0027 + target);\n            if (!dry) {\n              const sf = f.getFiles();\n              while (sf.hasNext()) sf.next().moveTo(existingTarget);\n              const sd = f.getFolders();\n              while (sd.hasNext()) sd.next().moveTo(existingTarget);\n              f.setTrashed(true);\n            }\n          } else {\n            plan.renamed.push(fName + \u0027 -\u003e \u0027 + target);\n            if (!dry) f.setName(target);\n          }\n        } else {\n          plan.movedToFaults.push(fName);\n          if (!dry \u0026\u0026 faultsFolder) f.moveTo(faultsFolder);\n        }\n      }\n      return jsonOut_({ ok: true, dryRun: dry, plan: plan });\n    }\n\n    if (action === \u0027trashEmptyFolders\u0027) {\n      const dry = body.dryRun !== false;\n      const faultsFolder = getOrCreateSubFolder_(root, FAULTS_FOLDER);\n      const found = [];\n      const it = faultsFolder.getFolders();\n      while (it.hasNext()) {\n        const f = it.next();\n        if (f.isTrashed()) continue;\n        if (!f.getFiles().hasNext() \u0026\u0026 !f.getFolders().hasNext()) {\n          found.push({ id: f.getId(), name: f.getName() });\n          if (!dry) f.setTrashed(true);\n        }\n      }\n      return jsonOut_({ ok: true, dryRun: dry, count: found.length, folders: found });\n    }\n\n    return jsonOut_({ ok: false, error: \u0027UnknownAction\u0027 });\n  } catch (err) {\n    return jsonOut_({ ok: false, error: String((err \u0026\u0026 err.message) || err) });\n  }\n}\n";
 }
 
 window.loadDriveSettings = loadDriveSettings;
@@ -27224,7 +27250,7 @@ window.fetchDriveDataUrlCached = function(fileId, opts) {
     if (!fid) return Promise.resolve('');
     if (window.__driveFileB64Cache[fid]) return Promise.resolve(window.__driveFileB64Cache[fid]);
     if (window.__driveFileB64Inflight[fid]) return window.__driveFileB64Inflight[fid];
-    if (typeof driveCall !== 'function' || !hasCloudDriveReady()) {
+    if (typeof driveCall !== 'function' || (!hasCloudDriveReady() && !hasLegacyOneDriveReader())) {
         window.__driveLastMediaErr = 'رابط Google Drive غير مضبوط';
         return Promise.resolve('');
     }
@@ -27261,20 +27287,21 @@ function cloudFileSrc(fileId) {
     if (window.__driveFileB64Cache && window.__driveFileB64Cache[fileId]) {
         return window.__driveFileB64Cache[fileId];
     }
+    if (__isLegacyOneDriveId(fileId)) {
+        // ملف محفوظ سابقاً على OneDrive — لا نرسله لـ drive.google.com، بل يُحمل تلقائياً عبر رابط أرشيف OneDrive أو رابطه المباشر
+        return '#od-legacy-' + encodeURIComponent(fileId);
+    }
     return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(fileId) + '&sz=w1200';
 }
 
-function driveCall(payload, opts) {
-    payload.token = DRIVE_UPLOAD_TOKEN;
-    if (DRIVE_ROOT_FOLDER_ID && !payload.rootFolderId && !__isLegacyOneDriveId(DRIVE_ROOT_FOLDER_ID)) {
-        payload.rootFolderId = DRIVE_ROOT_FOLDER_ID;
-    }
+function __postDriveEndpoint(endpointUrl, bodyObj, opts) {
+    if (!endpointUrl) return Promise.reject(new Error('DriveNotConfigured'));
     const timeoutMs = (opts && opts.timeoutMs) ? Number(opts.timeoutMs) : 0;
     const ctrl = (timeoutMs > 0 && typeof AbortController !== 'undefined') ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, timeoutMs) : null;
-    const fetchOpts = { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(payload) };
+    const fetchOpts = { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(bodyObj) };
     if (ctrl) fetchOpts.signal = ctrl.signal;
-    return fetch(DRIVE_UPLOAD_URL, fetchOpts)
+    return fetch(endpointUrl, fetchOpts)
         .then(async r => {
             const raw = await r.text();
             let j = null;
@@ -27296,6 +27323,20 @@ function driveCall(payload, opts) {
             throw err;
         })
         .finally(() => { if (timer) clearTimeout(timer); });
+}
+
+function driveCall(payload, opts) {
+    const req = Object.assign({}, payload || {});
+    req.token = DRIVE_UPLOAD_TOKEN;
+    const act = req.action;
+    if ((act === 'getFileBase64' || act === 'getDownloadUrl' || act === 'getPreviewUrl') && req.fileId && __isLegacyOneDriveId(req.fileId)) {
+        delete req.rootFolderId;
+        return __postDriveEndpoint(DRIVE_UPLOAD_URL, req, opts);
+    }
+    if (DRIVE_ROOT_FOLDER_ID && !req.rootFolderId && !__isLegacyOneDriveId(DRIVE_ROOT_FOLDER_ID)) {
+        req.rootFolderId = DRIVE_ROOT_FOLDER_ID;
+    }
+    return __postDriveEndpoint(DRIVE_UPLOAD_URL, req, opts);
 }
 
 async function uploadFileToDrive(blob, name, mime, folderId, onProgress, opts) {
@@ -27728,12 +27769,42 @@ async function downloadCurrentMediaItem(btnEl) {
             triggerSave(localSrc, false);
             return;
         }
-        // 2) للصور على Google Drive: جلب Base64 للتحميل المباشر الفوري
+        // 2) ملفات OneDrive القديمة (أرشيف)
+        if (cur.id && typeof __isLegacyOneDriveId === 'function' && __isLegacyOneDriveId(cur.id)) {
+            if (!isVideo && typeof window.fetchDriveDataUrlCached === 'function') {
+                const d = await window.fetchDriveDataUrlCached(cur.id, { priority: true });
+                if (d) { triggerSave(d, false); return; }
+            }
+            if (typeof hasLegacyOneDriveReader === 'function' && hasLegacyOneDriveReader()) {
+                try {
+                    const r = await driveCall({ action: 'getDownloadUrl', fileId: cur.id }, { timeoutMs: 20000 });
+                    if (r && r.downloadUrl) {
+                        try {
+                            const fRes = await fetch(r.downloadUrl);
+                            if (fRes.ok) {
+                                triggerSave(URL.createObjectURL(await fRes.blob()), true);
+                                return;
+                            }
+                        } catch (_) {}
+                        triggerSave(r.downloadUrl, false);
+                        return;
+                    }
+                } catch (_) {}
+            }
+            if (cur.url) {
+                const u = cur.url + (cur.url.includes('?') ? '&' : '?') + 'download=1';
+                triggerSave(u, false);
+                return;
+            }
+            alert('⚠️ لتنزيل ملفات OneDrive القديمة يرجى تعبئة قيم OD_* داخل نفس سكربت Google Apps Script.');
+            return;
+        }
+        // 3) للصور على Google Drive: جلب Base64 للتحميل المباشر الفوري
         if (cur.id && !isVideo && hasCloudDriveReady() && typeof window.fetchDriveDataUrlCached === 'function') {
             const d = await window.fetchDriveDataUrlCached(cur.id, { priority: true });
             if (d) { triggerSave(d, false); return; }
         }
-        // 3) رابط التحميل المباشر من Google Drive (للفيديو أو الصور)
+        // 4) رابط التحميل المباشر من Google Drive (للفيديو أو الصور)
         if (cur.id) {
             triggerSave('https://drive.google.com/uc?export=download&id=' + encodeURIComponent(cur.id), false);
             return;
@@ -27770,6 +27841,38 @@ function onDriveImageError(imgEl, fileId) {
     if (!imgEl || !fileId) return;
     const step = Number(imgEl.getAttribute('data-fallback-step') || '0');
     const isMainViewerImg = imgEl.id === 'media-viewer-active-img';
+    const cur = (__mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx]) || null;
+
+    // مسار خاص بملفات OneDrive القديمة (لا نرسل معرّفاتها أبداً إلى drive.google.com)
+    if (typeof __isLegacyOneDriveId === 'function' && __isLegacyOneDriveId(fileId)) {
+        if (step === 0) {
+            imgEl.setAttribute('data-fallback-step', '1');
+            if (typeof window.fetchDriveDataUrlCached === 'function' && hasLegacyOneDriveReader()) {
+                window.fetchDriveDataUrlCached(fileId, { priority: isMainViewerImg }).then(dataUrl => {
+                    if (dataUrl) { imgEl.src = dataUrl; return; }
+                    onDriveImageError(imgEl, fileId);
+                }).catch(() => {
+                    onDriveImageError(imgEl, fileId);
+                });
+                return;
+            }
+            onDriveImageError(imgEl, fileId);
+            return;
+        }
+        const legacyUrl = imgEl.getAttribute('data-legacy-url') || (isMainViewerImg && cur && cur.url) || '';
+        if (step === 1 && legacyUrl) {
+            imgEl.setAttribute('data-fallback-step', '2');
+            imgEl.src = legacyUrl + (legacyUrl.includes('?') ? '&' : '?') + 'download=1';
+            return;
+        }
+        if (isMainViewerImg) {
+            __renderMediaBlockedFallback(cur, false, window.__driveLastMediaErr || 'أرشيف OneDrive القديم: تأكد من تعبئة قيم OD_* داخل نفس سكربت Google Apps Script');
+        } else if (imgEl.hasAttribute('data-od-thumb')) {
+            imgEl.replaceWith(document.createTextNode('🖼️'));
+        }
+        return;
+    }
+
     if (step === 0) {
         imgEl.setAttribute('data-fallback-step', '1');
         imgEl.src = 'https://lh3.googleusercontent.com/d/' + encodeURIComponent(fileId) + '=w1200';
@@ -27821,7 +27924,69 @@ function renderMediaViewer() {
         zoomBtn.textContent = '🔍 تكبير';
     }
 
+    const openLegacyOdVideoPreview = (targetId, fallbackReason) => {
+        if (!targetId || !hasLegacyOneDriveReader()) {
+            __renderMediaBlockedFallback(cur, true, fallbackReason || 'تأكد من تعبئة قيم OD_* داخل نفس سكربت Google Apps Script');
+            return;
+        }
+        driveCall({ action: 'getPreviewUrl', fileId: targetId }, { timeoutMs: 15000 }).then(pRes => {
+            const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+            if (!activeCur || activeCur.id !== targetId) return;
+            if (pRes && pRes.previewUrl) {
+                stage.innerHTML = `<div style="display:flex;flex-direction:column;width:100%;height:100%;gap:8px;">
+                    <iframe src="${escMediaHtml(pRes.previewUrl)}" allow="autoplay; fullscreen" allowfullscreen style="flex:1;width:100%;border:0;border-radius:8px;background:#000;"></iframe>
+                    <div style="display:flex;gap:8px;justify-content:center;font-size:0.82rem;">
+                        <button type="button" onclick="downloadCurrentMediaItem(this)" style="padding:6px 14px;background:#0284c7;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;">⬇️ تحميل الفيديو</button>
+                    </div>
+                </div>`;
+            } else {
+                __renderMediaBlockedFallback(cur, true, fallbackReason || 'PreviewUrlEmpty');
+            }
+        }).catch(err => {
+            const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+            if (activeCur && activeCur.id === targetId) {
+                __renderMediaBlockedFallback(cur, true, fallbackReason || ((err && err.message) || 'VideoError'));
+            }
+        });
+    };
+
+    const renderLegacyOdVideoPlayer = (vidSrc) => {
+        const targetId = cur.id;
+        let triedBlob = false;
+        let triedPreview = false;
+        stage.innerHTML = `<div style="display:flex;flex-direction:column;align-items:center;justify-content:center;width:100%;height:100%;gap:8px;">
+            <video id="media-viewer-active-vid" src="${escMediaHtml(vidSrc)}" controls autoplay playsinline preload="metadata" style="max-width:100%; max-height:calc(100% - 42px); border-radius:8px; background:#000;"></video>
+            <div id="media-viewer-vid-bar" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:0.82rem;">
+                <button type="button" onclick="downloadCurrentMediaItem(this)" style="padding:6px 14px;background:#0284c7;color:#fff;border:none;border-radius:6px;cursor:pointer;font-weight:bold;">⬇️ تحميل الفيديو</button>
+            </div>
+        </div>`;
+        const vidEl = document.getElementById('media-viewer-active-vid');
+        if (vidEl) {
+            const fallbackPreview = (reason) => {
+                if (triedPreview) { __renderMediaBlockedFallback(cur, true, reason || ''); return; }
+                triedPreview = true;
+                openLegacyOdVideoPreview(targetId, reason);
+            };
+            vidEl.addEventListener('error', async () => {
+                if (document.getElementById('media-viewer-active-vid') !== vidEl) return;
+                if (!triedBlob && /^https?:\/\//i.test(vidSrc)) {
+                    triedBlob = true;
+                    try {
+                        const r = await fetch(vidSrc);
+                        if (r.ok && document.getElementById('media-viewer-active-vid') === vidEl) {
+                            const b = await r.blob();
+                            if (document.getElementById('media-viewer-active-vid') === vidEl) { vidEl.src = URL.createObjectURL(b); return; }
+                        }
+                    } catch (_) {}
+                }
+                fallbackPreview('VideoPlaybackError');
+            });
+            vidEl.addEventListener('loadeddata', () => { if (vidEl.videoWidth === 0) fallbackPreview('UnsupportedVideoCodec'); });
+        }
+    };
+
     const localSrc = cur.dataUrl || cur.previewUrl || '';
+    const isLegacyOd = !!(cur.id && typeof __isLegacyOneDriveId === 'function' && __isLegacyOneDriveId(cur.id));
     if (localSrc) {
         if (isVideo) {
             stage.style.overflow = 'auto';
@@ -27831,6 +27996,72 @@ function renderMediaViewer() {
         } else {
             stage.innerHTML = `<img id="media-viewer-active-img" src="${localSrc}" alt="${escMediaHtml(cur.name)}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
             attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
+        }
+    } else if (cur.id && isLegacyOd) {
+        const targetId = cur.id;
+        if (isVideo) {
+            stage.style.overflow = 'auto';
+            stage.style.touchAction = 'auto';
+            stage.onwheel = null; stage.ontouchstart = null; stage.ontouchmove = null; stage.ontouchend = null;
+            if (hasLegacyOneDriveReader()) {
+                stage.innerHTML = '<div style="color:#cbd5e1;font-size:1rem;padding:24px;text-align:center;">⏳ جاري تجهيز الفيديو من أرشيف OneDrive...</div>';
+                driveCall({ action: 'getDownloadUrl', fileId: targetId }, { timeoutMs: 20000 }).then(r => {
+                    const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+                    if (!activeCur || activeCur.id !== targetId) return;
+                    if (r && r.downloadUrl) {
+                        renderLegacyOdVideoPlayer(r.downloadUrl);
+                    } else {
+                        openLegacyOdVideoPreview(targetId, 'EmptyDownloadUrl');
+                    }
+                }).catch(err => {
+                    const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+                    if (!activeCur || activeCur.id !== targetId) return;
+                    if (cur.url) {
+                        renderLegacyOdVideoPlayer(cur.url + (cur.url.includes('?') ? '&' : '?') + 'download=1');
+                    } else {
+                        openLegacyOdVideoPreview(targetId, (err && err.message) || 'LegacyOneDriveError');
+                    }
+                });
+            } else if (cur.url) {
+                renderLegacyOdVideoPlayer(cur.url + (cur.url.includes('?') ? '&' : '?') + 'download=1');
+            } else {
+                __renderMediaBlockedFallback(cur, true, 'تأكد من تعبئة قيم OD_* داخل نفس سكربت Google Apps Script لعرض الفيديوهات القديمة');
+            }
+        } else if (window.__driveFileB64Cache && window.__driveFileB64Cache[targetId]) {
+            stage.innerHTML = `<img id="media-viewer-active-img" data-legacy-url="${escMediaHtml(cur.url || '')}" src="${window.__driveFileB64Cache[targetId]}" alt="${escMediaHtml(cur.name)}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
+            attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
+        } else {
+            stage.innerHTML = '<div style="color:#cbd5e1;font-size:1rem;padding:24px;text-align:center;">⏳ جاري تحميل الصورة من أرشيف OneDrive...</div>';
+            window.fetchDriveDataUrlCached(targetId, { priority: true }).then(async dataUrl => {
+                const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+                if (!activeCur || activeCur.id !== targetId) return;
+                if (dataUrl) {
+                    stage.innerHTML = `<img id="media-viewer-active-img" data-legacy-url="${escMediaHtml(cur.url || '')}" src="${dataUrl}" alt="${escMediaHtml(cur.name)}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
+                    attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
+                    return;
+                }
+                let directUrl = '';
+                if (hasLegacyOneDriveReader()) {
+                    try {
+                        const dl = await driveCall({ action: 'getDownloadUrl', fileId: targetId }, { timeoutMs: 15000 });
+                        if (dl && dl.downloadUrl) directUrl = dl.downloadUrl;
+                    } catch (_) {}
+                }
+                if (!directUrl && cur.url) {
+                    directUrl = cur.url + (cur.url.includes('?') ? '&' : '?') + 'download=1';
+                }
+                const activeCur2 = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+                if (!activeCur2 || activeCur2.id !== targetId) return;
+                if (directUrl) {
+                    stage.innerHTML = `<img id="media-viewer-active-img" data-fallback-step="2" data-legacy-url="${escMediaHtml(cur.url || '')}" src="${escMediaHtml(directUrl)}" alt="${escMediaHtml(cur.name)}" onerror="__renderMediaBlockedFallback(__mediaViewerState.list[__mediaViewerState.idx], false)" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
+                    attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
+                } else {
+                    __renderMediaBlockedFallback(cur, false, window.__driveLastMediaErr || 'أرشيف OneDrive القديم غير مضبوط');
+                }
+            }).catch(() => {
+                const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+                if (activeCur && activeCur.id === targetId) __renderMediaBlockedFallback(cur, false);
+            });
         }
     } else if (cur.id) {
         const fileSrc = cloudFileSrc(cur.id);
@@ -27861,7 +28092,7 @@ function renderMediaViewer() {
         <div onclick="mediaViewerGo(${i})" style="flex:0 0 auto; width:66px; height:66px; border:2px solid ${i === idx ? '#38bdf8' : '#30363d'}; border-radius:8px; overflow:hidden; cursor:pointer; background:#161b22; display:flex; align-items:center; justify-content:center; color:#fff; font-size:1.5rem; position:relative; opacity:${i === idx ? '1' : '0.68'}; transition:all 0.15s;">
             ${m.kind === 'video'
                 ? '🎬'
-                : `<img data-od-thumb="1" src="${thumbSrc}" onerror="${thumbErr}" style="width:100%; height:100%; object-fit:cover;">`}
+                : `<img data-od-thumb="1" data-legacy-url="${escMediaHtml(m.url || '')}" src="${thumbSrc}" onerror="${thumbErr}" style="width:100%; height:100%; object-fit:cover;">`}
         </div>`;
     }).join('');
     document.getElementById('media-viewer-counter').textContent = `المرفق ${idx + 1} من ${list.length}` + (cur.name ? ` — ${cur.name}` : '');
@@ -29273,8 +29504,8 @@ async function __woLoadImgRetry(m) {
             if (im) return im;
         }
     }
-    // 2) بدائل صور Google Drive المباشرة
-    if (m.id) {
+    // 2) بدائل صور Google Drive المباشرة (فقط لمعرّفات Google Drive وليس معرّفات OneDrive القديمة)
+    if (m.id && !(typeof __isLegacyOneDriveId === 'function' && __isLegacyOneDriveId(m.id))) {
         const fid = encodeURIComponent(m.id);
         const gdUrls = [
             'https://lh3.googleusercontent.com/d/' + fid + '=w1000',
@@ -29485,6 +29716,10 @@ async function woAutoSharePdf(order) {
                         const rf = extractDriveFolderId(v.rootFolderId);
                         DRIVE_ROOT_FOLDER_ID = (typeof __isLegacyOneDriveId === 'function' && __isLegacyOneDriveId(rf)) ? '' : rf;
                         try { localStorage.setItem('toshka_drive_root_folder_id', DRIVE_ROOT_FOLDER_ID); } catch (_) {}
+                    }
+                    if (typeof v.legacyOneDriveUrl === 'string') {
+                        LEGACY_ONEDRIVE_URL = v.legacyOneDriveUrl.trim();
+                        try { localStorage.setItem('toshka_legacy_od_url', LEGACY_ONEDRIVE_URL); } catch (_) {}
                     }
                     DRIVE_PROVIDER = 'gdrive';
                     try { localStorage.setItem('toshka_drive_provider', 'gdrive'); } catch (_) {}
@@ -37329,7 +37564,7 @@ window.addEventListener('offline', function() {
         const pend = st.pending[key], cur = st.curRec[key];
         if (pend) return `<img src="${pend.previewUrl}" onclick="mrZoom('${pend.previewUrl}')"><span class="mr-photo-tag" style="background:#e67e22;">⏳ لم تُحفظ بعد</span>`;
         if (cur && cur.fileId) {
-            return `<img src="${imgUrl(cur, 600)}" onclick="mrZoom(this.src || '${imgUrl(cur, 1600)}')" onerror="onDriveImageError(this, '${esc(cur.fileId)}')"><span class="mr-photo-tag" style="background:#27ae60;">✔ محفوظة</span>`;
+            return `<img data-legacy-url="${esc(cur.url || '')}" src="${imgUrl(cur, 600)}" onclick="mrZoom(this.src || '${imgUrl(cur, 1600)}')" onerror="onDriveImageError(this, '${esc(cur.fileId)}')"><span class="mr-photo-tag" style="background:#27ae60;">✔ محفوظة</span>`;
         }
         return '<span>🖼️ لا توجد صورة</span>';
     }
@@ -37339,7 +37574,7 @@ window.addEventListener('offline', function() {
         const curUnit = isTrans ? ((cur && (cur.unit || cur.selectedUnit)) || 'KW') : it.unit;
         const prevUnit = isTrans ? ((prev && (prev.unit || prev.selectedUnit)) || curUnit) : it.unit;
         const prevHtml = (prev.reading !== undefined && prev.reading !== '') || prev.fileId
-            ? `<div class="mr-prev">${prev.fileId ? `<img src="${imgUrl(prev, 200)}" onclick="mrZoom(this.src || '${imgUrl(prev, 1600)}')" onerror="onDriveImageError(this, '${esc(prev.fileId)}')">` : ''}<div>الشهر الماضي (${esc(monthLabel(prevMonthKey(st.month)))}):<br><b>${esc(fmt(num(prev.reading)))} ${esc(prevUnit)}</b>${prev.readingDate ? `<br><span style="font-size:0.75rem;">بتاريخ ${esc(prev.readingDate)}</span>` : ''}</div></div>`
+            ? `<div class="mr-prev">${prev.fileId ? `<img data-legacy-url="${esc(prev.url || '')}" src="${imgUrl(prev, 200)}" onclick="mrZoom(this.src || '${imgUrl(prev, 1600)}')" onerror="onDriveImageError(this, '${esc(prev.fileId)}')">` : ''}<div>الشهر الماضي (${esc(monthLabel(prevMonthKey(st.month)))}):<br><b>${esc(fmt(num(prev.reading)))} ${esc(prevUnit)}</b>${prev.readingDate ? `<br><span style="font-size:0.75rem;">بتاريخ ${esc(prev.readingDate)}</span>` : ''}</div></div>`
             : `<div class="mr-prev">لا توجد قراءة للشهر الماضي (${esc(monthLabel(prevMonthKey(st.month)))})</div>`;
         const hasData = cur && (cur.uploadedAt || cur.registeredAt || cur.readingDate || (cur.reading != null && cur.reading !== '') || cur.fileId);
         const dateOnlyVal = toDateOnly(cur && (cur.readingDate || cur.uploadedAt || cur.registeredAt));
@@ -37418,7 +37653,18 @@ window.addEventListener('offline', function() {
     window.mrZoom = function (url) {
         const lb = $('mr-lightbox');
         const img = lb.querySelector('img');
-        img.src = String(url || '');
+        const s = String(url || '');
+        const legIdx = s.indexOf('#od-legacy-');
+        if (legIdx !== -1 && typeof window.fetchDriveDataUrlCached === 'function') {
+            const fid = decodeURIComponent(s.slice(legIdx + 11));
+            img.src = '';
+            lb.style.display = 'flex';
+            window.fetchDriveDataUrlCached(fid, { priority: true }).then(dataUrl => {
+                if (dataUrl) img.src = dataUrl;
+            });
+            return;
+        }
+        img.src = s;
         lb.style.display = 'flex';
     };
 
@@ -37474,6 +37720,7 @@ window.addEventListener('offline', function() {
                     DRIVE_ROOT_FOLDER_ID = (typeof __isLegacyOneDriveId === 'function' && __isLegacyOneDriveId(rf)) ? '' : rf;
                 }
                 if (typeof v.token === 'string' && v.token.trim()) DRIVE_UPLOAD_TOKEN = v.token.trim();
+                if (typeof v.legacyOneDriveUrl === 'string') LEGACY_ONEDRIVE_URL = v.legacyOneDriveUrl.trim();
                 DRIVE_PROVIDER = 'gdrive';
             }
         } catch (e) { console.warn(e); }
@@ -37645,7 +37892,11 @@ window.addEventListener('offline', function() {
                 }
             } catch (e) { console.warn('Drive getFileBase64 failed', e); }
         }
-        // 2) بدائل صور Google Drive المباشرة
+        // 2) بدائل صور Google Drive المباشرة (لا تُجرَّب لمعرّفات OneDrive القديمة)
+        if (typeof __isLegacyOneDriveId === 'function' && __isLegacyOneDriveId(rec.fileId)) {
+            if (rec.url) im = await loadImageElement(rec.url + (rec.url.includes('?') ? '&' : '?') + 'download=1');
+            return im;
+        }
         im = await loadImageElement('https://lh3.googleusercontent.com/d/' + fid + '=w1000');
         if (im) return im;
         im = await loadImageElement('https://drive.google.com/uc?export=view&id=' + fid);
