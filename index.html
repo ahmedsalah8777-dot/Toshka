@@ -9086,7 +9086,6 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
     <button id="supervisor-btn" class="menu-item" style="display: none;">🧑‍💼 شاشة المشرف</button>
     <button id="profile-btn" class="menu-item">📋 بياناتي الشخصية</button>
     <button id="settings-btn" class="menu-item" style="display: none;">⚙️ الإعدادات</button>
-    <button id="direct-onedrive-menu-btn" class="menu-item" style="display: none;" onclick="handleDirectOneDriveMenuClick()">🔑 ربط OneDrive (شبكة الشركة)</button>
     <button id="logout-btn" class="menu-item logout">👋 خروج</button>
 </div>
 
@@ -26939,19 +26938,6 @@ async function connectDirectOneDrive(opts) {
         window.addEventListener('message', onMsg);
     });
 }
-function handleDirectOneDriveMenuClick() {
-    const fm = document.getElementById('floating-menu');
-    if (fm) fm.classList.remove('show');
-    if (!isDirectOneDriveConnected()) {
-        connectDirectOneDrive().catch(() => {});
-        return;
-    }
-    const tok = __odReadDirectTokens();
-    const acc = (tok && tok.userEmail) ? tok.userEmail : 'حساب Microsoft';
-    if (confirm('✅ OneDrive المباشر متصل حالياً على هذا الجهاز بحساب:\n' + acc + '\n\nهل تريد فصل الجلسة (لتسجيل الدخول بحساب آخر)؟')) {
-        disconnectDirectOneDrive();
-    }
-}
 function promptDirectOneDriveIfBlocked(errMsg) {
     const s = String(errMsg || '');
     if (!/NetworkBlocked|UploadTimeout|DriveBlockedOnNetwork/i.test(s)) return false;
@@ -26961,7 +26947,6 @@ function promptDirectOneDriveIfBlocked(errMsg) {
     }
     return true;
 }
-window.handleDirectOneDriveMenuClick = handleDirectOneDriveMenuClick;
 window.promptDirectOneDriveIfBlocked = promptDirectOneDriveIfBlocked;
 // معالجة العودة من التحويل الكامل في حال كانت النوافذ المنبثقة محظورة
 (function handleDirectOneDriveRedirectReturn() {
@@ -27340,18 +27325,6 @@ function updateDriveBridgeBadge(urlOverride) {
     }
     if (discBtn) discBtn.style.display = directOn ? 'inline-block' : 'none';
     if (connBtn) connBtn.textContent = directOn ? '🔄 تجديد ربط OneDrive المباشر' : '🔑 ربط OneDrive المباشر على هذا الجهاز';
-
-    const menuBtn = document.getElementById('direct-onedrive-menu-btn');
-    if (menuBtn) {
-        const spaConfigured = __odIsGuid(OD_SPA_TENANT_ID) && __odIsGuid(OD_SPA_CLIENT_ID);
-        menuBtn.style.display = spaConfigured ? '' : 'none';
-        if (spaConfigured) {
-            const shortAcc = (tok && tok.userEmail) ? tok.userEmail.split('@')[0] : '';
-            menuBtn.textContent = directOn
-                ? ('✅ OneDrive متصل' + (shortAcc ? ' (' + shortAcc + ')' : ''))
-                : '🔑 ربط OneDrive (شبكة الشركة)';
-        }
-    }
 
     if (!badge) return;
     const urlInp = document.getElementById('drive-upload-url-input');
