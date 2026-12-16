@@ -26799,7 +26799,7 @@ window.testDriveConnection = testDriveConnection;
 window.updateDriveBridgeBadge = updateDriveBridgeBadge;
 window.openDriveScriptGuideModal = openDriveScriptGuideModal;
 window.copyDriveAppsScriptCode = copyDriveAppsScriptCode;
-setTimeout(() => { if (typeof loadDriveSettings === 'function') loadDriveSettings(); }, 800);
+if (typeof loadDriveSettings === 'function') loadDriveSettings();
 
 function escMediaHtml(s) {
     return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -27210,23 +27210,120 @@ function isOneDriveItemId(fileId) {
 
 window.__odFileB64Cache = window.__odFileB64Cache || {};
 window.__odFileB64Inflight = window.__odFileB64Inflight || {};
-window.fetchOneDriveDataUrlCached = function(fileId) {
+window.__odDlUrlCache = window.__odDlUrlCache || {};
+window.__odDlUrlInflight = window.__odDlUrlInflight || {};
+window.__odLastMediaErr = '';
+window.__odB64Queue = [];
+window.__odB64Active = 0;
+
+function __odBridgeHost() {
+    try { return new URL(DRIVE_UPLOAD_URL).host; } catch (_) { return String(DRIVE_UPLOAD_URL || 'غير مضبوط'); }
+}
+
+async function __odTrySyncNewBridgeFromFirebase() {
+    if (typeof db === 'undefined' || !db || typeof db.ref !== 'function') return false;
+    try {
+        const snap = await db.ref('driveSettings').once('value');
+        const v = snap && snap.val ? snap.val() : null;
+        if (v && typeof v.url === 'string' && v.url.trim() && v.url.trim() !== DRIVE_UPLOAD_URL) {
+            DRIVE_UPLOAD_URL = v.url.trim();
+            try { localStorage.setItem('toshka_drive_upload_url', DRIVE_UPLOAD_URL); } catch (_) {}
+            if (typeof v.token === 'string' && v.token.trim()) {
+                DRIVE_UPLOAD_TOKEN = v.token.trim();
+                try { localStorage.setItem('toshka_drive_upload_token', DRIVE_UPLOAD_TOKEN); } catch (_) {}
+            }
+            if (typeof v.provider === 'string' && v.provider.trim()) {
+                DRIVE_PROVIDER = v.provider.trim().toLowerCase();
+                try { localStorage.setItem('toshka_drive_provider', DRIVE_PROVIDER); } catch (_) {}
+            }
+            if (typeof updateDriveBridgeBadge === 'function') updateDriveBridgeBadge();
+            return true;
+        }
+    } catch (_) {}
+    return false;
+}
+
+function __odPumpB64Queue() {
+    while (window.__odB64Active < 2 && window.__odB64Queue.length) {
+        const job = window.__odB64Queue.shift();
+        window.__odB64Active++;
+        job().finally(() => {
+            window.__odB64Active = Math.max(0, window.__odB64Active - 1);
+            __odPumpB64Queue();
+        });
+    }
+}
+
+window.fetchOneDriveDownloadUrlCached = function(fileId) {
+    const fid = String(fileId || '').trim();
+    if (!fid) return Promise.resolve('');
+    if (window.__odDlUrlCache[fid]) return Promise.resolve(window.__odDlUrlCache[fid]);
+    if (window.__odDlUrlInflight[fid]) return window.__odDlUrlInflight[fid];
+    if (typeof driveCall !== 'function' || !(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) return Promise.resolve('');
+    const p = driveCall({ action: 'getDownloadUrl', fileId: fid }, { timeoutMs: 20000 })
+        .then(r => {
+            const u = (r && r.downloadUrl) ? String(r.downloadUrl) : '';
+            if (u) window.__odDlUrlCache[fid] = u;
+            delete window.__odDlUrlInflight[fid];
+            return u;
+        })
+        .catch(err => {
+            window.__odLastMediaErr = __odBridgeHost() + ' → ' + ((err && err.message) || String(err || 'Error'));
+            delete window.__odDlUrlInflight[fid];
+            return '';
+        });
+    window.__odDlUrlInflight[fid] = p;
+    return p;
+};
+
+window.fetchOneDriveDataUrlCached = function(fileId, opts) {
     const fid = String(fileId || '').trim();
     if (!fid) return Promise.resolve('');
     if (window.__odFileB64Cache[fid]) return Promise.resolve(window.__odFileB64Cache[fid]);
     if (window.__odFileB64Inflight[fid]) return window.__odFileB64Inflight[fid];
-    if (typeof driveCall !== 'function' || !(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) return Promise.resolve('');
-    const p = driveCall({ action: 'getFileBase64', fileId: fid }, { timeoutMs: 25000 })
-        .then(r => {
-            const d = (r && r.dataUrl) ? String(r.dataUrl) : '';
-            if (d) window.__odFileB64Cache[fid] = d;
-            delete window.__odFileB64Inflight[fid];
-            return d;
-        })
-        .catch(() => {
-            delete window.__odFileB64Inflight[fid];
-            return '';
-        });
+    if (typeof driveCall !== 'function' || !(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) {
+        window.__odLastMediaErr = 'DRIVE_UPLOAD_URL غير مضبوط';
+        return Promise.resolve('');
+    }
+    const p = new Promise(resolve => {
+        const task = async () => {
+            try {
+                let r;
+                try {
+                    r = await driveCall({ action: 'getFileBase64', fileId: fid }, { timeoutMs: 30000 });
+                } catch (err1) {
+                    const msg1 = (err1 && err1.message) ? String(err1.message) : String(err1 || '');
+                    // إذا كان الرابط القديم في الكاش محجوباً (workers.dev)، نحاول جلب الرابط الأحدث من Firebase تلقائياً وإعادة المحاولة مرة واحدة
+                    if (/NetworkBlocked|UploadTimeout/i.test(msg1) && !isAppsScriptUrl(DRIVE_UPLOAD_URL)) {
+                        const updated = await __odTrySyncNewBridgeFromFirebase();
+                        if (updated) {
+                            r = await driveCall({ action: 'getFileBase64', fileId: fid }, { timeoutMs: 30000 });
+                        } else {
+                            throw err1;
+                        }
+                    } else {
+                        throw err1;
+                    }
+                }
+                const d = (r && r.dataUrl) ? String(r.dataUrl) : '';
+                if (d) {
+                    window.__odFileB64Cache[fid] = d;
+                    window.__odLastMediaErr = '';
+                } else {
+                    window.__odLastMediaErr = __odBridgeHost() + ' → EmptyDataUrl';
+                }
+                delete window.__odFileB64Inflight[fid];
+                resolve(d);
+            } catch (err) {
+                window.__odLastMediaErr = __odBridgeHost() + ' → ' + ((err && err.message) || String(err || 'Error'));
+                delete window.__odFileB64Inflight[fid];
+                resolve('');
+            }
+        };
+        if (opts && opts.priority) window.__odB64Queue.unshift(task);
+        else window.__odB64Queue.push(task);
+        __odPumpB64Queue();
+    });
     window.__odFileB64Inflight[fid] = p;
     return p;
 };
@@ -27760,18 +27857,24 @@ function attachMediaViewerPanZoom(img) {
     };
 }
 
-function __renderMediaBlockedFallback(cur, isVideo) {
+function __renderMediaBlockedFallback(cur, isVideo, reasonOverride) {
     const stage = document.getElementById('media-viewer-stage');
     if (!stage) return;
     const directUrl = (cur && cur.url) ? String(cur.url) : '';
     const folderUrl = (__mediaViewerState && __mediaViewerState.folderUrl) ? String(__mediaViewerState.folderUrl) : '';
     const nameTxt = (cur && cur.name) ? cur.name : (isVideo ? 'فيديو' : 'صورة');
     const icon = isVideo ? '🎬' : '🖼️';
-    stage.innerHTML = `<div dir="rtl" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;max-width:420px;text-align:center;background:#161b22;border:1px solid #30363d;border-radius:14px;color:#e6edf3;box-shadow:0 8px 24px rgba(0,0,0,0.45);">
+    const errInfo = String(reasonOverride || window.__odLastMediaErr || '').trim();
+    const msgTxt = (errInfo && /GraphError \(404\)|itemNotFound/i.test(errInfo))
+        ? 'الملف غير موجود في حساب OneDrive المربوط حالياً (ربما حُذف أو يتبع حساباً مختلفاً).'
+        : 'تعذر تحميل العرض المباشر على هذه الشبكة.';
+    stage.innerHTML = `<div dir="rtl" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;max-width:440px;text-align:center;background:#161b22;border:1px solid #30363d;border-radius:14px;color:#e6edf3;box-shadow:0 8px 24px rgba(0,0,0,0.45);">
         <div style="font-size:2.8rem;line-height:1;">${icon}</div>
         <div style="font-weight:bold;font-size:1rem;word-break:break-word;">${escMediaHtml(nameTxt)}</div>
-        <div style="font-size:0.86rem;color:#94a3b8;line-height:1.6;">تعذر تحميل العرض المباشر على هذه الشبكة لأن جدار الحماية يحجب رابط خدمة الوسائط السحابية.</div>
+        <div style="font-size:0.86rem;color:#94a3b8;line-height:1.6;">${escMediaHtml(msgTxt)}</div>
+        ${errInfo ? `<div dir="ltr" style="font-size:0.75rem;color:#fbbf24;background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:6px 10px;width:100%;word-break:break-word;font-family:Consolas,monospace;">${escMediaHtml(errInfo)}</div>` : ''}
         <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
+            <button type="button" onclick="renderMediaViewer()" style="display:block;width:100%;padding:10px 16px;background:#1e8449;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:bold;">🔄 إعادة المحاولة</button>
             ${directUrl ? `<a href="${escMediaHtml(directUrl)}" target="_blank" rel="noopener" style="display:block;padding:11px 16px;background:#0284c7;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold;">🔗 فتح ${isVideo ? 'الفيديو' : 'الصورة'} مباشرة في OneDrive ↗</a>` : ''}
             ${folderUrl ? `<a href="${escMediaHtml(folderUrl)}" target="_blank" rel="noopener" style="display:block;padding:10px 16px;background:#21262d;color:#7dd3fc;border:1px solid #30363d;border-radius:8px;text-decoration:none;font-weight:bold;">📁 فتح مجلد المرفقات ↗</a>` : ''}
         </div>
@@ -27921,11 +28024,22 @@ function renderMediaViewer() {
         } else if (isGasOd && !(window.__odFileB64Cache && window.__odFileB64Cache[cur.id])) {
             const targetId = cur.id;
             stage.innerHTML = '<div style="color:#cbd5e1;font-size:1rem;padding:24px;text-align:center;">⏳ جاري تحميل الصورة من OneDrive...</div>';
-            window.fetchOneDriveDataUrlCached(targetId).then(dataUrl => {
+            window.fetchOneDriveDataUrlCached(targetId, { priority: true }).then(async dataUrl => {
                 const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
                 if (!activeCur || activeCur.id !== targetId) return;
                 if (dataUrl) {
                     stage.innerHTML = `<img id="media-viewer-active-img" src="${dataUrl}" alt="${escMediaHtml(cur.name)}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
+                    attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
+                    return;
+                }
+                // بديل سريع: رابط التحميل المباشر من Microsoft CDN (يعمل حتى للملفات الكبيرة > 15MB)
+                const dlUrl = (typeof window.fetchOneDriveDownloadUrlCached === 'function')
+                    ? await window.fetchOneDriveDownloadUrlCached(targetId)
+                    : '';
+                const activeCur2 = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
+                if (!activeCur2 || activeCur2.id !== targetId) return;
+                if (dlUrl) {
+                    stage.innerHTML = `<img id="media-viewer-active-img" data-fallback-step="2" src="${escMediaHtml(dlUrl)}" alt="${escMediaHtml(cur.name)}" onerror="__renderMediaBlockedFallback(__mediaViewerState.list[__mediaViewerState.idx], false)" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
                     attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
                 } else {
                     __renderMediaBlockedFallback(cur, false);
