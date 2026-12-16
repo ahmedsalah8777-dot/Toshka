@@ -11731,7 +11731,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                 <input type="file" id="app-logo-file-input" accept="image/*" style="display: none;" onchange="uploadAppLogoImage()">
                 
                 <div style="margin-top: 15px; padding: 12px; background: #e3f2fd; border: 1px solid #90caf9; border-radius: 6px; font-size: 0.9rem; color: #0d47a1;">
-                    <strong>ملاحظة:</strong> سيظهر هذا اللوجو في شاشة تسجيل الدخول وفي الشريط العلوي للتطبيق. يُفضل استخدام صور مربعة أو شفافة (PNG) بحجم لا يتجاوز 2 ميجابايت.
+                    <strong>ملاحظة:</strong> يُحفظ اللوجو على Firebase لسرعة ظهوره في شاشة تسجيل الدخول والشريط العلوي (وعند تغييره أو حذفه يتم مسح اللوجو القديم تلقائياً قبل حفظ الجديد). يُفضل استخدام صور مربعة أو شفافة (PNG) بحجم لا يتجاوز 2 ميجابايت.
                 </div>
                 
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px;">
@@ -11802,7 +11802,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                 <input type="file" id="announcement-file-input" accept="image/*" style="display: none;" onchange="uploadAnnouncementImage()">
                 
                 <div style="margin-top: 15px; padding: 12px; background: #fff3cd; border: 1px solid #ffc107; border-radius: 6px; font-size: 0.9rem; color: #856404;">
-                    <strong>ملاحظة:</strong> حجم الصورة يجب ألا يتجاوز 5 ميجابايت. يُفضل استخدام صور بجودة عالية وأبعاد مناسبة.
+                    <strong>ملاحظة:</strong> تُحفظ صورة الإعلان على Firebase (وعند تغييرها أو حذفها يتم مسح الصورة القديمة تلقائياً قبل حفظ الجديدة). الحد الأقصى 5 ميجابايت وتُضغط تلقائياً قبل الحفظ.
                 </div>
                 
                 <div style="display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px;">
@@ -11908,7 +11908,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                 </div>
                 <div id="drive-test-result" style="display:none; padding:10px 12px; border-radius:6px; font-size:0.9rem; margin-bottom:12px; line-height:1.8;"></div>
                 <div style="padding: 12px; background: #eaf2f8; border: 1px solid #aed6f1; border-radius: 6px; font-size: 0.88rem; color: #1a5276; margin-bottom: 15px; line-height: 1.7;">
-                    <strong>آلية العمل الحالية:</strong> يتم الربط مع <b>OneDrive for Business</b> عبر وسيط <b>Google Apps Script</b> (<code>script.google.com</code>) بدون حفظ أي صور على Firebase:
+                    <strong>آلية العمل الحالية:</strong> يتم الربط مع <b>OneDrive for Business</b> عبر وسيط <b>Google Apps Script</b> (<code>script.google.com</code>) — جميع صور وفيديوهات البلاغات والفحص والعدادات والطوارئ تُحفظ على OneDrive (ويُقتصر التخزين على Firebase على <b>صورة اللوجو وصورة الإعلان فقط</b>):
                     <br>• رفع صور وفيديوهات الأعطال داخل <b>ملف الأعطال</b>، وحفظ جميع ملفات PDF لأوامر الشغل داخل <b>ملف أوامر الشغل PDF</b>، وتسجيل البلاغات في <b>سجل بلاغات الأعطال (CSV)</b>.
                     <br>• حفظ الإعدادات هنا يعمّم الرابط تلقائياً عبر Firebase على جميع المستخدمين.
                 </div>
@@ -12884,7 +12884,9 @@ const defaultEmergencyData = {
         { id: 1, name: "ممرض العيادة", number: "011471110254", icon: "👨‍⚕️", role: "ممرض" },
         { id: 2, name: "العيادة", number: "01508205785", icon: "🏥", role: "رقم العيادة الرئيسي" }
     ],
-    emergencyImage: null
+    emergencyImage: null,
+    emergencyImageId: null,
+    emergencyImageUrl: ''
 };
 
 let emergencyData = { ...defaultEmergencyData };
@@ -12902,16 +12904,17 @@ document.getElementById('emergency-info-btn').addEventListener('click', () => {
 let emergencyDataLoaded = false;
 function updateEmergencyCache() {
     try {
-        // فصل الصورة الثقيلة في IndexedDB لحماية localStorage من الامتلاء (QuotaExceededError)
         const lightCopy = {
             publicServices: emergencyData.publicServices,
             emergencyTeam: emergencyData.emergencyTeam,
             clinicInfo: emergencyData.clinicInfo,
-            hasEmergencyImage: !!emergencyData.emergencyImage
+            emergencyImageId: emergencyData.emergencyImageId || null,
+            emergencyImageUrl: emergencyData.emergencyImageUrl || '',
+            hasEmergencyImage: !!(emergencyData.emergencyImageId || emergencyData.emergencyImage)
         };
         localStorage.setItem('toshka_emergency_data_cache', JSON.stringify(lightCopy));
         if (window.toshkaIDB) {
-            if (emergencyData.emergencyImage) window.toshkaIDB.set('emergency_image', emergencyData.emergencyImage);
+            if (!emergencyData.emergencyImageId && emergencyData.emergencyImage) window.toshkaIDB.set('emergency_image', emergencyData.emergencyImage);
             else window.toshkaIDB.del('emergency_image');
         }
     } catch(e) {}
@@ -12929,10 +12932,12 @@ function loadEmergencyData(forceReload = false) {
                 publicServices: parsed.publicServices || defaultEmergencyData.publicServices,
                 emergencyTeam: parsed.emergencyTeam || defaultEmergencyData.emergencyTeam,
                 clinicInfo: parsed.clinicInfo || defaultEmergencyData.clinicInfo,
-                emergencyImage: parsed.emergencyImage || null
+                emergencyImage: parsed.emergencyImage || null,
+                emergencyImageId: parsed.emergencyImageId || null,
+                emergencyImageUrl: parsed.emergencyImageUrl || ''
             };
             emergencyDataLoaded = true;
-            if (parsed.hasEmergencyImage && !emergencyData.emergencyImage && window.toshkaIDB) {
+            if (parsed.hasEmergencyImage && !emergencyData.emergencyImageId && !emergencyData.emergencyImage && window.toshkaIDB) {
                 window.toshkaIDB.get('emergency_image').then(img => {
                     if (img) { emergencyData.emergencyImage = img; renderEmergencyImage(); }
                 });
@@ -12950,7 +12955,9 @@ function loadEmergencyData(forceReload = false) {
                 publicServices: data.publicServices || defaultEmergencyData.publicServices,
                 emergencyTeam: data.emergencyTeam || defaultEmergencyData.emergencyTeam,
                 clinicInfo: data.clinicInfo || defaultEmergencyData.clinicInfo,
-                emergencyImage: data.emergencyImage || null
+                emergencyImage: data.emergencyImage || null,
+                emergencyImageId: data.emergencyImageId || null,
+                emergencyImageUrl: data.emergencyImageUrl || ''
             };
             updateEmergencyCache();
         }
@@ -13195,14 +13202,35 @@ function renderEmergencyImage() {
     const imageDisplay = document.getElementById('emergency-image-display');
     const fullscreenImage = document.getElementById('emergency-image-fullscreen');
     
-    if (emergencyData.emergencyImage) {
+    const odId = emergencyData.emergencyImageId;
+    if (odId) {
         imageWrapper.style.display = 'block';
         noImageMsg.style.display = 'none';
-        imageDisplay.src = emergencyData.emergencyImage;
-        fullscreenImage.src = emergencyData.emergencyImage;
+        const src = (typeof cloudFileSrc === 'function') ? cloudFileSrc(odId) : (emergencyData.emergencyImageUrl || '');
+        const bindImg = (el) => {
+            if (!el) return;
+            el.removeAttribute('data-fallback-step');
+            el.onerror = function() { if (typeof onDriveImageError === 'function') onDriveImageError(this, odId); };
+            if (src && src.indexOf('#od-gas-') === 0 && typeof window.fetchOneDriveDataUrlCached === 'function') {
+                window.fetchOneDriveDataUrlCached(odId).then(dataUrl => {
+                    if (dataUrl && emergencyData.emergencyImageId === odId) el.src = dataUrl;
+                });
+            } else {
+                el.src = src;
+            }
+        };
+        bindImg(imageDisplay);
+        bindImg(fullscreenImage);
+    } else if (emergencyData.emergencyImage) {
+        imageWrapper.style.display = 'block';
+        noImageMsg.style.display = 'none';
+        if (imageDisplay) { imageDisplay.onerror = null; imageDisplay.src = emergencyData.emergencyImage; }
+        if (fullscreenImage) { fullscreenImage.onerror = null; fullscreenImage.src = emergencyData.emergencyImage; }
     } else {
         imageWrapper.style.display = 'none';
         noImageMsg.style.display = 'block';
+        if (imageDisplay) imageDisplay.src = '';
+        if (fullscreenImage) fullscreenImage.src = '';
     }
 }
 
@@ -13297,113 +13325,106 @@ document.getElementById('back-to-stations-from-emergency').addEventListener('cli
     });
 }
 
-// --- رفع صورة الطوارئ ---
-function uploadEmergencyImage(event) {
-    const file = event.target.files[0];
+// --- رفع صورة الطوارئ على OneDrive فقط (لا يتم رفعها على Firebase) ---
+async function uploadEmergencyImage(event) {
+    const file = event && event.target && event.target.files ? event.target.files[0] : null;
     if (!file) return;
+    if (event && event.target) event.target.value = '';
     
-    // التحقق من نوع الملف
     if (!file.type.startsWith('image/')) {
         showEmergencyAlert('يرجى اختيار ملف صورة فقط', 'error');
         return;
     }
-    
-    // التحقق من حجم الملف (5MB كحد أقصى)
     if (file.size > 5 * 1024 * 1024) {
         showEmergencyAlert('حجم الصورة يجب أن يكون أقل من 5 ميجابايت', 'error');
         return;
     }
     
     const uploadBtn = document.getElementById('upload-emergency-image-btn');
-    const originalText = uploadBtn.innerHTML;
-    uploadBtn.innerHTML = '<span class="loading-spinner"></span> جاري الرفع...';
-    uploadBtn.disabled = true;
+    const originalText = uploadBtn ? uploadBtn.innerHTML : '';
+    if (uploadBtn) {
+        uploadBtn.innerHTML = '<span class="loading-spinner"></span> جاري الرفع إلى OneDrive...';
+        uploadBtn.disabled = true;
+    }
     
-    // ضغط الصورة تلقائياً قبل التحويل إلى Base64 لتوفير باقة الإنترنت
-    const compressPromise = (typeof window.compressImageFileToDataUrl === 'function')
-        ? window.compressImageFileToDataUrl(file, 1280, 0.75, 'image/jpeg')
-        : new Promise((resolve, reject) => {
-            const r = new FileReader();
-            r.onload = ev => resolve(ev.target.result);
-            r.onerror = reject;
-            r.readAsDataURL(file);
+    try {
+        if (!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) && typeof ensureSupDriveReady === 'function') {
+            await ensureSupDriveReady();
+        }
+        if (!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) || typeof uploadFileToDrive !== 'function') {
+            showEmergencyAlert('⚠️ يرجى ضبط رابط OneDrive من الإعدادات ← إعدادات الاتصال أولاً (لا تُحفظ صور الطوارئ على Firebase)', 'error');
+            return;
+        }
+        const blob = (typeof compressReportImage === 'function') ? await compressReportImage(file, 1400, 0.8) : file;
+        const folder = await driveCall({ action: 'ensurePath', path: ['صور الفحص', 'الطوارئ'] }, { timeoutMs: 25000 });
+        const fname = 'emergency_' + Date.now() + '.jpg';
+        const up = await uploadFileToDrive(blob, fname, 'image/jpeg', folder.folderId, null, { timeoutMs: 25000, fastFail: true });
+        const oldId = emergencyData.emergencyImageId;
+
+        // حفظ المرجع فقط في Firebase ومسح أي صورة Base64 قديمة من Firebase
+        await db.ref('emergencyData').update({
+            emergencyImage: null,
+            emergencyImageId: up.id,
+            emergencyImageUrl: up.url || ''
         });
+        emergencyData.emergencyImage = null;
+        emergencyData.emergencyImageId = up.id;
+        emergencyData.emergencyImageUrl = up.url || '';
+        updateEmergencyCache();
+        renderEmergencyImage();
 
-    compressPromise.then(imageData => {
-        // حفظ الصورة في Firebase
-        const timeoutDuration = 25000;
-        const timeoutPromise = new Promise((_, reject) => {
-            const id = setTimeout(() => {
-                clearTimeout(id);
-                reject(new Error("NetworkTimeout"));
-            }, timeoutDuration);
-        });
-
-        const savePromise = db.ref('emergencyData/emergencyImage').set(imageData)
-            .then(() => {
-                return "Success";
-            });
-
-        Promise.race([savePromise, timeoutPromise])
-            .then(() => {
-                emergencyData.emergencyImage = imageData;
-                renderEmergencyImage();
-                showEmergencyAlert('تم الارسال بنجاح ✅', 'success');
-                uploadBtn.innerHTML = originalText;
-                uploadBtn.disabled = false;
-            })
-            .catch(error => {
-                console.error('Error uploading image:', error);
-                showEmergencyAlert('❌ فشل الاتصال بالسيرفر', 'error');
-                uploadBtn.innerHTML = originalText;
-                uploadBtn.disabled = false;
-            });
-    }).catch(() => {
-        showEmergencyAlert('حدث خطأ أثناء قراءة الملف', 'error');
-        uploadBtn.innerHTML = originalText;
-        uploadBtn.disabled = false;
-    });
-    
-    // مسح قيمة input الملف
-    event.target.value = '';
+        // حذف الصورة القديمة من OneDrive إن وُجدت
+        if (oldId && oldId !== up.id && (!(typeof isOneDriveMode === 'function' && isOneDriveMode()) || (typeof isOneDriveItemId === 'function' && isOneDriveItemId(oldId)))) {
+            driveCall({ action: 'deleteReportData', folderId: '', fileIds: [oldId], key: '' }).catch(() => {});
+        }
+        showEmergencyAlert('تم رفع الصورة على OneDrive وحذف القديمة بنجاح ✅', 'success');
+    } catch (error) {
+        console.error('Error uploading emergency image:', error);
+        showEmergencyAlert('❌ فشل رفع الصورة على OneDrive: ' + (error && error.message ? error.message : ''), 'error');
+    } finally {
+        if (uploadBtn) {
+            uploadBtn.innerHTML = originalText;
+            uploadBtn.disabled = false;
+        }
+    }
 }
 
 // --- حذف صورة الطوارئ ---
-function deleteEmergencyImage() {
+async function deleteEmergencyImage() {
     if (!confirm('هل أنت متأكد من حذف صورة المعلومات؟')) return;
     
     const deleteBtn = document.getElementById('delete-emergency-image-btn');
-    const originalText = deleteBtn.innerHTML;
-    deleteBtn.innerHTML = '<span class="loading-spinner"></span> جاري الحذف...';
-    deleteBtn.disabled = true;
+    const originalText = deleteBtn ? deleteBtn.innerHTML : '';
+    if (deleteBtn) {
+        deleteBtn.innerHTML = '<span class="loading-spinner"></span> جاري الحذف...';
+        deleteBtn.disabled = true;
+    }
     
-    const timeoutDuration = 25000;
-    const timeoutPromise = new Promise((_, reject) => {
-        const id = setTimeout(() => {
-            clearTimeout(id);
-            reject(new Error("NetworkTimeout"));
-        }, timeoutDuration);
-    });
-
-    const deletePromise = db.ref('emergencyData/emergencyImage').remove()
-        .then(() => {
-            return "Success";
+    try {
+        const oldId = emergencyData.emergencyImageId;
+        await db.ref('emergencyData').update({
+            emergencyImage: null,
+            emergencyImageId: null,
+            emergencyImageUrl: null
         });
-
-    Promise.race([deletePromise, timeoutPromise])
-        .then(() => {
-            emergencyData.emergencyImage = null;
-            renderEmergencyImage();
-            showEmergencyAlert('تم الارسال بنجاح ✅', 'success');
+        if (oldId && typeof driveCall === 'function' && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) {
+            driveCall({ action: 'deleteReportData', folderId: '', fileIds: [oldId], key: '' }).catch(() => {});
+        }
+        emergencyData.emergencyImage = null;
+        emergencyData.emergencyImageId = null;
+        emergencyData.emergencyImageUrl = '';
+        updateEmergencyCache();
+        renderEmergencyImage();
+        showEmergencyAlert('تم الحذف بنجاح ✅', 'success');
+    } catch (error) {
+        console.error('Error deleting image:', error);
+        showEmergencyAlert('❌ فشل الاتصال بالسيرفر', 'error');
+    } finally {
+        if (deleteBtn) {
             deleteBtn.innerHTML = originalText;
             deleteBtn.disabled = false;
-        })
-        .catch(error => {
-            console.error('Error deleting image:', error);
-            showEmergencyAlert('❌ فشل الاتصال بالسيرفر', 'error');
-            deleteBtn.innerHTML = originalText;
-            deleteBtn.disabled = false;
-        });
+        }
+    }
 }
 
 // --- عرض/إخفاء الصورة كاملة الشاشة ---
@@ -13873,12 +13894,15 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
         function loadAppConfig(cb, forceReload) {
             var cache = localStorage.getItem('toshka_app_config_cache');
             var hasAppliedCache = false;
+            var cachedLogoVer = 0;
             if (cache && !forceReload) {
                 try {
                     var c = JSON.parse(cache);
                     if (c && Array.isArray(c.zones) && c.zones.length > 0) {
                         appData.zones = c.zones;
                     }
+                    cachedLogoVer = Number(c && c.logoVersion) || 0;
+                    appData.logoVersion = cachedLogoVer;
                     if (c && c.logoUrl) {
                         appData.logoUrl = c.logoUrl;
                         if (typeof applyAppLogo === 'function') applyAppLogo(c.logoUrl);
@@ -13898,13 +13922,25 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 appData.appConfigLoadedInSession = true;
                 cbCalled = true;
                 if (cb) cb();
-                // تحديث خفيف لأسماء المناطق فقط في الخلفية دون إعادة تنزيل الشعار Base64 إن لم يتغير
-                db.ref('appConfig/zones').once('value').then(function(zSnap) {
-                    var zVal = zSnap.val();
-                    if (Array.isArray(zVal) && zVal.length > 0) {
-                        appData.zones = zVal;
-                        localStorage.setItem('toshka_app_config_cache', JSON.stringify({ zones: appData.zones, logoUrl: appData.logoUrl }));
+                // تحديث خفيف لأسماء المناطق ورقم نسخة الشعار (~13 بايت) دون إعادة تنزيل الشعار Base64 إلا إذا تغيّر فعلياً
+                Promise.all([
+                    db.ref('appConfig/zones').once('value').catch(function() { return null; }),
+                    db.ref('appConfig/logoVersion').once('value').catch(function() { return null; })
+                ]).then(function(results) {
+                    var zSnap = results[0], vSnap = results[1];
+                    var zVal = zSnap && zSnap.val ? zSnap.val() : null;
+                    if (Array.isArray(zVal) && zVal.length > 0) appData.zones = zVal;
+                    var remoteVer = Number(vSnap && vSnap.val ? vSnap.val() : 0) || 0;
+                    if (remoteVer && remoteVer !== cachedLogoVer) {
+                        return db.ref('appConfig/logoUrl').once('value').then(function(lSnap) {
+                            var newLogo = (lSnap && lSnap.val) ? (lSnap.val() || null) : null;
+                            appData.logoUrl = newLogo;
+                            appData.logoVersion = remoteVer;
+                            if (typeof applyAppLogo === 'function') applyAppLogo(newLogo);
+                            try { localStorage.setItem('toshka_app_config_cache', JSON.stringify({ zones: appData.zones, logoUrl: newLogo, logoVersion: remoteVer })); } catch (_) {}
+                        });
                     }
+                    try { localStorage.setItem('toshka_app_config_cache', JSON.stringify({ zones: appData.zones, logoUrl: appData.logoUrl, logoVersion: cachedLogoVer })); } catch (_) {}
                 }).catch(function() {});
                 return;
             }
@@ -13913,6 +13949,8 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 if (c && Array.isArray(c.zones) && c.zones.length > 0) {
                     appData.zones = c.zones;
                 }
+                var remoteVer = Number(c && c.logoVersion) || 0;
+                appData.logoVersion = remoteVer;
                 if (c && c.logoUrl) {
                     appData.logoUrl = c.logoUrl;
                     if (typeof applyAppLogo === 'function') applyAppLogo(c.logoUrl);
@@ -13922,7 +13960,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 }
                 appData.appConfigLoadedInSession = true;
                 try {
-                    localStorage.setItem('toshka_app_config_cache', JSON.stringify({ zones: appData.zones, logoUrl: appData.logoUrl }));
+                    localStorage.setItem('toshka_app_config_cache', JSON.stringify({ zones: appData.zones, logoUrl: appData.logoUrl, logoVersion: remoteVer }));
                 } catch (e) {}
                 if (cb && !cbCalled) cb();
             }).catch(function() {
@@ -33464,12 +33502,12 @@ function updateStationFromSettings() {
     });
 }
 
-// رفع صورة الإعلان
+// رفع صورة الإعلان (تُحفظ على Firebase مع مسح الصورة القديمة عند الحفظ)
 function uploadAnnouncementImage() {
     const fileInput = document.getElementById('announcement-file-input');
-    const file = fileInput.files[0];
-    
+    const file = fileInput && fileInput.files ? fileInput.files[0] : null;
     if (!file) return;
+    if (fileInput) fileInput.value = '';
     
     // التحقق من نوع الملف
     if (!file.type.startsWith('image/')) {
@@ -33503,36 +33541,50 @@ function uploadAnnouncementImage() {
         noImage.style.display = 'none';
         deleteBtn.style.display = 'block';
         
-        // حفظ الصورة مؤقتاً (سيتم الحفظ النهائي عند الضغط على حفظ)
+        // حفظ الصورة مؤقتاً (سيتم مسح القديمة وحفظ الجديدة في Firebase عند الضغط على حفظ)
         announcementData.imageUrl = imageData;
         
-        alert('✅ تم ضغط ورفع الصورة بنجاح! اضغط "حفظ الإعدادات" لتأكيد التغييرات');
+        alert('✅ تم ضغط وتجهيز صورة الإعلان الجديدة! اضغط "حفظ إعدادات الإعلان" لمسح الصورة القديمة وحفظ الجديدة على Firebase');
     }).catch(() => {
         alert('❌ تعذر قراءة ملف الصورة');
     });
 }
 
-// حذف صورة الإعلان
+// حذف صورة الإعلان فوراً من Firebase والكاش
 function deleteAnnouncementImage() {
     if (!confirm('هل أنت متأكد من حذف صورة الإعلان؟')) {
         return;
     }
     
     announcementData.imageUrl = null;
+    announcementData.version = Date.now();
     
     const previewImage = document.getElementById('announcement-preview-image');
     const noImage = document.getElementById('announcement-no-image');
     const deleteBtn = document.getElementById('delete-announcement-btn');
     
-    previewImage.style.display = 'none';
-    noImage.style.display = 'block';
-    deleteBtn.style.display = 'none';
-    
-    alert('✅ تم حذف الصورة! اضغط "حفظ الإعدادات" لتأكيد التغييرات');
+    if (previewImage) { previewImage.src = ''; previewImage.style.display = 'none'; }
+    if (noImage) noImage.style.display = 'block';
+    if (deleteBtn) deleteBtn.style.display = 'none';
+
+    Promise.all([
+        db.ref('announcementSettings/imageUrl').remove(),
+        db.ref('announcementSettings/version').set(announcementData.version)
+    ]).then(() => {
+        if (window.toshkaIDB) window.toshkaIDB.set('announcement_cache', {
+            enabled: !!announcementData.enabled,
+            duration: announcementData.duration || 10,
+            version: announcementData.version,
+            imageUrl: null
+        });
+        alert('✅ تم مسح صورة الإعلان القديمة من Firebase بنجاح!');
+    }).catch(error => {
+        alert('❌ حدث خطأ أثناء حذف الصورة من Firebase: ' + error.message);
+    });
 }
 
-// حفظ إعدادات الإعلان
-function saveAnnouncementSettings() {
+// حفظ إعدادات الإعلان (يمسح الصورة القديمة أولاً من Firebase ثم يسجل الجديدة)
+async function saveAnnouncementSettings() {
     const enabled = document.getElementById('announcement-enabled').checked;
     const duration = parseInt(document.getElementById('announcement-duration').value);
     
@@ -33542,19 +33594,24 @@ function saveAnnouncementSettings() {
         return;
     }
     
-    announcementData.enabled = enabled;
-    announcementData.duration = duration;
-    announcementData.version = Date.now();
+    const cleanData = {
+        enabled: !!enabled,
+        duration: duration,
+        version: Date.now(),
+        imageUrl: announcementData.imageUrl || null
+    };
+    announcementData = cleanData;
     
-    // حفظ في Firebase
-    db.ref('announcementSettings').set(announcementData)
-        .then(() => {
-            if (window.toshkaIDB) window.toshkaIDB.set('announcement_cache', announcementData);
-            alert('✅ تم حفظ إعدادات الإعلان بنجاح!');
-        })
-        .catch(error => {
-            alert('❌ حدث خطأ أثناء الحفظ: ' + error.message);
-        });
+    try {
+        // مسح الصورة القديمة من Firebase والكاش أولاً ثم تسجيل الجديدة
+        await db.ref('announcementSettings/imageUrl').remove();
+        if (window.toshkaIDB) { try { await window.toshkaIDB.del('announcement_cache'); } catch (_) {} }
+        await db.ref('announcementSettings').set(cleanData);
+        if (window.toshkaIDB) window.toshkaIDB.set('announcement_cache', cleanData);
+        alert('✅ تم مسح الصورة القديمة وحفظ إعدادات الإعلان الجديدة على Firebase بنجاح!');
+    } catch (error) {
+        alert('❌ حدث خطأ أثناء الحفظ: ' + error.message);
+    }
 }
 
 // معاينة الإعلان
@@ -36465,8 +36522,9 @@ window.addEventListener('offline', function() {
 
     function uploadAppLogoImage() {
         const fileInput = document.getElementById('app-logo-file-input');
-        const file = fileInput.files[0];
+        const file = fileInput && fileInput.files ? fileInput.files[0] : null;
         if (!file) return;
+        if (fileInput) fileInput.value = '';
         if (!file.type.startsWith('image/')) {
             alert('⚠️ يرجى اختيار ملف صورة فقط');
             return;
@@ -36499,8 +36557,21 @@ window.addEventListener('offline', function() {
 
     function deleteAppLogoImage() {
         if (!confirm('هل أنت متأكد من حذف الشعار والعودة للافتراضي؟')) return;
+        const ver = Date.now();
         appData.logoUrl = null;
+        appData.logoVersion = ver;
         updateAppLogoSettingsUI();
+        Promise.all([
+            db.ref('appConfig/logoUrl').remove(),
+            db.ref('appConfig/logoVersion').set(ver)
+        ]).then(() => {
+            applyAppLogo(null);
+            try { localStorage.setItem('toshka_app_config_cache', JSON.stringify({ zones: appData.zones, logoUrl: null, logoVersion: ver })); } catch (_) {}
+            alert('✅ تم مسح اللوجو القديم من Firebase والعودة للشعار الافتراضي!');
+        }).catch(err => {
+            console.error('Error deleting logo:', err);
+            alert('❌ حدث خطأ أثناء حذف الشعار من Firebase');
+        });
     }
 
     // ========================================================
@@ -36661,15 +36732,23 @@ window.addEventListener('offline', function() {
 
     // ======================= نهاية وظائف النسخ الاحتياطي =======================
 
-    function saveAppLogoSettings() {
-        db.ref('appConfig/logoUrl').set(appData.logoUrl || null).then(() => {
-            alert('✅ تم حفظ الشعار وتطبيقه بنجاح!');
-            applyAppLogo(appData.logoUrl);
-            localStorage.setItem('toshka_app_config_cache', JSON.stringify({ zones: appData.zones, logoUrl: appData.logoUrl }));
-        }).catch(err => {
+    async function saveAppLogoSettings() {
+        try {
+            // مسح اللوجو القديم من Firebase أولاً ثم تسجيل الجديد
+            const ver = Date.now();
+            await db.ref('appConfig/logoUrl').remove();
+            if (appData.logoUrl) {
+                await db.ref('appConfig/logoUrl').set(appData.logoUrl);
+            }
+            await db.ref('appConfig/logoVersion').set(ver);
+            appData.logoVersion = ver;
+            applyAppLogo(appData.logoUrl || null);
+            try { localStorage.setItem('toshka_app_config_cache', JSON.stringify({ zones: appData.zones, logoUrl: appData.logoUrl || null, logoVersion: ver })); } catch (_) {}
+            alert(appData.logoUrl ? '✅ تم مسح اللوجو القديم وحفظ الشعار الجديد على Firebase بنجاح!' : '✅ تم مسح الشعار من Firebase والعودة للافتراضي!');
+        } catch (err) {
             console.error('Error saving logo:', err);
             alert('❌ حدث خطأ أثناء حفظ الشعار');
-        });
+        }
     }
 
 
