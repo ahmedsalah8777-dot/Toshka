@@ -4,6 +4,25 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>(Toshka V1.6)</title>
+    <script>
+    // استقبال رد تسجيل الدخول المباشر لـ OneDrive (PKCE Popup) وإغلاق النافذة فوراً قبل تحميل الصفحة
+    (function(){
+        try {
+            var q = new URLSearchParams(window.location.search || '');
+            var st = q.get('state') || '';
+            if (st.indexOf('toshka_od_') === 0 && window.opener && !window.opener.closed) {
+                window.opener.postMessage({
+                    type: 'toshka_od_oauth_cb',
+                    code: q.get('code') || '',
+                    state: st,
+                    error: q.get('error') || '',
+                    error_description: q.get('error_description') || ''
+                }, window.location.origin);
+                window.close();
+            }
+        } catch (_) {}
+    })();
+    </script>
     <style>
         :root {
             --primary-color: #1a5276;
@@ -11883,17 +11902,51 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                 <div id="wa-groups-list" style="display:grid; gap:12px; margin-bottom:15px;"></div>
                 <button type="button" onclick="saveWorkOrderWhatsAppGroups()" class="btn btn-success" style="width:100%;">💾 حفظ روابط الجروبات</button>
             </div>
-            <!-- إعدادات ربط OneDrive for Business عبر Google Apps Script لبلاغات الأعطال والمرفقات وأوامر الشغل -->
+            <!-- إعدادات ربط OneDrive for Business (الربط المباشر لشبكة الشركة + وسيط الأجهزة الشخصية) -->
             <div class="section-card" style="margin-bottom: 25px;">
                 <h3 style="color: #0078d4; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;">
-                    <span>☁️ إعدادات OneDrive for Business (عبر Google Apps Script)</span>
+                    <span>☁️ إعدادات OneDrive for Business</span>
                     <span id="drive-bridge-mode-badge" style="font-size:0.78rem; font-weight:bold; padding:4px 10px; border-radius:999px; background:#eaf2f8; color:#1a5276; border:1px solid #aed6f1;"></span>
                 </h3>
+
+                <!-- 1) الربط المباشر بـ Microsoft Graph لشبكة الشركة (بدون أي وسيط أو حجب) -->
+                <div style="background:#f0f7ff; border:1px solid #90caf9; border-radius:10px; padding:14px; margin-bottom:16px;">
+                    <div style="display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:10px;">
+                        <b style="color:#0d47a1; font-size:0.98rem;">🏢 الربط المباشر بـ OneDrive (لجهاز الشركة — بدون وسيط نهائياً)</b>
+                        <span id="drive-direct-status-text" style="font-size:0.82rem; font-weight:bold; color:#5d6d7e;">⚪ غير متصل على هذا الجهاز</span>
+                    </div>
+                    <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin-bottom:10px;">
+                        <div>
+                            <label style="font-weight:bold; display:block; margin-bottom:4px; font-size:0.86rem;">TENANT_ID (Directory ID من Azure):</label>
+                            <input type="text" id="drive-spa-tenant-input" dir="ltr" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style="width:100%; padding:9px; border:1px solid #b6d4fe; border-radius:8px; background:#fff;">
+                        </div>
+                        <div>
+                            <label style="font-weight:bold; display:block; margin-bottom:4px; font-size:0.86rem;">CLIENT_ID (Application ID من Azure):</label>
+                            <input type="text" id="drive-spa-client-input" dir="ltr" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" style="width:100%; padding:9px; border:1px solid #b6d4fe; border-radius:8px; background:#fff;">
+                        </div>
+                    </div>
+                    <div style="margin-bottom:10px;">
+                        <label style="font-weight:bold; display:block; margin-bottom:4px; font-size:0.82rem; color:#1a5276;">رابط SPA Redirect URI (أضفه مرة واحدة في Azure &larr; Authentication &larr; Single-page application):</label>
+                        <div style="display:flex; gap:6px; align-items:center;">
+                            <input type="text" id="drive-spa-redirect-uri" readonly dir="ltr" onclick="this.select()" style="flex:1; padding:8px; font-family:Consolas,monospace; font-size:0.8rem; border:1px solid #cbd5e1; border-radius:6px; background:#fff; color:#334155;">
+                            <button type="button" onclick="copyDirectOneDriveRedirectUri()" class="btn btn-outline btn-sm" style="white-space:nowrap;">📋 نسخ</button>
+                        </div>
+                    </div>
+                    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                        <button type="button" id="drive-direct-connect-btn" onclick="connectDirectOneDrive()" class="btn btn-primary" style="flex:2; min-width:200px; background:#0078d4;">🔑 ربط OneDrive المباشر على هذا الجهاز</button>
+                        <button type="button" id="drive-direct-disconnect-btn" onclick="disconnectDirectOneDrive()" class="btn btn-danger" style="flex:1; min-width:130px; display:none;">🔌 فصل الجلسة</button>
+                    </div>
+                    <div style="font-size:0.78rem; color:#1e40af; margin-top:8px; line-height:1.5;">
+                        يعمل مباشرةً مع <code>graph.microsoft.com</code> عبر شبكة الشركة بدون أي سيرفر وسيط وبدون تخزين أي Client Secret (الجلسة محلية على جهاز الشركة فقط).
+                    </div>
+                </div>
+
+                <!-- 2) وسيط الأجهزة الشخصية (Google Apps Script / Cloudflare Worker) -->
                 <div style="display: grid; gap: 12px; margin-bottom: 15px;">
                     <div>
-                        <label style="font-weight:bold; display:block; margin-bottom:5px;">رابط تطبيق الويب (Google Apps Script URL لربط OneDrive):</label>
+                        <label style="font-weight:bold; display:block; margin-bottom:5px;">رابط الوسيط للأجهزة الشخصية (Google Apps Script / Cloudflare Worker):</label>
                         <input type="url" id="drive-upload-url-input" dir="ltr" oninput="if(typeof updateDriveBridgeBadge==='function')updateDriveBridgeBadge()" placeholder="https://script.google.com/macros/s/.../exec" style="width:100%; padding:10px; border:1px solid #ddd; border-radius:8px;">
-                        <div style="font-size:0.8rem; color:#5d6d7e; margin-top:4px;">ينتهي الرابط بـ <code>/exec</code> — يعمل على شبكة الشركة بدون حجب (كما يدعم روابط Worker البديلة).</div>
+                        <div style="font-size:0.8rem; color:#5d6d7e; margin-top:4px;">يستخدمه الموظفون والمشرفون تلقائياً من موبايلاتهم الشخصية بدون تسجيل دخول Microsoft.</div>
                     </div>
                     <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:12px;">
                         <div>
@@ -11908,9 +11961,7 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
                 </div>
                 <div id="drive-test-result" style="display:none; padding:10px 12px; border-radius:6px; font-size:0.9rem; margin-bottom:12px; line-height:1.8;"></div>
                 <div style="padding: 12px; background: #eaf2f8; border: 1px solid #aed6f1; border-radius: 6px; font-size: 0.88rem; color: #1a5276; margin-bottom: 15px; line-height: 1.7;">
-                    <strong>آلية العمل الحالية:</strong> يتم الربط مع <b>OneDrive for Business</b> عبر وسيط <b>Google Apps Script</b> (<code>script.google.com</code>) — جميع صور وفيديوهات البلاغات والفحص والعدادات والطوارئ تُحفظ على OneDrive (ويُقتصر التخزين على Firebase على <b>صورة اللوجو وصورة الإعلان فقط</b>):
-                    <br>• رفع صور وفيديوهات الأعطال داخل <b>ملف الأعطال</b>، وحفظ جميع ملفات PDF لأوامر الشغل داخل <b>ملف أوامر الشغل PDF</b>، وتسجيل البلاغات في <b>سجل بلاغات الأعطال (CSV)</b>.
-                    <br>• حفظ الإعدادات هنا يعمّم الرابط تلقائياً عبر Firebase على جميع المستخدمين.
+                    <strong>آلية العمل الهجينة:</strong> على جهاز الشركة يعمل التطبيق <b>مباشرةً مع OneDrive</b> عبر Microsoft Graph (بدون أي حجب)، وعلى أجهزة الموظفين الشخصية يعمل تلقائياً عبر رابط الوسيط — جميع صور وفيديوهات البلاغات والفحص والعدادات والطوارئ وملفات <b>أوامر الشغل PDF</b> تُحفظ على OneDrive (ويُقتصر Firebase على <b>صورة اللوجو وصورة الإعلان فقط</b>).
                 </div>
                 <div style="display:flex; gap:10px; flex-wrap:wrap;">
                     <button type="button" onclick="saveDriveSettings()" class="btn btn-primary" style="flex:2; min-width:160px;">💾 حفظ إعدادات الاتصال</button>
@@ -13348,11 +13399,11 @@ async function uploadEmergencyImage(event) {
     }
     
     try {
-        if (!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) && typeof ensureSupDriveReady === 'function') {
+        if (!hasCloudDriveReady() && typeof ensureSupDriveReady === 'function') {
             await ensureSupDriveReady();
         }
-        if (!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) || typeof uploadFileToDrive !== 'function') {
-            showEmergencyAlert('⚠️ يرجى ضبط رابط OneDrive من الإعدادات ← إعدادات الاتصال أولاً (لا تُحفظ صور الطوارئ على Firebase)', 'error');
+        if (!hasCloudDriveReady() || typeof uploadFileToDrive !== 'function') {
+            showEmergencyAlert('⚠️ يرجى ضبط رابط OneDrive أو الربط المباشر من الإعدادات ← إعدادات الاتصال أولاً (لا تُحفظ صور الطوارئ على Firebase)', 'error');
             return;
         }
         const blob = (typeof compressReportImage === 'function') ? await compressReportImage(file, 1400, 0.8) : file;
@@ -13407,7 +13458,7 @@ async function deleteEmergencyImage() {
             emergencyImageId: null,
             emergencyImageUrl: null
         });
-        if (oldId && typeof driveCall === 'function' && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) {
+        if (oldId && typeof driveCall === 'function' && hasCloudDriveReady()) {
             driveCall({ action: 'deleteReportData', folderId: '', fileIds: [oldId], key: '' }).catch(() => {});
         }
         emergencyData.emergencyImage = null;
@@ -17288,7 +17339,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             if (__inspectionPhotoBusy) { alert('⏳ يرجى الانتظار حتى انتهاء رفع الصورة الحالية'); return; }
             const isImgFile = (rawFile.type || '').startsWith('image/') || /\.(jpe?g|png|webp|gif|heic)$/i.test(rawFile.name || '');
             if (!isImgFile) { alert('❌ يرجى اختيار ملف صورة فقط'); return; }
-            if (!DRIVE_UPLOAD_URL) { alert('❌ لم يتم إعداد الربط مع OneDrive. يرجى إعداده من الإعدادات أولاً.'); return; }
+            if (!(typeof hasCloudDriveReady === 'function' ? hasCloudDriveReady() : !!DRIVE_UPLOAD_URL)) { alert('❌ لم يتم إعداد الربط مع OneDrive. يرجى إعداده من الإعدادات أولاً.'); return; }
             const sName = appData.currentStation;
             const sData = appData.stations[sName];
             if (!sData) return;
@@ -24685,7 +24736,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
     }
 
     async function ensureSupDriveReady() {
-        if (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) return true;
+        if (typeof hasCloudDriveReady === 'function' && hasCloudDriveReady()) return true;
         if (typeof db !== 'undefined') {
             try {
                 const snap = await db.ref('driveSettings').once('value');
@@ -24707,12 +24758,20 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
                         DRIVE_PROVIDER = v.provider.trim().toLowerCase();
                         localStorage.setItem('toshka_drive_provider', DRIVE_PROVIDER);
                     }
+                    if (typeof v.spaTenantId === 'string' && v.spaTenantId.trim()) {
+                        OD_SPA_TENANT_ID = __odCleanGuid(v.spaTenantId);
+                        localStorage.setItem('toshka_od_spa_tenant_id', OD_SPA_TENANT_ID);
+                    }
+                    if (typeof v.spaClientId === 'string' && v.spaClientId.trim()) {
+                        OD_SPA_CLIENT_ID = __odCleanGuid(v.spaClientId);
+                        localStorage.setItem('toshka_od_spa_client_id', OD_SPA_CLIENT_ID);
+                    }
                 }
             } catch (e) {
                 console.warn('ensureSupDriveReady error:', e);
             }
         }
-        return !!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL);
+        return !!(typeof hasCloudDriveReady === 'function' ? hasCloudDriveReady() : (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL));
     }
 
     function wasZoneOwnedByUserInMonth(zone, user, year, monthIndex) {
@@ -26578,12 +26637,576 @@ let DRIVE_UPLOAD_URL = localStorage.getItem('toshka_drive_upload_url') || '';
 let DRIVE_UPLOAD_TOKEN = localStorage.getItem('toshka_drive_upload_token') || 'CHANGE_ME_SECRET';
 let DRIVE_ROOT_FOLDER_ID = localStorage.getItem('toshka_drive_root_folder_id') || '';
 let DRIVE_PROVIDER = localStorage.getItem('toshka_drive_provider') || 'onedrive';
+let OD_SPA_TENANT_ID = localStorage.getItem('toshka_od_spa_tenant_id') || '';
+let OD_SPA_CLIENT_ID = localStorage.getItem('toshka_od_spa_client_id') || '';
 const REPORT_MEDIA_MAX_FILES = 6;
 const REPORT_VIDEO_MAX_MB = 150;
 const REPORT_CHUNK_BYTES = 1.5 * 1024 * 1024;
 
 let reportMediaFiles = [];          // [{file, kind, previewUrl}]
 window.__mediaRegistry = {};
+
+// ===================== الربط المباشر مع OneDrive عبر Microsoft Graph (SPA PKCE — لشبكة الشركة بدون وسيط) =====================
+const __OD_DIRECT_TOKENS_KEY = 'toshka_od_spa_tokens';
+const __OD_DIRECT_PKCE_KEY = 'toshka_od_pkce_pending';
+const __OD_DIRECT_DEFAULT_ROOT = 'منظومة محطات توشكى - OneDrive V1.6';
+const __OD_DIRECT_LOG_NAME = 'سجل بلاغات الأعطال - توشكى.csv';
+const __OD_DIRECT_FAULTS = 'ملف الأعطال';
+const __OD_DIRECT_WO_PDF = 'ملف أوامر الشغل PDF';
+const __OD_DIRECT_TOP_MAP = {
+    'صور الفحص': 'ملف صور الفحص',
+    'نتائج': 'ملف النتائج',
+    'الاستهلاكات': 'ملف الاستهلاكات',
+    'ملف السركي': 'ملف السركي',
+    'سركي': 'ملف السركي',
+    'ملف سركي': 'ملف السركي',
+    'أوامر الشغل': __OD_DIRECT_WO_PDF,
+    'اوامر الشغل': __OD_DIRECT_WO_PDF,
+    'أوامر الشغل PDF': __OD_DIRECT_WO_PDF,
+    'اوامر الشغل PDF': __OD_DIRECT_WO_PDF,
+    'ملف أوامر الشغل': __OD_DIRECT_WO_PDF,
+    'ملف اوامر الشغل': __OD_DIRECT_WO_PDF,
+    'ملف أوامر الشغل PDF': __OD_DIRECT_WO_PDF
+};
+const __OD_DIRECT_CSV_HEADERS = [
+    'رقم البلاغ (ID)', 'التاريخ', 'الوقت', 'المنطقة', 'المحطة',
+    'المكون / العطل', 'وصف العطل', 'مقدم البلاغ', 'عدد المرفقات',
+    'رابط مجلد البلاغ', 'روابط الصور والفيديوهات'
+];
+let __odDirectRefreshInflight = null;
+let __odDirectRootCache = null;
+let __odDirectWoFolderCache = null;
+
+function __odCleanGuid(s) {
+    return String(s || '').replace(/[^\x21-\x7E]/g, '');
+}
+function __odIsGuid(s) {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(__odCleanGuid(s));
+}
+function __odReadDirectTokens() {
+    try {
+        const raw = localStorage.getItem(__OD_DIRECT_TOKENS_KEY);
+        if (!raw) return null;
+        const t = JSON.parse(raw);
+        return (t && (t.accessToken || t.refreshToken)) ? t : null;
+    } catch (_) { return null; }
+}
+function __odWriteDirectTokens(t) {
+    try {
+        if (!t) localStorage.removeItem(__OD_DIRECT_TOKENS_KEY);
+        else localStorage.setItem(__OD_DIRECT_TOKENS_KEY, JSON.stringify(t));
+    } catch (_) {}
+}
+function isDirectOneDriveConnected() {
+    if (!__odIsGuid(OD_SPA_TENANT_ID) || !__odIsGuid(OD_SPA_CLIENT_ID)) return false;
+    const t = __odReadDirectTokens();
+    return !!(t && (t.refreshToken || (t.accessToken && Date.now() < (Number(t.expiresAt) || 0) - 30000)));
+}
+function hasCloudDriveReady() {
+    return !!((typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) || isDirectOneDriveConnected());
+}
+function getDirectOneDriveRedirectUri() {
+    try {
+        return window.location.origin + window.location.pathname;
+    } catch (_) { return ''; }
+}
+function copyDirectOneDriveRedirectUri() {
+    const uri = getDirectOneDriveRedirectUri();
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(uri).then(() => alert('✅ تم نسخ رابط SPA Redirect URI:\n' + uri));
+    } else {
+        const el = document.getElementById('drive-spa-redirect-uri');
+        if (el) { el.select(); document.execCommand('copy'); alert('✅ تم نسخ الرابط!'); }
+    }
+}
+function __odBase64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+async function __odCreatePkce() {
+    const rand = new Uint8Array(48);
+    crypto.getRandomValues(rand);
+    const verifier = __odBase64Url(rand);
+    const hashBuf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    const challenge = __odBase64Url(new Uint8Array(hashBuf));
+    const stBytes = new Uint8Array(12);
+    crypto.getRandomValues(stBytes);
+    const state = 'toshka_od_' + __odBase64Url(stBytes);
+    return { verifier, challenge, state };
+}
+function __odFormEncode(obj) {
+    return Object.keys(obj).map(k => encodeURIComponent(k) + '=' + encodeURIComponent(obj[k] == null ? '' : String(obj[k]))).join('&');
+}
+async function __odExchangePkceCode(code, pending) {
+    const tenantId = __odCleanGuid(pending.tenantId || OD_SPA_TENANT_ID);
+    const clientId = __odCleanGuid(pending.clientId || OD_SPA_CLIENT_ID);
+    const tokenUrl = 'https://login.microsoftonline.com/' + encodeURIComponent(tenantId) + '/oauth2/v2.0/token';
+    const res = await fetch(tokenUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: __odFormEncode({
+            client_id: clientId,
+            grant_type: 'authorization_code',
+            code: code,
+            redirect_uri: pending.redirectUri || getDirectOneDriveRedirectUri(),
+            code_verifier: pending.verifier,
+            scope: 'offline_access Files.ReadWrite User.Read'
+        })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.access_token) {
+        throw new Error('MicrosoftAuthError: ' + (data.error_description || data.error || ('HTTP ' + res.status)));
+    }
+    let userEmail = '', userName = '';
+    try {
+        const meRes = await fetch('https://graph.microsoft.com/v1.0/me?$select=displayName,mail,userPrincipalName', {
+            headers: { Authorization: 'Bearer ' + data.access_token }
+        });
+        const me = await meRes.json().catch(() => ({}));
+        userEmail = me.mail || me.userPrincipalName || '';
+        userName = me.displayName || '';
+    } catch (_) {}
+    const tokens = {
+        accessToken: data.access_token,
+        refreshToken: data.refresh_token || '',
+        expiresAt: Date.now() + (Number(data.expires_in) || 3599) * 1000,
+        userEmail,
+        userName
+    };
+    __odWriteDirectTokens(tokens);
+    __odDirectRootCache = null;
+    __odDirectWoFolderCache = null;
+    try { localStorage.removeItem(__OD_DIRECT_PKCE_KEY); } catch (_) {}
+    updateDriveBridgeBadge();
+    return tokens;
+}
+async function __odGetDirectAccessToken() {
+    const t = __odReadDirectTokens();
+    if (!t) throw new Error('DirectOneDriveNotConnected');
+    if (t.accessToken && Date.now() < (Number(t.expiresAt) || 0) - 90000) {
+        return t.accessToken;
+    }
+    if (!t.refreshToken) {
+        __odWriteDirectTokens(null);
+        updateDriveBridgeBadge();
+        throw new Error('DirectOneDriveSessionExpired');
+    }
+    if (__odDirectRefreshInflight) return __odDirectRefreshInflight;
+    __odDirectRefreshInflight = (async () => {
+        try {
+            const tenantId = __odCleanGuid(OD_SPA_TENANT_ID);
+            const clientId = __odCleanGuid(OD_SPA_CLIENT_ID);
+            const tokenUrl = 'https://login.microsoftonline.com/' + encodeURIComponent(tenantId) + '/oauth2/v2.0/token';
+            const res = await fetch(tokenUrl, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+                body: __odFormEncode({
+                    client_id: clientId,
+                    grant_type: 'refresh_token',
+                    refresh_token: t.refreshToken,
+                    scope: 'offline_access Files.ReadWrite User.Read'
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.access_token) {
+                __odWriteDirectTokens(null);
+                updateDriveBridgeBadge();
+                throw new Error('DirectOneDriveSessionExpired: ' + (data.error_description || data.error || res.status));
+            }
+            const next = Object.assign({}, t, {
+                accessToken: data.access_token,
+                refreshToken: data.refresh_token || t.refreshToken,
+                expiresAt: Date.now() + (Number(data.expires_in) || 3599) * 1000
+            });
+            __odWriteDirectTokens(next);
+            return next.accessToken;
+        } finally {
+            __odDirectRefreshInflight = null;
+        }
+    })();
+    return __odDirectRefreshInflight;
+}
+function disconnectDirectOneDrive(silent) {
+    __odWriteDirectTokens(null);
+    __odDirectRootCache = null;
+    __odDirectWoFolderCache = null;
+    updateDriveBridgeBadge();
+    if (!silent) alert('✅ تم فصل جلسة OneDrive المباشرة على هذا الجهاز.');
+}
+async function connectDirectOneDrive() {
+    const tInp = document.getElementById('drive-spa-tenant-input');
+    const cInp = document.getElementById('drive-spa-client-input');
+    const tenantId = __odCleanGuid((tInp && tInp.value) || OD_SPA_TENANT_ID);
+    const clientId = __odCleanGuid((cInp && cInp.value) || OD_SPA_CLIENT_ID);
+    if (!__odIsGuid(tenantId) || !__odIsGuid(clientId)) {
+        alert('⚠️ يرجى إدخال TENANT_ID و CLIENT_ID صحيحين (بصيغة معرّف Azure المكوّن من 36 حرفاً) في خانات الربط المباشر أولاً.');
+        return null;
+    }
+    OD_SPA_TENANT_ID = tenantId;
+    OD_SPA_CLIENT_ID = clientId;
+    try {
+        localStorage.setItem('toshka_od_spa_tenant_id', OD_SPA_TENANT_ID);
+        localStorage.setItem('toshka_od_spa_client_id', OD_SPA_CLIENT_ID);
+    } catch (_) {}
+    if (tInp) tInp.value = OD_SPA_TENANT_ID;
+    if (cInp) cInp.value = OD_SPA_CLIENT_ID;
+
+    const pkce = await __odCreatePkce();
+    const redirectUri = getDirectOneDriveRedirectUri();
+    const pending = { state: pkce.state, verifier: pkce.verifier, tenantId, clientId, redirectUri, ts: Date.now() };
+    try { localStorage.setItem(__OD_DIRECT_PKCE_KEY, JSON.stringify(pending)); } catch (_) {}
+
+    const authUrl = 'https://login.microsoftonline.com/' + encodeURIComponent(tenantId) + '/oauth2/v2.0/authorize'
+        + '?client_id=' + encodeURIComponent(clientId)
+        + '&response_type=code'
+        + '&redirect_uri=' + encodeURIComponent(redirectUri)
+        + '&response_mode=query'
+        + '&scope=' + encodeURIComponent('offline_access Files.ReadWrite User.Read')
+        + '&code_challenge=' + encodeURIComponent(pkce.challenge)
+        + '&code_challenge_method=S256'
+        + '&state=' + encodeURIComponent(pkce.state);
+
+    const w = 520, h = 640;
+    const left = Math.max(0, Math.round((window.screen.width - w) / 2));
+    const top = Math.max(0, Math.round((window.screen.height - h) / 2));
+    const popup = window.open(authUrl, 'toshka_od_auth', `width=${w},height=${h},left=${left},top=${top},scrollbars=yes,resizable=yes`);
+    if (!popup) {
+        // إذا منع المتصفح النوافذ المنبثقة: نستخدم التحويل الكامل في نفس التبويب
+        window.location.href = authUrl;
+        return null;
+    }
+    return new Promise((resolve, reject) => {
+        let settled = false;
+        const cleanup = () => {
+            window.removeEventListener('message', onMsg);
+            clearInterval(pollTimer);
+        };
+        const pollTimer = setInterval(() => {
+            if (popup.closed && !settled) {
+                settled = true;
+                cleanup();
+                reject(new Error('تم إغلاق نافذة تسجيل الدخول قبل إتمام الربط'));
+            }
+        }, 500);
+        const onMsg = async (ev) => {
+            if (ev.origin !== window.location.origin) return;
+            const d = ev.data;
+            if (!d || d.type !== 'toshka_od_oauth_cb' || d.state !== pkce.state) return;
+            if (settled) return;
+            settled = true;
+            cleanup();
+            try { popup.close(); } catch (_) {}
+            if (d.error || !d.code) {
+                const msg = d.error_description || d.error || 'تعذر تسجيل الدخول';
+                alert('❌ فشل الربط المباشر مع Microsoft:\n' + msg);
+                reject(new Error(msg));
+                return;
+            }
+            try {
+                const tok = await __odExchangePkceCode(d.code, pending);
+                alert('✅ تم ربط OneDrive المباشر بنجاح على جهاز الشركة!' + (tok.userEmail ? '\nالحساب: ' + tok.userEmail : ''));
+                resolve(tok);
+            } catch (err) {
+                alert('❌ فشل إتمام التوثيق المباشر:\n' + (err && err.message ? err.message : err));
+                reject(err);
+            }
+        };
+        window.addEventListener('message', onMsg);
+    });
+}
+// معالجة العودة من التحويل الكامل في حال كانت النوافذ المنبثقة محظورة
+(function handleDirectOneDriveRedirectReturn() {
+    try {
+        const q = new URLSearchParams(window.location.search || '');
+        const state = q.get('state') || '';
+        if (state.indexOf('toshka_od_') !== 0 || (window.opener && !window.opener.closed)) return;
+        const code = q.get('code') || '';
+        const err = q.get('error_description') || q.get('error') || '';
+        try { window.history.replaceState({}, '', window.location.pathname + (window.location.hash || '')); } catch (_) {}
+        const rawPending = localStorage.getItem(__OD_DIRECT_PKCE_KEY);
+        const pending = rawPending ? JSON.parse(rawPending) : null;
+        if (err) { alert('❌ فشل الربط المباشر مع Microsoft:\n' + err); return; }
+        if (code && pending && pending.state === state) {
+            __odExchangePkceCode(code, pending)
+                .then(tok => alert('✅ تم ربط OneDrive المباشر بنجاح!' + (tok.userEmail ? '\nالحساب: ' + tok.userEmail : '')))
+                .catch(e => alert('❌ فشل إتمام التوثيق:\n' + (e && e.message ? e.message : e)));
+        }
+    } catch (_) {}
+})();
+
+function __odDirectSanitize(name) {
+    return String(name || 'file').replace(/[\\/:*?"<>|#%]/g, '-').replace(/^\.+/, '').trim() || 'file';
+}
+function __odDirectCsvEsc(val) {
+    const s = String(val == null ? '' : val);
+    return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function __odBase64ToBytes(b64) {
+    const bin = atob(b64 || '');
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return bytes;
+}
+async function __odGraphJson(path, opts) {
+    const token = await __odGetDirectAccessToken();
+    const url = path.indexOf('https://') === 0 ? path : ('https://graph.microsoft.com/v1.0/me/drive' + path);
+    const headers = Object.assign({ Authorization: 'Bearer ' + token }, (opts && opts.headers) || {});
+    const res = await fetch(url, Object.assign({}, opts || {}, { headers }));
+    if (res.status === 204) return null;
+    const text = await res.text();
+    let data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (_) { data = { raw: text }; }
+    if (!res.ok) {
+        const msg = (data && data.error && data.error.message) || text || ('HTTP ' + res.status);
+        throw new Error('GraphError (' + res.status + '): ' + msg);
+    }
+    return data;
+}
+async function __odGraphTryShareLink(itemId) {
+    for (const scope of ['anonymous', 'organization']) {
+        try {
+            const res = await __odGraphJson('/items/' + encodeURIComponent(itemId) + '/createLink', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'view', scope })
+            });
+            if (res && res.link && res.link.webUrl) return res.link.webUrl;
+        } catch (_) {}
+    }
+    return '';
+}
+async function __odGraphListChildren(folderId) {
+    const items = [];
+    let nextUrl = '/items/' + encodeURIComponent(folderId) + '/children?$top=200';
+    while (nextUrl) {
+        const data = await __odGraphJson(nextUrl);
+        if (data && Array.isArray(data.value)) items.push.apply(items, data.value);
+        nextUrl = (data && data['@odata.nextLink']) || null;
+    }
+    return items;
+}
+async function __odGraphGetOrCreateSub(parentId, name) {
+    const safeName = __odDirectSanitize(name);
+    const children = await __odGraphListChildren(parentId);
+    const found = children.find(c => c.folder && c.name === safeName);
+    if (found) return found;
+    return __odGraphJson('/items/' + encodeURIComponent(parentId) + '/children', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: safeName, folder: {}, '@microsoft.graph.conflictBehavior': 'rename' })
+    });
+}
+async function __odGraphGetOrCreateRoot(customId, force) {
+    if (!force && __odDirectRootCache && (!customId || __odDirectRootCache.id === customId)) return __odDirectRootCache;
+    if (customId) {
+        try {
+            const item = await __odGraphJson('/items/' + encodeURIComponent(customId));
+            if (item && item.id) { __odDirectRootCache = item; return item; }
+        } catch (_) {}
+    }
+    const rootItem = await __odGraphJson('/root');
+    const appFolder = await __odGraphGetOrCreateSub(rootItem.id, __OD_DIRECT_DEFAULT_ROOT);
+    __odDirectRootCache = appFolder;
+    return appFolder;
+}
+async function __odGraphGetOrCreateWoPdf(rootId, force) {
+    if (!force && __odDirectWoFolderCache) return __odDirectWoFolderCache;
+    const f = await __odGraphGetOrCreateSub(rootId, __OD_DIRECT_WO_PDF);
+    __odDirectWoFolderCache = f;
+    return f;
+}
+async function __odGraphUploadText(parentId, fileName, text, contentType) {
+    return __odGraphJson('/items/' + encodeURIComponent(parentId) + ':/' + encodeURIComponent(__odDirectSanitize(fileName)) + ':/content', {
+        method: 'PUT',
+        headers: { 'Content-Type': contentType || 'text/plain; charset=utf-8' },
+        body: text
+    });
+}
+async function __odGraphDownloadBlob(itemId, itemObj) {
+    const item = itemObj || await __odGraphJson('/items/' + encodeURIComponent(itemId) + '?$select=id,name,size,file,webUrl,@microsoft.graph.downloadUrl');
+    const dlUrl = item && item['@microsoft.graph.downloadUrl'];
+    if (!dlUrl) throw new Error('MissingDownloadUrl');
+    // بدون Authorization header ليعمل CORS مباشرة من المتصفح على SharePoint/OneDrive CDN
+    const res = await fetch(dlUrl);
+    if (!res.ok) throw new Error('DownloadError (' + res.status + ')');
+    return { blob: await res.blob(), item };
+}
+async function __odGraphGetOrCreateLog(rootId) {
+    const children = await __odGraphListChildren(rootId);
+    const existing = children.find(c => c.file && c.name === __OD_DIRECT_LOG_NAME);
+    if (existing) return existing;
+    const headerLine = '\uFEFF' + __OD_DIRECT_CSV_HEADERS.map(__odDirectCsvEsc).join(',') + '\r\n';
+    return __odGraphUploadText(rootId, __OD_DIRECT_LOG_NAME, headerLine, 'text/csv; charset=utf-8');
+}
+function __odDirectIsWoPdf(body, safeName) {
+    if (body && body.category === 'work_order_pdf') return true;
+    const name = String(safeName || (body && body.name) || '');
+    const mime = String((body && body.mime) || '').toLowerCase();
+    return /^work-order-.*\.pdf$/i.test(name) || (mime === 'application/pdf' && /^work-order-/i.test(name));
+}
+function __odDirectUniqueWoName(safeName) {
+    const d = new Date();
+    const pad = n => String(n).padStart(2, '0');
+    const stamp = pad(d.getHours()) + '-' + pad(d.getMinutes()) + '-' + pad(d.getSeconds());
+    return /\.pdf$/i.test(safeName) ? safeName.replace(/\.pdf$/i, '_' + stamp + '.pdf') : (safeName + '_' + stamp + '.pdf');
+}
+async function directOneDriveCall(body) {
+    const action = body && body.action;
+    if (action === 'uploadChunk') {
+        const bytes = __odBase64ToBytes(body.data || '');
+        const upRes = await fetch(body.uploadUrl, {
+            method: 'PUT',
+            headers: { 'Content-Range': 'bytes ' + body.start + '-' + body.end + '/' + body.total },
+            body: bytes
+        });
+        const txt = await upRes.text();
+        let parsed = null;
+        try { parsed = txt ? JSON.parse(txt) : null; } catch (_) {}
+        if (!upRes.ok && upRes.status !== 202) throw new Error('OneDriveChunkError (' + upRes.status + '): ' + txt.slice(0, 300));
+        return { ok: true, status: upRes.status, done: upRes.status === 200 || upRes.status === 201, item: (upRes.status === 200 || upRes.status === 201) ? parsed : null };
+    }
+    if (action === 'finalizeUpload') {
+        const item = await __odGraphJson('/items/' + encodeURIComponent(body.fileId));
+        const shareUrl = (await __odGraphTryShareLink(body.fileId)) || item.webUrl || '';
+        return { ok: true, fileId: item.id, url: shareUrl, webUrl: item.webUrl || '', downloadUrl: item['@microsoft.graph.downloadUrl'] || '' };
+    }
+    if (action === 'getDownloadUrl') {
+        const item = await __odGraphJson('/items/' + encodeURIComponent(body.fileId) + '?$select=id,name,size,file,webUrl,@microsoft.graph.downloadUrl');
+        return { ok: true, downloadUrl: item['@microsoft.graph.downloadUrl'] || '', webUrl: item.webUrl || '', mime: (item.file && item.file.mimeType) || 'application/octet-stream' };
+    }
+    if (action === 'getPreviewUrl') {
+        const prev = await __odGraphJson('/items/' + encodeURIComponent(body.fileId) + '/preview', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        return { ok: true, previewUrl: (prev && prev.getUrl) || '' };
+    }
+    if (action === 'getFileBase64') {
+        const item = await __odGraphJson('/items/' + encodeURIComponent(body.fileId) + '?$select=id,name,size,file,webUrl,@microsoft.graph.downloadUrl');
+        if (item && item.size && Number(item.size) > 15 * 1024 * 1024) throw new Error('FileTooLargeForBase64');
+        const dl = await __odGraphDownloadBlob(body.fileId, item);
+        let dataUrl = await blobToDataUrl(dl.blob);
+        const ct = (item && item.file && item.file.mimeType) || 'image/jpeg';
+        if (dataUrl.indexOf('data:application/octet-stream;') === 0) {
+            dataUrl = 'data:' + ct + ';' + dataUrl.slice('data:application/octet-stream;'.length);
+        }
+        return { ok: true, dataUrl };
+    }
+
+    const root = await __odGraphGetOrCreateRoot(body.rootFolderId, action === 'ping');
+
+    if (action === 'ping') {
+        const logFile = await __odGraphGetOrCreateLog(root.id);
+        const woPdfFolder = await __odGraphGetOrCreateWoPdf(root.id, true);
+        return {
+            ok: true, provider: 'onedrive', bridge: 'direct_graph',
+            folderId: root.id, folderUrl: root.webUrl || '',
+            sheetUrl: logFile.webUrl || '',
+            workOrdersFolderId: woPdfFolder.id || '',
+            workOrdersFolderUrl: woPdfFolder.webUrl || ''
+        };
+    }
+    if (action === 'ensurePath') {
+        const parts = (body.path || []).map(x => String(x || '').trim()).filter(Boolean);
+        let cur = root;
+        if (parts.length) parts[0] = __OD_DIRECT_TOP_MAP[parts[0]] || parts[0];
+        for (const p of parts) cur = await __odGraphGetOrCreateSub(cur.id, p);
+        return { ok: true, folderId: cur.id, folderUrl: cur.webUrl || '' };
+    }
+    if (action === 'init') {
+        const faultsFolder = await __odGraphGetOrCreateSub(root.id, __OD_DIRECT_FAULTS);
+        const title = body.title || ('بلاغ ' + (body.key || Date.now()));
+        const f = await __odGraphGetOrCreateSub(faultsFolder.id, title);
+        const shareUrl = (await __odGraphTryShareLink(f.id)) || f.webUrl || '';
+        return { ok: true, folderId: f.id, folderUrl: shareUrl };
+    }
+    if (action === 'createUploadSession') {
+        let safeName = __odDirectSanitize(body.name || 'file');
+        const isWo = __odDirectIsWoPdf(body, safeName);
+        let parentId = isWo ? (await __odGraphGetOrCreateWoPdf(root.id, false)).id : (body.folderId || root.id);
+        if (isWo) safeName = __odDirectUniqueWoName(safeName);
+        const session = await __odGraphJson('/items/' + encodeURIComponent(parentId) + ':/' + encodeURIComponent(safeName) + ':/createUploadSession', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item: { '@microsoft.graph.conflictBehavior': 'rename', name: safeName } })
+        });
+        return { ok: true, uploadUrl: session.uploadUrl, expirationDateTime: session.expirationDateTime };
+    }
+    if (action === 'upload') {
+        let safeName = __odDirectSanitize(body.name || 'file');
+        const isWo = __odDirectIsWoPdf(body, safeName);
+        let parentId = isWo ? (await __odGraphGetOrCreateWoPdf(root.id, false)).id : (body.folderId || root.id);
+        if (isWo) safeName = __odDirectUniqueWoName(safeName);
+        const bytes = __odBase64ToBytes(body.data || '');
+        const item = await __odGraphJson('/items/' + encodeURIComponent(parentId) + ':/' + encodeURIComponent(safeName) + ':/content', {
+            method: 'PUT',
+            headers: { 'Content-Type': body.mime || 'application/octet-stream' },
+            body: bytes
+        });
+        const shareUrl = (await __odGraphTryShareLink(item.id)) || item.webUrl || '';
+        return { ok: true, fileId: item.id, url: shareUrl, folderId: parentId, folderName: isWo ? __OD_DIRECT_WO_PDF : undefined };
+    }
+    if (action === 'record') {
+        const r = body.report || {};
+        let folderUrl = '';
+        if (body.folderId) {
+            try { folderUrl = ((await __odGraphJson('/items/' + encodeURIComponent(body.folderId))) || {}).webUrl || ''; } catch (_) {}
+        }
+        const mediaLinks = (r.media || []).map(m => m.url || '').filter(Boolean).join('\n');
+        if (body.folderId) {
+            const txt = [
+                'رقم البلاغ: ' + (body.key || ''),
+                'التاريخ: ' + (r.date || '') + ' ' + (r.time || ''),
+                'المنطقة: ' + (r.zone || ''), 'المحطة: ' + (r.station || ''),
+                'المكون / العطل: ' + (r.component || ''), 'مقدم البلاغ: ' + (r.reporter || ''),
+                'وصف العطل: ' + (r.description || ''), 'عدد المرفقات: ' + (r.mediaCount || 0),
+                'روابط المرفقات:\n' + mediaLinks
+            ].join('\r\n');
+            await __odGraphUploadText(body.folderId, 'بيانات_البلاغ.txt', txt, 'text/plain; charset=utf-8');
+        }
+        const logFile = await __odGraphGetOrCreateLog(root.id);
+        let existingCsv = '';
+        try { existingCsv = await (await __odGraphDownloadBlob(logFile.id, null)).blob.text(); } catch (_) { existingCsv = '\uFEFF' + __OD_DIRECT_CSV_HEADERS.map(__odDirectCsvEsc).join(',') + '\r\n'; }
+        if (existingCsv.indexOf('\uFEFF') !== 0) existingCsv = '\uFEFF' + existingCsv;
+        if (existingCsv && existingCsv.slice(-1) !== '\n') existingCsv += '\r\n';
+        const row = [body.key || '', r.date || '', r.time || '', r.zone || '', r.station || '', r.component || '', r.description || '', r.reporter || '', r.mediaCount || 0, folderUrl, mediaLinks].map(__odDirectCsvEsc).join(',') + '\r\n';
+        const updatedLog = await __odGraphUploadText(root.id, __OD_DIRECT_LOG_NAME, existingCsv + row, 'text/csv; charset=utf-8');
+        return { ok: true, sheetUrl: updatedLog.webUrl || logFile.webUrl || '', folderUrl };
+    }
+    if (action === 'deleteReportData') {
+        const allIds = [];
+        if (Array.isArray(body.folderIds)) allIds.push.apply(allIds, body.folderIds);
+        if (body.folderId) allIds.push(body.folderId);
+        if (Array.isArray(body.fileIds)) allIds.push.apply(allIds, body.fileIds);
+        for (const id of allIds) {
+            if (!id) continue;
+            try { await __odGraphJson('/items/' + encodeURIComponent(id), { method: 'DELETE' }); } catch (_) {}
+        }
+        const allKeys = Array.isArray(body.keys) ? body.keys.slice() : [];
+        if (body.key) allKeys.push(body.key);
+        if (allKeys.length) {
+            try {
+                const keyMap = {};
+                allKeys.forEach(k => { keyMap[String(k)] = true; });
+                const logFile = await __odGraphGetOrCreateLog(root.id);
+                const csv = await (await __odGraphDownloadBlob(logFile.id, null)).blob.text();
+                const lines = csv.split(/\r?\n/);
+                const kept = [lines[0]];
+                for (let i = 1; i < lines.length; i++) {
+                    if (!lines[i]) continue;
+                    const firstCol = lines[i].split(',')[0].replace(/^"|"$/g, '');
+                    if (!keyMap[firstCol]) kept.push(lines[i]);
+                }
+                await __odGraphUploadText(root.id, __OD_DIRECT_LOG_NAME, kept.join('\r\n') + '\r\n', 'text/csv; charset=utf-8');
+            } catch (_) {}
+        }
+        return { ok: true, batch: true };
+    }
+    throw new Error('UnknownAction');
+}
+window.connectDirectOneDrive = connectDirectOneDrive;
+window.disconnectDirectOneDrive = disconnectDirectOneDrive;
+window.copyDirectOneDriveRedirectUri = copyDirectOneDriveRedirectUri;
+window.isDirectOneDriveConnected = isDirectOneDriveConnected;
+window.hasCloudDriveReady = hasCloudDriveReady;
 
 function extractDriveFolderId(val) {
     const s = String(val || '').trim();
@@ -26594,10 +27217,35 @@ function extractDriveFolderId(val) {
 
 function updateDriveBridgeBadge(urlOverride) {
     const badge = document.getElementById('drive-bridge-mode-badge');
+    const directTxt = document.getElementById('drive-direct-status-text');
+    const discBtn = document.getElementById('drive-direct-disconnect-btn');
+    const connBtn = document.getElementById('drive-direct-connect-btn');
+    const redirInp = document.getElementById('drive-spa-redirect-uri');
+    if (redirInp && !redirInp.value) redirInp.value = getDirectOneDriveRedirectUri();
+
+    const directOn = isDirectOneDriveConnected();
+    const tok = __odReadDirectTokens();
+    if (directTxt) {
+        if (directOn) {
+            directTxt.textContent = '✅ متصل مباشرة' + (tok && tok.userEmail ? ' (' + tok.userEmail + ')' : '');
+            directTxt.style.color = '#0e6251';
+        } else {
+            directTxt.textContent = '⚪ غير متصل على هذا الجهاز';
+            directTxt.style.color = '#5d6d7e';
+        }
+    }
+    if (discBtn) discBtn.style.display = directOn ? 'inline-block' : 'none';
+    if (connBtn) connBtn.textContent = directOn ? '🔄 تجديد ربط OneDrive المباشر' : '🔑 ربط OneDrive المباشر على هذا الجهاز';
+
     if (!badge) return;
     const urlInp = document.getElementById('drive-upload-url-input');
     const url = String(urlOverride !== undefined ? urlOverride : ((urlInp && urlInp.value) || DRIVE_UPLOAD_URL || '')).trim();
-    if (!url) {
+    if (directOn) {
+        badge.textContent = '✅ OneDrive مباشر (شبكة الشركة)';
+        badge.style.background = '#e8f8f5';
+        badge.style.color = '#0e6251';
+        badge.style.borderColor = '#a3e4d7';
+    } else if (!url) {
         badge.textContent = '⚠️ غير مرتبط';
         badge.style.background = '#fef9e7';
         badge.style.color = '#7d6608';
@@ -26625,9 +27273,15 @@ function loadDriveSettings() {
     const urlInp = document.getElementById('drive-upload-url-input');
     const folderInp = document.getElementById('drive-root-folder-input');
     const tokenInp = document.getElementById('drive-upload-token-input');
+    const tInp = document.getElementById('drive-spa-tenant-input');
+    const cInp = document.getElementById('drive-spa-client-input');
+    const rInp = document.getElementById('drive-spa-redirect-uri');
     if (urlInp) urlInp.value = DRIVE_UPLOAD_URL || '';
     if (folderInp) folderInp.value = DRIVE_ROOT_FOLDER_ID || '';
     if (tokenInp) tokenInp.value = DRIVE_UPLOAD_TOKEN || 'CHANGE_ME_SECRET';
+    if (tInp) tInp.value = OD_SPA_TENANT_ID || '';
+    if (cInp) cInp.value = OD_SPA_CLIENT_ID || '';
+    if (rInp) rInp.value = getDirectOneDriveRedirectUri();
     updateDriveStatusPill();
 
     if (typeof db !== 'undefined') {
@@ -26650,9 +27304,19 @@ function loadDriveSettings() {
                     DRIVE_PROVIDER = v.provider.trim().toLowerCase();
                     localStorage.setItem('toshka_drive_provider', DRIVE_PROVIDER);
                 }
+                if (typeof v.spaTenantId === 'string' && v.spaTenantId.trim()) {
+                    OD_SPA_TENANT_ID = __odCleanGuid(v.spaTenantId);
+                    localStorage.setItem('toshka_od_spa_tenant_id', OD_SPA_TENANT_ID);
+                }
+                if (typeof v.spaClientId === 'string' && v.spaClientId.trim()) {
+                    OD_SPA_CLIENT_ID = __odCleanGuid(v.spaClientId);
+                    localStorage.setItem('toshka_od_spa_client_id', OD_SPA_CLIENT_ID);
+                }
                 if (urlInp) urlInp.value = DRIVE_UPLOAD_URL || '';
                 if (folderInp) folderInp.value = DRIVE_ROOT_FOLDER_ID || '';
                 if (tokenInp) tokenInp.value = DRIVE_UPLOAD_TOKEN || 'CHANGE_ME_SECRET';
+                if (tInp) tInp.value = OD_SPA_TENANT_ID || '';
+                if (cInp) cInp.value = OD_SPA_CLIENT_ID || '';
                 updateDriveStatusPill();
             }
         }).catch(err => console.warn('Drive settings load warning:', err));
@@ -26663,9 +27327,13 @@ function saveDriveSettings() {
     const urlInp = document.getElementById('drive-upload-url-input');
     const folderInp = document.getElementById('drive-root-folder-input');
     const tokenInp = document.getElementById('drive-upload-token-input');
+    const tInp = document.getElementById('drive-spa-tenant-input');
+    const cInp = document.getElementById('drive-spa-client-input');
     const urlVal = urlInp ? urlInp.value.trim() : '';
     const folderVal = extractDriveFolderId(folderInp ? folderInp.value : '');
     const tokenVal = (tokenInp && tokenInp.value.trim()) ? tokenInp.value.trim() : 'CHANGE_ME_SECRET';
+    const spaTenantVal = __odCleanGuid(tInp ? tInp.value : OD_SPA_TENANT_ID);
+    const spaClientVal = __odCleanGuid(cInp ? cInp.value : OD_SPA_CLIENT_ID);
 
     if (urlVal && !/^https:\/\/.+/.test(urlVal)) {
         alert('⚠️ رابط خدمة الربط (Google Apps Script / OneDrive) يجب أن يبدأ بـ https://');
@@ -26675,11 +27343,15 @@ function saveDriveSettings() {
     DRIVE_UPLOAD_URL = urlVal;
     DRIVE_ROOT_FOLDER_ID = folderVal;
     DRIVE_UPLOAD_TOKEN = tokenVal;
+    OD_SPA_TENANT_ID = spaTenantVal;
+    OD_SPA_CLIENT_ID = spaClientVal;
     if (!DRIVE_PROVIDER) DRIVE_PROVIDER = 'onedrive';
     localStorage.setItem('toshka_drive_upload_url', DRIVE_UPLOAD_URL);
     localStorage.setItem('toshka_drive_root_folder_id', DRIVE_ROOT_FOLDER_ID);
     localStorage.setItem('toshka_drive_upload_token', DRIVE_UPLOAD_TOKEN);
     localStorage.setItem('toshka_drive_provider', DRIVE_PROVIDER);
+    localStorage.setItem('toshka_od_spa_tenant_id', OD_SPA_TENANT_ID);
+    localStorage.setItem('toshka_od_spa_client_id', OD_SPA_CLIENT_ID);
     if (folderInp) folderInp.value = DRIVE_ROOT_FOLDER_ID;
     updateDriveStatusPill();
 
@@ -26688,6 +27360,8 @@ function saveDriveSettings() {
         rootFolderId: DRIVE_ROOT_FOLDER_ID,
         token: DRIVE_UPLOAD_TOKEN,
         provider: DRIVE_PROVIDER || 'onedrive',
+        spaTenantId: OD_SPA_TENANT_ID || '',
+        spaClientId: OD_SPA_CLIENT_ID || '',
         updatedAt: firebase.database.ServerValue.TIMESTAMP
     }).then(() => {
         alert('✅ تم حفظ إعدادات الاتصال (OneDrive) بنجاح ومشاركتها لجميع المستخدمين!');
@@ -26700,14 +27374,18 @@ function testDriveConnection() {
     const urlInp = document.getElementById('drive-upload-url-input');
     const folderInp = document.getElementById('drive-root-folder-input');
     const tokenInp = document.getElementById('drive-upload-token-input');
+    const tInp = document.getElementById('drive-spa-tenant-input');
+    const cInp = document.getElementById('drive-spa-client-input');
     if (urlInp && urlInp.value.trim()) DRIVE_UPLOAD_URL = urlInp.value.trim();
     if (folderInp) DRIVE_ROOT_FOLDER_ID = extractDriveFolderId(folderInp.value);
     if (tokenInp && tokenInp.value.trim()) DRIVE_UPLOAD_TOKEN = tokenInp.value.trim();
+    if (tInp && tInp.value.trim()) OD_SPA_TENANT_ID = __odCleanGuid(tInp.value);
+    if (cInp && cInp.value.trim()) OD_SPA_CLIENT_ID = __odCleanGuid(cInp.value);
     updateDriveBridgeBadge();
 
     const box = document.getElementById('drive-test-result');
-    if (!DRIVE_UPLOAD_URL) {
-        alert('⚠️ يرجى إدخال رابط Google Apps Script (الذي ينتهي بـ /exec) أولاً.');
+    if (!hasCloudDriveReady()) {
+        alert('⚠️ يرجى ربط OneDrive المباشر على هذا الجهاز أو إدخال رابط Google Apps Script (/exec) أولاً.');
         return;
     }
     if (box) {
@@ -26715,7 +27393,9 @@ function testDriveConnection() {
         box.style.background = '#fef9e7';
         box.style.border = '1px solid #f9e79f';
         box.style.color = '#7d6608';
-        box.innerHTML = '⏳ جاري فحص الاتصال بـ OneDrive والتحقق من المجلد الرئيسي ومجلد أوامر الشغل PDF وسجل البلاغات...';
+        box.innerHTML = isDirectOneDriveConnected()
+            ? '⏳ جاري فحص الاتصال المباشر بـ OneDrive عبر Microsoft Graph...'
+            : '⏳ جاري فحص الاتصال بـ OneDrive والتحقق من المجلد الرئيسي ومجلد أوامر الشغل PDF وسجل البلاغات...';
     }
     driveCall({ action: 'ping' }, { timeoutMs: 25000 }).then(res => {
         if (res && res.provider) {
@@ -26727,7 +27407,9 @@ function testDriveConnection() {
             box.style.background = '#e8f8f5';
             box.style.border = '1px solid #a3e4d7';
             box.style.color = '#0e6251';
-            const viaTxt = (res && res.bridge === 'apps_script') ? ' (عبر Google Apps Script)' : '';
+            const viaTxt = (res && res.bridge === 'direct_graph')
+                ? ' (اتصال مباشر Microsoft Graph — شبكة الشركة)'
+                : ((res && res.bridge === 'apps_script') ? ' (عبر Google Apps Script)' : '');
             const links = [];
             if (res.folderUrl) links.push(`📁 <a href="${escMediaHtml(res.folderUrl)}" target="_blank" rel="noopener" style="color:#0078d4; font-weight:bold;">المجلد الرئيسي ↗</a>`);
             if (res.workOrdersFolderUrl) links.push(`📄 <a href="${escMediaHtml(res.workOrdersFolderUrl)}" target="_blank" rel="noopener" style="color:#7d3c98; font-weight:bold;">ملف أوامر الشغل PDF ↗</a>`);
@@ -26739,7 +27421,7 @@ function testDriveConnection() {
             box.style.background = '#fdedec';
             box.style.border = '1px solid #f5b7b1';
             box.style.color = '#922b21';
-            box.innerHTML = `❌ فشل الاتصال بـ OneDrive: ${escMediaHtml(err && err.message ? err.message : 'تأكد من رابط Google Apps Script (/exec) وإعدادات Azure ورمز الأمان الصحيح')}`;
+            box.innerHTML = `❌ فشل الاتصال بـ OneDrive: ${escMediaHtml(err && err.message ? err.message : 'تأكد من إعدادات الربط المباشر أو رابط الوسيط ورمز الأمان')}`;
         }
     });
 }
@@ -27197,6 +27879,7 @@ function isAppsScriptUrl(url) {
 }
 
 function isOneDriveMode() {
+    if (typeof isDirectOneDriveConnected === 'function' && isDirectOneDriveConnected()) return true;
     if (!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) return false;
     if (!isAppsScriptUrl(DRIVE_UPLOAD_URL)) return true;
     return DRIVE_PROVIDER === 'onedrive' || !!(typeof DRIVE_ROOT_FOLDER_ID !== 'undefined' && DRIVE_ROOT_FOLDER_ID && isOneDriveItemId(DRIVE_ROOT_FOLDER_ID));
@@ -27217,6 +27900,7 @@ window.__odB64Queue = [];
 window.__odB64Active = 0;
 
 function __odBridgeHost() {
+    if (typeof isDirectOneDriveConnected === 'function' && isDirectOneDriveConnected()) return 'graph.microsoft.com (مباشر)';
     try { return new URL(DRIVE_UPLOAD_URL).host; } catch (_) { return String(DRIVE_UPLOAD_URL || 'غير مضبوط'); }
 }
 
@@ -27259,7 +27943,7 @@ window.fetchOneDriveDownloadUrlCached = function(fileId) {
     if (!fid) return Promise.resolve('');
     if (window.__odDlUrlCache[fid]) return Promise.resolve(window.__odDlUrlCache[fid]);
     if (window.__odDlUrlInflight[fid]) return window.__odDlUrlInflight[fid];
-    if (typeof driveCall !== 'function' || !(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) return Promise.resolve('');
+    if (typeof driveCall !== 'function' || !hasCloudDriveReady()) return Promise.resolve('');
     const p = driveCall({ action: 'getDownloadUrl', fileId: fid }, { timeoutMs: 20000 })
         .then(r => {
             const u = (r && r.downloadUrl) ? String(r.downloadUrl) : '';
@@ -27281,8 +27965,8 @@ window.fetchOneDriveDataUrlCached = function(fileId, opts) {
     if (!fid) return Promise.resolve('');
     if (window.__odFileB64Cache[fid]) return Promise.resolve(window.__odFileB64Cache[fid]);
     if (window.__odFileB64Inflight[fid]) return window.__odFileB64Inflight[fid];
-    if (typeof driveCall !== 'function' || !(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) {
-        window.__odLastMediaErr = 'DRIVE_UPLOAD_URL غير مضبوط';
+    if (typeof driveCall !== 'function' || !hasCloudDriveReady()) {
+        window.__odLastMediaErr = 'الربط السحابي غير مضبوط';
         return Promise.resolve('');
     }
     const p = new Promise(resolve => {
@@ -27333,9 +28017,9 @@ function cloudFileSrc(fileId) {
     if (window.__odFileB64Cache && window.__odFileB64Cache[fileId]) {
         return window.__odFileB64Cache[fileId];
     }
-    if (isOneDriveItemId(fileId) && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) {
-        if (isAppsScriptUrl(DRIVE_UPLOAD_URL)) {
-            // وسيط Google Apps Script يحمّل صور OneDrive عبر POST (getFileBase64) تلقائياً في onDriveImageError
+    if (isOneDriveItemId(fileId) && hasCloudDriveReady()) {
+        if ((typeof isDirectOneDriveConnected === 'function' && isDirectOneDriveConnected()) || isAppsScriptUrl(DRIVE_UPLOAD_URL)) {
+            // وضع Microsoft Graph المباشر أو وسيط Google Apps Script يحمّل صور OneDrive عبر fetchOneDriveDataUrlCached
             return '#od-gas-' + encodeURIComponent(fileId);
         }
         return DRIVE_UPLOAD_URL.replace(/\/+$/, '') + '/file?id=' + encodeURIComponent(fileId) + '&token=' + encodeURIComponent(DRIVE_UPLOAD_TOKEN || '');
@@ -27347,6 +28031,16 @@ function driveCall(payload, opts) {
     payload.token = DRIVE_UPLOAD_TOKEN;
     if (DRIVE_ROOT_FOLDER_ID && !payload.rootFolderId) {
         payload.rootFolderId = DRIVE_ROOT_FOLDER_ID;
+    }
+    // 1) إذا كان الربط المباشر مع OneDrive مفعّلاً على هذا الجهاز (شبكة الشركة): نتصل بـ graph.microsoft.com مباشرةً بدون وسيط
+    if (typeof isDirectOneDriveConnected === 'function' && isDirectOneDriveConnected()) {
+        return directOneDriveCall(payload).catch(err => {
+            const msg = (err && err.message) ? String(err.message) : String(err || '');
+            if (/Failed to fetch|NetworkError|Load failed/i.test(msg)) {
+                throw new Error('NetworkBlockedOrOffline');
+            }
+            throw err;
+        });
     }
     const timeoutMs = (opts && opts.timeoutMs) ? Number(opts.timeoutMs) : 0;
     const ctrl = (timeoutMs > 0 && typeof AbortController !== 'undefined') ? new AbortController() : null;
@@ -27500,7 +28194,7 @@ async function submitReportWithMedia(report) {
     const ref = db.ref('fault_reports').push();
     const key = ref.key;
     const sendBtn = document.getElementById('btn-send-report');
-    const driveOn = !!DRIVE_UPLOAD_URL;
+    const driveOn = (typeof hasCloudDriveReady === 'function') ? hasCloudDriveReady() : !!DRIVE_UPLOAD_URL;
     let folderId = null;
     let folderUrl = '';
     const media = [];
@@ -27868,12 +28562,14 @@ function __renderMediaBlockedFallback(cur, isVideo, reasonOverride) {
     const msgTxt = (errInfo && /GraphError \(404\)|itemNotFound/i.test(errInfo))
         ? 'الملف غير موجود في حساب OneDrive المربوط حالياً (ربما حُذف أو يتبع حساباً مختلفاً).'
         : 'تعذر تحميل العرض المباشر على هذه الشبكة.';
+    const canDirectAuth = !!(typeof connectDirectOneDrive === 'function' && __odIsGuid(OD_SPA_TENANT_ID) && __odIsGuid(OD_SPA_CLIENT_ID) && !isDirectOneDriveConnected());
     stage.innerHTML = `<div dir="rtl" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;max-width:440px;text-align:center;background:#161b22;border:1px solid #30363d;border-radius:14px;color:#e6edf3;box-shadow:0 8px 24px rgba(0,0,0,0.45);">
         <div style="font-size:2.8rem;line-height:1;">${icon}</div>
         <div style="font-weight:bold;font-size:1rem;word-break:break-word;">${escMediaHtml(nameTxt)}</div>
         <div style="font-size:0.86rem;color:#94a3b8;line-height:1.6;">${escMediaHtml(msgTxt)}</div>
         ${errInfo ? `<div dir="ltr" style="font-size:0.75rem;color:#fbbf24;background:#0d1117;border:1px solid #30363d;border-radius:6px;padding:6px 10px;width:100%;word-break:break-word;font-family:Consolas,monospace;">${escMediaHtml(errInfo)}</div>` : ''}
         <div style="display:flex;flex-direction:column;gap:8px;width:100%;">
+            ${canDirectAuth ? `<button type="button" onclick="connectDirectOneDrive().then(()=>{renderMediaViewer();}).catch(()=>{})" style="display:block;width:100%;padding:11px 16px;background:#0078d4;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:bold;">🔑 ربط OneDrive المباشر (لشبكة الشركة)</button>` : ''}
             <button type="button" onclick="renderMediaViewer()" style="display:block;width:100%;padding:10px 16px;background:#1e8449;color:#fff;border:none;border-radius:8px;cursor:pointer;font-weight:bold;">🔄 إعادة المحاولة</button>
             ${directUrl ? `<a href="${escMediaHtml(directUrl)}" target="_blank" rel="noopener" style="display:block;padding:11px 16px;background:#0284c7;color:#fff;border-radius:8px;text-decoration:none;font-weight:bold;">🔗 فتح ${isVideo ? 'الفيديو' : 'الصورة'} مباشرة في OneDrive ↗</a>` : ''}
             ${folderUrl ? `<a href="${escMediaHtml(folderUrl)}" target="_blank" rel="noopener" style="display:block;padding:10px 16px;background:#21262d;color:#7dd3fc;border:1px solid #30363d;border-radius:8px;text-decoration:none;font-weight:bold;">📁 فتح مجلد المرفقات ↗</a>` : ''}
@@ -27886,7 +28582,7 @@ function onDriveImageError(imgEl, fileId) {
     const step = Number(imgEl.getAttribute('data-fallback-step') || '0');
     const isMainViewerImg = imgEl.id === 'media-viewer-active-img';
     const cur = (__mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx]) || null;
-    if (isOneDriveItemId(fileId) && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) {
+    if (isOneDriveItemId(fileId) && hasCloudDriveReady()) {
         if (step === 0) {
             imgEl.setAttribute('data-fallback-step', '1');
             window.fetchOneDriveDataUrlCached(fileId).then(dataUrl => {
@@ -27982,7 +28678,7 @@ function renderMediaViewer() {
     };
 
     const localSrc = cur.dataUrl || cur.previewUrl || '';
-    const isGasOd = !!(cur.id && isOneDriveItemId(cur.id) && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL && isAppsScriptUrl(DRIVE_UPLOAD_URL));
+    const isGasOd = !!(cur.id && isOneDriveItemId(cur.id) && (isDirectOneDriveConnected() || (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL && isAppsScriptUrl(DRIVE_UPLOAD_URL))));
     if (localSrc) {
         if (isVideo) {
             stage.style.overflow = 'auto';
@@ -27999,7 +28695,7 @@ function renderMediaViewer() {
             stage.style.overflow = 'auto';
             stage.style.touchAction = 'auto';
             stage.onwheel = null; stage.ontouchstart = null; stage.ontouchmove = null; stage.ontouchend = null;
-            if (isOneDriveItemId(cur.id) && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) {
+            if (isOneDriveItemId(cur.id) && hasCloudDriveReady()) {
                 if (isGasOd) {
                     const targetId = cur.id;
                     stage.innerHTML = '<div style="color:#cbd5e1;font-size:1rem;padding:24px;text-align:center;">⏳ جاري تجهيز الفيديو من OneDrive...</div>';
@@ -29474,8 +30170,8 @@ async function __woLoadImgRetry(m) {
         return __woLoadImgUrl(m.dataUrl || m.previewUrl, 15000);
     }
     const isOdId = !!(m.id && typeof isOneDriveItemId === 'function' && isOneDriveItemId(m.id));
-    const hasBridge = !!(typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL);
-    const isGas = !!(hasBridge && typeof isAppsScriptUrl === 'function' && isAppsScriptUrl(DRIVE_UPLOAD_URL));
+    const hasBridge = !!(typeof hasCloudDriveReady === 'function' ? hasCloudDriveReady() : (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL));
+    const isGas = !!(hasBridge && ((typeof isDirectOneDriveConnected === 'function' && isDirectOneDriveConnected()) || (typeof isAppsScriptUrl === 'function' && isAppsScriptUrl(DRIVE_UPLOAD_URL))));
     // عند استخدام وسيط Google Apps Script لـ OneDrive: نطلب Base64 مباشرة بدون محاولة /file
     if (m.id && isOdId && isGas && typeof window.fetchOneDriveDataUrlCached === 'function') {
         const dataUrl = await window.fetchOneDriveDataUrlCached(m.id);
@@ -29731,7 +30427,7 @@ async function woAutoSharePdf(order) {
         let pdfUrl = '';
         let uploadFailed = false;
         let uploadErrMsg = '';
-        if (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL) {
+        if (typeof hasCloudDriveReady === 'function' ? hasCloudDriveReady() : (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) {
             __woSetSendNote('⏳ جاري رفع الملف...', '');
             try {
                 const targetWoFolderId = (order.driveFolderId && (!(typeof isOneDriveMode === 'function' && isOneDriveMode()) || (typeof isOneDriveItemId === 'function' && isOneDriveItemId(order.driveFolderId)))) ? order.driveFolderId : null;
@@ -29829,7 +30525,7 @@ async function deleteWorkOrderDriveData(order, woKey) {
     if (woKey && typeof db !== 'undefined') {
         db.ref('work_orders/' + woKey).update({ media: null, driveFolderId: null, driveFolderUrl: null, pdfFileId: null }).catch(() => {});
     }
-    if (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL && (folderId || fileIds.length || order.reportId)) {
+    if ((typeof hasCloudDriveReady === 'function' ? hasCloudDriveReady() : (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) && (folderId || fileIds.length || order.reportId)) {
         driveCall({ action: 'deleteReportData', folderId: folderId, fileIds: fileIds, key: order.reportId || '' }).catch(e => console.warn('Drive cleanup warning:', e));
     }
 }
@@ -29911,7 +30607,7 @@ window.deleteSelectedWorkOrders = async function(scope) {
     const BATCH_SIZE = 5;
 
     try {
-        const driveReady = (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL && typeof driveCall === 'function');
+        const driveReady = ((typeof hasCloudDriveReady === 'function' ? hasCloudDriveReady() : (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)) && typeof driveCall === 'function');
         const folderIdSet = new Set();
         const fileIdSet = new Set();
         const reportKeySet = new Set();
@@ -37720,7 +38416,7 @@ window.addEventListener('offline', function() {
     }
 
     async function ensureDriveSettings() {
-        if (DRIVE_UPLOAD_URL) return true;
+        if (typeof hasCloudDriveReady === 'function' ? hasCloudDriveReady() : !!DRIVE_UPLOAD_URL) return true;
         try {
             const v = (await db.ref('driveSettings').once('value')).val();
             if (v && typeof v === 'object') {
@@ -37728,9 +38424,11 @@ window.addEventListener('offline', function() {
                 if (typeof v.rootFolderId === 'string') DRIVE_ROOT_FOLDER_ID = extractDriveFolderId(v.rootFolderId);
                 if (typeof v.token === 'string' && v.token.trim()) DRIVE_UPLOAD_TOKEN = v.token.trim();
                 if (typeof v.provider === 'string' && v.provider.trim()) DRIVE_PROVIDER = v.provider.trim().toLowerCase();
+                if (typeof v.spaTenantId === 'string' && v.spaTenantId.trim()) OD_SPA_TENANT_ID = v.spaTenantId.trim();
+                if (typeof v.spaClientId === 'string' && v.spaClientId.trim()) OD_SPA_CLIENT_ID = v.spaClientId.trim();
             }
         } catch (e) { console.warn(e); }
-        return !!DRIVE_UPLOAD_URL;
+        return !!(typeof hasCloudDriveReady === 'function' ? hasCloudDriveReady() : DRIVE_UPLOAD_URL);
     }
 
     window.mrSave = async function () {
@@ -37884,10 +38582,10 @@ window.addEventListener('offline', function() {
         }
         if (!rec.fileId) return null;
         const fid = encodeURIComponent(rec.fileId);
-        const isOdFile = !!(typeof isOneDriveItemId === 'function' && isOneDriveItemId(rec.fileId) && typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL);
+        const isOdFile = !!(typeof isOneDriveItemId === 'function' && isOneDriveItemId(rec.fileId) && (typeof hasCloudDriveReady === 'function' ? hasCloudDriveReady() : (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL)));
         let im = null;
         if (isOdFile) {
-            const isGasBridge = (typeof isAppsScriptUrl === 'function' && isAppsScriptUrl(DRIVE_UPLOAD_URL));
+            const isGasBridge = ((typeof isDirectOneDriveConnected === 'function' && isDirectOneDriveConnected()) || (typeof isAppsScriptUrl === 'function' && isAppsScriptUrl(DRIVE_UPLOAD_URL)));
             // 1. مسار OneDrive السريع الداعم لـ CORS عبر الـ Worker (/file) عند عدم استخدام Apps Script
             if (!isGasBridge && typeof cloudFileSrc === 'function') {
                 im = await loadImageElement(cloudFileSrc(rec.fileId));
