@@ -5095,8 +5095,8 @@ input, select, textarea, .login-form, .filters-container, .floating-menu,
     --header-bg: #091322;
     --border-color: #243147;
     --text-primary: #f1f5f9;
-    --text-secondary: #94a3b8;
-    --text-muted: #64748b;
+    --text-secondary: #cbd5e1;
+    --text-muted: #94a3b8;
     --input-bg: #192334;
     --input-border: #2a3a52;
     --table-header-bg: #112035;
@@ -6852,6 +6852,67 @@ input, select, textarea, .login-form, .filters-container, .floating-menu,
 [data-theme="dark"] #no-station-workorders {
     color: var(--text-secondary) !important;
 }
+
+/* تنسيق صناديق الانتظار/التوجيه في شاشة المشرف (المناطق والسركي) للوضع العادي والليلي */
+.sup-waiting-prompt-box {
+    text-align: center;
+    padding: 24px;
+    color: #1e40af;
+    background: #eff6ff;
+    border: 1px dashed #93c5fd;
+    border-radius: 10px;
+    font-weight: 700;
+}
+.sup-waiting-prompt-cell {
+    padding: 28px;
+    text-align: center;
+    color: #1e40af;
+    font-weight: 700;
+}
+[data-theme="dark"] .sup-waiting-prompt-box,
+[data-theme="dark"] #serki-att-cards div[style*="background:#eff6ff"],
+[data-theme="dark"] #serki-att-cards div[style*="background: #eff6ff"] {
+    background: rgba(30, 58, 138, 0.25) !important;
+    color: #93c5fd !important;
+    border: 1px dashed rgba(96, 165, 250, 0.5) !important;
+}
+[data-theme="dark"] .sup-waiting-prompt-cell,
+[data-theme="dark"] #serki-attendance-table-body td[style*="color:#1e40af"],
+[data-theme="dark"] #serki-attendance-table-body td[style*="color: #1e40af"] {
+    color: #93c5fd !important;
+    background: rgba(30, 58, 138, 0.15) !important;
+}
+
+/* تحسين وضوح وقراءة جميع النصوص الرمادية (الرصاصية) في الوضع الليلي بجميع الشاشات */
+[data-theme="dark"] [style*="color:#555"],
+[data-theme="dark"] [style*="color: #555"],
+[data-theme="dark"] [style*="color:#666"],
+[data-theme="dark"] [style*="color: #666"],
+[data-theme="dark"] [style*="color:#777"],
+[data-theme="dark"] [style*="color: #777"],
+[data-theme="dark"] [style*="color:#888"],
+[data-theme="dark"] [style*="color: #888"],
+[data-theme="dark"] [style*="color:#444"],
+[data-theme="dark"] [style*="color: #444"],
+[data-theme="dark"] [style*="color:#333"],
+[data-theme="dark"] [style*="color: #333"],
+[data-theme="dark"] [style*="color:#64748b"],
+[data-theme="dark"] [style*="color: #64748b"],
+[data-theme="dark"] [style*="color:#475569"],
+[data-theme="dark"] [style*="color: #475569"],
+[data-theme="dark"] [style*="color:#6c757d"],
+[data-theme="dark"] [style*="color: #6c757d"],
+[data-theme="dark"] [style*="color:#7f8c8d"],
+[data-theme="dark"] [style*="color: #7f8c8d"],
+[data-theme="dark"] [style*="color:#5a6268"],
+[data-theme="dark"] [style*="color: #5a6268"],
+[data-theme="dark"] [style*="color:gray"],
+[data-theme="dark"] [style*="color: gray"],
+[data-theme="dark"] [style*="color:grey"],
+[data-theme="dark"] [style*="color: grey"] {
+    color: #cbd5e1 !important;
+}
+
 
 /* 8. نافذة إتمام الإصلاح (modal-fix-details) */
 [data-theme="dark"] #modal-fix-details label {
@@ -23578,7 +23639,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             const emptySubMsg = (evalData && evalData.awaitingSelection)
                 ? 'لم يتم تحميل أي محطات بعد — اضغط «🔄 تحديث» بعد اختيار المنطقة لعرض التفاصيل'
                 : 'يرجى إضافة محطات لمنطقة الإشراف لعرض التقييم';
-            if (weeksEl) weeksEl.innerHTML = `<div style="text-align:center; padding:24px; color:#1e40af; background:#eff6ff; border:1px dashed #93c5fd; border-radius:10px; font-weight:700;">${emptyMsg}</div>`;
+            if (weeksEl) weeksEl.innerHTML = `<div class="sup-waiting-prompt-box">${emptyMsg}</div>`;
             if (summaryEl) summaryEl.innerHTML = `<div style="text-align:center; padding:20px; color:#64748b; font-weight:600;">${emptySubMsg}</div>`;
             if (filterBarEl) filterBarEl.innerHTML = '';
             const bmb = document.getElementById('sup-back-to-month-btn'); if (bmb) bmb.style.display = 'none';
@@ -42433,11 +42494,11 @@ function saveOperatorsForSpecificZone(targetZoneId, list) {
         const msg = customMsg || '📋 يرجى تحديد المشرف (أو «كل المشرفين») والمنطقة والتاريخ، ثم الضغط على زر «🔄 عرض» لتحميل السركي.';
         const cards = document.getElementById('serki-att-cards');
         if (cards) {
-            cards.innerHTML = `<div style="grid-column:1 / -1; text-align:center; padding:32px 16px; color:#1e40af; background:#eff6ff; border:1px dashed #93c5fd; border-radius:10px; font-weight:700; font-size:0.98rem;">${msg}</div>`;
+            cards.innerHTML = `<div class="sup-waiting-prompt-box" style="grid-column:1 / -1; padding:32px 16px; font-size:0.98rem;">${msg}</div>`;
         }
         const tbody = document.getElementById('serki-attendance-table-body');
         if (tbody) {
-            tbody.innerHTML = `<tr><td colspan="7" style="padding:28px; text-align:center; color:#1e40af; font-weight:700;">${msg}</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="7" class="sup-waiting-prompt-cell">${msg}</td></tr>`;
         }
         const setTxt = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
         setTxt('serki-count-day', '0');
