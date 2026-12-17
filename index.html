@@ -14829,8 +14829,10 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             if (window.__closingMediaViewerHistory) {
                 return;
             }
+            if (window.__compPopEvent === event) return;
             const compHistModal = document.getElementById('comp-history-modal');
             if (compHistModal && compHistModal.classList.contains('show')) {
+                window.__compPopEvent = event;
                 window.closeComponentHistory(true);
                 return;
             }
@@ -20383,8 +20385,10 @@ window.addEventListener('popstate', function(event) {
         window.__closingMediaViewerHistory = false;
         return;
     }
+    if (window.__compPopEvent === event) return;
     const compHistModal2 = document.getElementById('comp-history-modal');
     if (compHistModal2 && compHistModal2.classList.contains('show')) {
+        window.__compPopEvent = event;
         window.closeComponentHistory(true);
         return;
     }
