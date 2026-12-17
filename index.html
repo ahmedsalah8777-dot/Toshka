@@ -14829,6 +14829,11 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             if (window.__closingMediaViewerHistory) {
                 return;
             }
+            const compHistModal = document.getElementById('comp-history-modal');
+            if (compHistModal && compHistModal.classList.contains('show')) {
+                window.closeComponentHistory(true);
+                return;
+            }
             const mediaModal = document.getElementById('media-viewer-modal');
             if (mediaModal && mediaModal.style.display !== 'none') {
                 closeMediaViewer(true);
@@ -20376,6 +20381,11 @@ function loadMoreFaults() {
 window.addEventListener('popstate', function(event) {
     if (window.__closingMediaViewerHistory) {
         window.__closingMediaViewerHistory = false;
+        return;
+    }
+    const compHistModal2 = document.getElementById('comp-history-modal');
+    if (compHistModal2 && compHistModal2.classList.contains('show')) {
+        window.closeComponentHistory(true);
         return;
     }
     // 0) إغلاق نافذة عرض الصور والفيديو إذا كانت مفتوحة دون الرجوع من الشاشة الحالية
@@ -30008,6 +30018,192 @@ window.detachWorkOrdersLive = function() {
 };
 
 // --- دالة عرض جدول البلاغات (المصححة والموفرة للبيانات مع التحديث اللحظي) ---
+// ===== سجل العطل المتكرر (بلاغات + أوامر شغل لنفس المحطة/المكون) =====
+(function injectComponentHistoryStyles() {
+    if (document.getElementById('comp-history-styles')) return;
+    const st = document.createElement('style');
+    st.id = 'comp-history-styles';
+    st.textContent = `
+    .dup-history-btn { display:inline-flex; align-items:center; justify-content:center; width:26px; height:26px; margin-right:6px; padding:0; vertical-align:middle; border:1.5px solid #f5b87a; border-radius:50%; background:#fff4e6; cursor:pointer; transition:all .2s; }
+    .dup-history-btn:hover { background:#e67e22; transform:scale(1.12) rotate(90deg); box-shadow:0 3px 8px rgba(230,126,34,.45); }
+    .dup-history-btn svg { fill:#e67e22; width:14px; height:14px; }
+    .dup-history-btn:hover svg { fill:#fff; }
+    #comp-history-modal { display:none; position:fixed; inset:0; z-index:3000; background:rgba(15,23,42,.6); align-items:center; justify-content:center; padding:12px; backdrop-filter:blur(2px); }
+    #comp-history-modal.show { display:flex; animation:fadeIn .25s; }
+    .ch-box { background:#fff; width:100%; max-width:760px; max-height:90vh; border-radius:16px; box-shadow:0 20px 50px rgba(0,0,0,.35); display:flex; flex-direction:column; overflow:hidden; }
+    .ch-head { background:linear-gradient(135deg,#0f2a47,#1e5a8e); color:#fff; padding:16px 20px; display:flex; align-items:flex-start; justify-content:space-between; gap:12px; }
+    .ch-title { font-size:1.15rem; font-weight:800; margin-bottom:4px; }
+    .ch-sub { font-size:.88rem; color:#cfe3f7; }
+    .ch-close { width:34px; height:34px; flex-shrink:0; border:none; border-radius:50%; background:rgba(255,255,255,.15); color:#fff; font-size:1.5rem; line-height:1; cursor:pointer; transition:.2s; }
+    .ch-close:hover { background:#e74c3c; }
+    .ch-tabs { display:flex; gap:8px; padding:12px 20px 0; border-bottom:1px solid #e5e7eb; }
+    .ch-tab { flex:1; padding:10px 8px; border:none; border-bottom:3px solid transparent; background:none; font-weight:800; font-size:.95rem; color:#64748b; cursor:pointer; }
+    .ch-tab.active { color:#1e5a8e; border-bottom-color:#1e5a8e; }
+    .ch-tab .ch-count { display:inline-block; min-width:22px; padding:1px 7px; margin-right:6px; border-radius:999px; background:#e2e8f0; color:#334155; font-size:.8rem; }
+    .ch-tab.active .ch-count { background:#1e5a8e; color:#fff; }
+    .ch-body { padding:16px 20px 20px; overflow-y:auto; display:flex; flex-direction:column; gap:12px; background:#f8fafc; }
+    .ch-item { background:#fff; border:1px solid #e2e8f0; border-right:5px solid #94a3b8; border-radius:12px; padding:12px 14px; box-shadow:0 1px 4px rgba(0,0,0,.05); }
+    .ch-item.st-ok { border-right-color:#27ae60; } .ch-item.st-wait { border-right-color:#f39c12; }
+    .ch-item.st-bad { border-right-color:#e74c3c; } .ch-item.st-wo { border-right-color:#2980b9; }
+    .ch-item-top { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; }
+    .ch-date { font-weight:800; color:#0f172a; font-size:.92rem; }
+    .ch-badge { padding:3px 10px; border-radius:999px; font-size:.78rem; font-weight:800; background:#e2e8f0; color:#334155; }
+    .ch-badge.ok { background:#dcfce7; color:#166534; } .ch-badge.wait { background:#fef3c7; color:#92400e; }
+    .ch-badge.bad { background:#fee2e2; color:#991b1b; } .ch-badge.wo { background:#dbeafe; color:#1e40af; }
+    .ch-desc { color:#1e293b; font-size:.93rem; line-height:1.6; margin-bottom:6px; }
+    .ch-meta { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:.82rem; color:#475569; }
+    .ch-fix { margin-top:8px; padding:8px 10px; background:#f0fdf4; border:1px solid #bbf7d0; border-radius:8px; font-size:.86rem; color:#14532d; line-height:1.6; }
+    .ch-pinned { padding:12px 20px; background:#fffbeb; border-bottom:2px solid #f59e0b; box-shadow:0 4px 8px -4px rgba(0,0,0,.15); z-index:1; }
+    .ch-pinned-label { font-weight:800; color:#b45309; font-size:.9rem; margin-bottom:8px; }
+    .ch-pinned .ch-item { border-color:#f59e0b; box-shadow:0 2px 8px rgba(245,158,11,.25); }
+    .ch-section-title { font-weight:800; color:#0f172a; font-size:.98rem; padding:4px 2px; border-bottom:2px solid #cbd5e1; display:flex; align-items:center; gap:8px; }
+    .ch-section-title .ch-count { padding:1px 8px; border-radius:999px; background:#1e5a8e; color:#fff; font-size:.78rem; }
+    [data-theme="dark"] .ch-pinned { background:#2a2110; border-bottom-color:#f59e0b; }
+    [data-theme="dark"] .ch-pinned-label { color:#fcd34d; }
+    [data-theme="dark"] .ch-section-title { color:#f1f5f9; border-bottom-color:#243147; }
+    .ch-empty, .ch-loading { text-align:center; padding:30px 10px; color:#64748b; font-weight:700; }
+    [data-theme="dark"] .ch-box { background:#141d2b; }
+    [data-theme="dark"] .ch-tabs { border-bottom-color:#243147; }
+    [data-theme="dark"] .ch-tab { color:#94a3b8; }
+    [data-theme="dark"] .ch-tab.active { color:#7dd3fc; border-bottom-color:#38bdf8; }
+    [data-theme="dark"] .ch-tab .ch-count { background:#243147; color:#e2e8f0; }
+    [data-theme="dark"] .ch-tab.active .ch-count { background:#0284c7; color:#fff; }
+    [data-theme="dark"] .ch-body { background:#0b111a; }
+    [data-theme="dark"] .ch-item { background:#141d2b; border-color:#243147; border-right-color:inherit; }
+    [data-theme="dark"] .ch-item.st-ok { border-right-color:#27ae60; } [data-theme="dark"] .ch-item.st-wait { border-right-color:#f39c12; }
+    [data-theme="dark"] .ch-item.st-bad { border-right-color:#e74c3c; } [data-theme="dark"] .ch-item.st-wo { border-right-color:#38bdf8; }
+    [data-theme="dark"] .ch-date { color:#f1f5f9; } [data-theme="dark"] .ch-desc { color:#e2e8f0; }
+    [data-theme="dark"] .ch-meta { color:#cbd5e1; }
+    [data-theme="dark"] .ch-badge { background:#243147; color:#e2e8f0; }
+    [data-theme="dark"] .ch-badge.ok { background:rgba(34,197,94,.2); color:#86efac; }
+    [data-theme="dark"] .ch-badge.wait { background:rgba(245,158,11,.2); color:#fcd34d; }
+    [data-theme="dark"] .ch-badge.bad { background:rgba(239,68,68,.2); color:#fca5a5; }
+    [data-theme="dark"] .ch-badge.wo { background:rgba(56,189,248,.2); color:#7dd3fc; }
+    [data-theme="dark"] .ch-fix { background:rgba(34,197,94,.12); border-color:rgba(34,197,94,.35); color:#bbf7d0; }
+    [data-theme="dark"] .dup-history-btn { background:rgba(230,126,34,.18); border-color:rgba(230,126,34,.5); }
+    `;
+    document.head.appendChild(st);
+})();
+
+window.__compHistoryPushed = false;
+window.closeComponentHistory = function(fromPopState) {
+    const m = document.getElementById('comp-history-modal');
+    const wasOpen = !!(m && m.classList.contains('show'));
+    if (m) m.classList.remove('show');
+    if (wasOpen && fromPopState !== true && window.__compHistoryPushed) {
+        window.__compHistoryPushed = false;
+        if (window.history.state && window.history.state.compHistory) {
+            window.__closingMediaViewerHistory = true;
+            try { window.history.back(); } catch (e) { window.__closingMediaViewerHistory = false; }
+        }
+    } else {
+        window.__compHistoryPushed = false;
+    }
+};
+
+window.openComponentHistory = function(encStation, encComponent, currentKey) {
+    const station = decodeURIComponent(encStation);
+    const component = decodeURIComponent(encComponent);
+    const esc = (v) => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    let modal = document.getElementById('comp-history-modal');
+    if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'comp-history-modal';
+        modal.addEventListener('click', e => { if (e.target === modal) window.closeComponentHistory(); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') window.closeComponentHistory(); });
+        document.body.appendChild(modal);
+    }
+    let reports = [], orders = [], loading = true;
+    const same = (o) => o && String(o.station || '').trim() === station.trim() && String(o.component || '').trim() === component.trim();
+
+    const collect = () => {
+        const rMap = {}, wMap = {};
+        Object.keys(appData.cachedFaultReports || {}).forEach(k => { if (same(appData.cachedFaultReports[k])) rMap[k] = appData.cachedFaultReports[k]; });
+        Object.keys(appData.workOrders || {}).forEach(k => { if (same(appData.workOrders[k])) wMap[k] = appData.workOrders[k]; });
+        return { rMap, wMap };
+    };
+    const finalize = (rMap, wMap) => {
+        reports = Object.keys(rMap).map(k => Object.assign({ key: k }, rMap[k]))
+            .sort((a, b) => ((typeof parseReportCreatedAtMs === 'function' ? parseReportCreatedAtMs(b) : 0) || 0) - ((typeof parseReportCreatedAtMs === 'function' ? parseReportCreatedAtMs(a) : 0) || 0));
+        orders = Object.keys(wMap).map(k => Object.assign({ key: k }, wMap[k]))
+            .sort((a, b) => (Number(b.startTimestamp) || 0) - (Number(a.startTimestamp) || 0));
+    };
+
+    const reportCard = (r, pinned) => {
+        let cls = 'st-wait', bcls = 'wait', label = 'بانتظار المشرف';
+        if (r.status === 'work_order') { cls = 'st-wo'; bcls = 'wo'; label = 'تم تحويله لأمر شغل'; }
+        else if (r.status === 'archived') { cls = ''; bcls = ''; label = 'مؤرشف'; }
+        else if (r.supervisorStatus === 'confirmed') { cls = 'st-ok'; bcls = 'ok'; label = 'مؤكد'; }
+        else if (r.supervisorStatus === 'cancelled') { cls = 'st-bad'; bcls = 'bad'; label = 'ملغي'; }
+        return `<div class="ch-item ${cls}">
+            <div class="ch-item-top"><span class="ch-date">📅 ${esc(r.date)} ${esc(r.time)}</span><span class="ch-badge ${bcls}">${label}</span></div>
+            <div class="ch-desc">${esc(r.description) || '—'}</div>
+            <div class="ch-meta"><span>👤 المُبلِّغ: ${esc(r.reporter) || '—'}</span>${r.confirmedBy ? `<span>✔️ المشرف: ${esc(r.confirmedBy)}</span>` : ''}</div>
+        </div>`;
+    };
+    const orderCard = (o) => {
+        const fixed = o.status === 'fixed';
+        const depts = Array.isArray(o.departments) ? o.departments : (o.departments ? Object.values(o.departments) : []);
+        const label = fixed ? 'تم الإصلاح' : (o.isFrozen ? 'معلّق' : 'جارٍ');
+        const bcls = fixed ? 'ok' : (o.isFrozen ? 'bad' : 'wait');
+        return `<div class="ch-item ${fixed ? 'st-ok' : 'st-wait'}">
+            <div class="ch-item-top"><span class="ch-date">🛠️ ${esc(o.startDate)} ${esc(o.startTime)}</span><span class="ch-badge ${bcls}">${label}${o.isUrgent ? ' • عاجل' : ''}</span></div>
+            <div class="ch-desc">${esc(o.description) || '—'}</div>
+            <div class="ch-meta">${depts.length ? `<span>🏷️ الأقسام: ${esc(depts.join('، '))}</span>` : ''}${o.issuedBy ? `<span>👤 أصدره: ${esc(o.issuedBy)}</span>` : ''}${(fixed && o.durationDays != null) ? `<span>⏱️ المدة: ${esc(o.durationDays)} يوم</span>` : ''}</div>
+            ${fixed ? `<div class="ch-fix">✅ <b>تاريخ الإصلاح:</b> ${esc(o.fixDate)} ${esc(o.fixTime)}<br>🔧 ${esc(o.fixDescription) || '—'}${o.spareParts ? `<br>⚙️ قطع الغيار: ${esc(o.spareParts)}` : ''}${o.fixedBy ? `<br>👷 نفّذه: ${esc(o.fixedBy)}` : ''}</div>` : ''}
+        </div>`;
+    };
+
+    const render = () => {
+        const current = reports.find(r => r.key === currentKey) || null;
+        const oldReports = reports.filter(r => r.key !== currentKey && r.status !== 'work_order' && r.status !== 'archived' && r.supervisorStatus !== 'cancelled');
+        // أوامر الشغل الحالية (الجارية) أولاً ثم المنتهية
+        const sortedOrders = orders.filter(o => o.status !== 'fixed');
+        let listHtml = '';
+        if (loading) {
+            listHtml = '<div class="ch-loading">⏳ جاري تحميل السجل...</div>';
+        } else {
+            listHtml += `<div class="ch-section-title">📢 بلاغات أخرى حالية <span class="ch-count">${oldReports.length}</span></div>`;
+            listHtml += oldReports.length ? oldReports.map(r => reportCard(r)).join('') : '<div class="ch-empty">لا توجد بلاغات أخرى حالية لهذا البند</div>';
+            listHtml += `<div class="ch-section-title">🛠️ أوامر الشغل الحالية <span class="ch-count">${sortedOrders.length}</span></div>`;
+            listHtml += sortedOrders.length ? sortedOrders.map(orderCard).join('') : '<div class="ch-empty">لا توجد أوامر شغل حالية لهذا البند</div>';
+        }
+        const pinnedHtml = current ? `<div class="ch-pinned"><div class="ch-pinned-label">📌 البلاغ الجديد</div>${reportCard(current, true)}</div>` : '';
+        modal.innerHTML = `<div class="ch-box">
+            <div class="ch-head">
+                <div><div class="ch-title">🔁 سجل العطل: ${esc(component)}</div><div class="ch-sub">📍 ${esc(station)}</div></div>
+                <button type="button" class="ch-close" id="ch-close-btn" title="إغلاق">&times;</button>
+            </div>
+            ${pinnedHtml}
+            <div class="ch-body">${listHtml}</div>
+        </div>`;
+        modal.querySelector('#ch-close-btn').onclick = window.closeComponentHistory;
+    };
+
+    const first = collect();
+    finalize(first.rMap, first.wMap);
+    loading = (reports.length + orders.length) === 0;
+    render();
+    const wasShown = modal.classList.contains('show');
+    modal.classList.add('show');
+    if (!wasShown) {
+        try { window.history.pushState(Object.assign({}, window.history.state || {}, { compHistory: true }), null, window.location.href); window.__compHistoryPushed = true; } catch (e) { window.__compHistoryPushed = false; }
+    }
+
+    // استكمال السجل الكامل من قاعدة البيانات (البلاغات/الأوامر الأقدم من الكاش)
+    if (typeof db !== 'undefined' && db && typeof db.ref === 'function') {
+        const q = (path) => db.ref(path).orderByChild('component').equalTo(component).once('value').then(s => s.val() || {}).catch(() => ({}));
+        Promise.all([q('fault_reports'), q('work_orders')]).then(([rr, ww]) => {
+            const rMap = Object.assign({}, first.rMap), wMap = Object.assign({}, first.wMap);
+            Object.keys(rr).forEach(k => { if (same(rr[k])) rMap[k] = rr[k]; });
+            Object.keys(ww).forEach(k => { if (same(ww[k])) wMap[k] = ww[k]; });
+            finalize(rMap, wMap);
+            loading = false;
+            render();
+        });
+    } else { loading = false; render(); }
+};
+
 function renderFaultReportsTable(forceReload = false) {
     const tbody = document.getElementById('fault-reports-body');
     const filterZone = document.getElementById('filter-report-zone').value;
@@ -30105,7 +30301,7 @@ function renderFaultReportsTable(forceReload = false) {
             if (item.station && item.component) {
                 const key = String(item.station).trim() + '|||' + String(item.component).trim();
                 if (faultReportsDuplicateCounts[key] > 1) {
-                    duplicateBadge = '&nbsp;<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="16" height="16" style="vertical-align: middle; fill: #e67e22;" title="هذا العطل متكرر في نفس الموقع (تم الإبلاغ عنه أو العمل عليه مسبقاً)"><path d="M105.1 202.6c7.7-21.8 20.2-42.3 37.8-59.8c62.5-62.5 163.8-62.5 226.3 0L386.3 160 352 160c-17.7 0-32 14.3-32 32s14.3 32 32 32l112 0c17.7 0 32-14.3 32-32l0-112c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 34.3L414.9 95.2c-83.3-83.3-218.4-83.3-301.7 0c-25 25-44.5 53.6-58 84.1c-6 13.5 1.5 29.5 15.1 35.6s29.5-1.5 35.6-15.1zM399.9 317.1c-13.5-6-29.5 1.5-35.6 15.1c-7.7 21.8-20.2 42.3-37.8 59.8c-62.5 62.5-163.8 62.5-226.3 0L82.7 352 117 352c17.7 0 32-14.3 32-32s-14.3-32-32-32l-112 0c-17.7 0-32 14.3-32 32l0 112c0 17.7 14.3 32 32 32s32-14.3 32-32l0-34.3L64.1 424.8c83.3 83.3 218.4 83.3 301.7 0c25-25 44.5-53.6 58-84.1c6-13.5-1.5-29.5-15.1-35.6z"/></svg>';
+                    duplicateBadge = '&nbsp;<button type="button" class="dup-history-btn" title="هذا العطل متكرر في نفس الموقع - اضغط لعرض السجل (بلاغات وأوامر شغل)" onclick="openComponentHistory(\'' + encodeURIComponent(String(item.station).trim()) + '\', \'' + encodeURIComponent(String(item.component).trim()) + '\', \'' + item.key + '\')"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><path d="M105.1 202.6c7.7-21.8 20.2-42.3 37.8-59.8c62.5-62.5 163.8-62.5 226.3 0L386.3 160 352 160c-17.7 0-32 14.3-32 32s14.3 32 32 32l112 0c17.7 0 32-14.3 32-32l0-112c0-17.7-14.3-32-32-32s-32 14.3-32 32l0 34.3L414.9 95.2c-83.3-83.3-218.4-83.3-301.7 0c-25 25-44.5 53.6-58 84.1c-6 13.5 1.5 29.5 15.1 35.6s29.5-1.5 35.6-15.1zM399.9 317.1c-13.5-6-29.5 1.5-35.6 15.1c-7.7 21.8-20.2 42.3-37.8 59.8c-62.5 62.5-163.8 62.5-226.3 0L82.7 352 117 352c17.7 0 32-14.3 32-32s-14.3-32-32-32l-112 0c-17.7 0-32 14.3-32 32l0 112c0 17.7 14.3 32 32 32s32-14.3 32-32l0-34.3L64.1 424.8c83.3 83.3 218.4 83.3 301.7 0c25-25 44.5-53.6 58-84.1c6-13.5-1.5-29.5-15.1-35.6z"/></svg></button>';
                 }
             }
 
