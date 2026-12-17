@@ -14836,6 +14836,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 window.closeComponentHistory(true);
                 return;
             }
+            if (window.__handlePopupBack && window.__handlePopupBack(event)) return;
             const mediaModal = document.getElementById('media-viewer-modal');
             if (mediaModal && mediaModal.style.display !== 'none') {
                 closeMediaViewer(true);
@@ -20392,6 +20393,7 @@ window.addEventListener('popstate', function(event) {
         window.closeComponentHistory(true);
         return;
     }
+    if (window.__handlePopupBack && window.__handlePopupBack(event)) return;
     // 0) إغلاق نافذة عرض الصور والفيديو إذا كانت مفتوحة دون الرجوع من الشاشة الحالية
     const mediaModal = document.getElementById('media-viewer-modal');
     if (mediaModal && mediaModal.style.display !== 'none') {
@@ -30104,6 +30106,72 @@ window.closeComponentHistory = function(fromPopState) {
         window.__compHistoryPushed = false;
     }
 };
+
+// ===== زر الرجوع (Back) يغلق النافذة المنبثقة المفتوحة فقط في جميع الشاشات =====
+(function setupPopupBackLayers() {
+    if (window.__popupBackLayersReady) return;
+    window.__popupBackLayersReady = true;
+    const OPEN_SEL = [
+        '.custom-modal.show', '.modal.show', '[id*="modal"].show', '[id*="modal"].open',
+        '[id*="Modal"].show', '[id*="Modal"].open'
+    ].join(',');
+    const isExcluded = (el) => el.id === 'comp-history-modal' || el.id === 'media-viewer-modal';
+    const tracked = [];            // العناصر المفتوحة التي أضفنا لها مدخلاً في سجل المتصفح
+    let backInFlight = false;      // رجوع برمجي جارٍ (لا نضيف مدخلات جديدة قبل اكتماله)
+    let rafPending = false;
+
+    const getOpen = () => Array.from(document.querySelectorAll(OPEN_SEL)).filter(el => !isExcluded(el) && el.isConnected);
+
+    function sync() {
+        rafPending = false;
+        const open = getOpen();
+        // 1) نوافذ أُغلقت برمجياً (بزر إغلاق/حفظ...) => نزيل مدخل السجل الخاص بها
+        let closedCount = 0;
+        for (let i = tracked.length - 1; i >= 0; i--) {
+            if (!open.includes(tracked[i])) { tracked.splice(i, 1); closedCount++; }
+        }
+        if (closedCount > 0 && window.history.state && window.history.state.popupLayer) {
+            backInFlight = true;
+            window.__closingMediaViewerHistory = true;
+            try { window.history.go(-closedCount); } catch (e) { backInFlight = false; window.__closingMediaViewerHistory = false; }
+        }
+        // 2) نوافذ جديدة => مدخل جديد في السجل
+        if (backInFlight) { setTimeout(schedule, 120); return; }
+        open.forEach(el => {
+            if (tracked.includes(el)) return;
+            try {
+                window.history.pushState(Object.assign({}, window.history.state || {}, { popupLayer: true }), null, window.location.href);
+                tracked.push(el);
+            } catch (e) {}
+        });
+    }
+    function schedule() {
+        if (rafPending) return;
+        rafPending = true;
+        requestAnimationFrame(sync);
+    }
+    window.addEventListener('popstate', function () { backInFlight = false; schedule(); });
+
+    // يُستدعى من معالجات زر الرجوع: يغلق أعلى نافذة مفتوحة ويمنع الرجوع من الشاشة
+    window.__handlePopupBack = function (event) {
+        if (window.__compPopEvent === event) return true;
+        const open = getOpen();
+        const top = open[open.length - 1];
+        if (!top || !tracked.length) return false;
+        window.__compPopEvent = event;
+        const idx = tracked.indexOf(top);
+        if (idx >= 0) tracked.splice(idx, 1); else tracked.pop();
+        if (top.classList.contains('open') && !top.classList.contains('show')) top.remove();
+        else top.classList.remove('show');
+        schedule();
+        return true;
+    };
+
+    const start = () => {
+        new MutationObserver(schedule).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    };
+    if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+})();
 
 window.openComponentHistory = function(encStation, encComponent, currentKey) {
     const station = decodeURIComponent(encStation);
