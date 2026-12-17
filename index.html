@@ -704,6 +704,12 @@
             box-shadow: 0 0 10px rgba(2, 132, 199, 0.85), 0 2px 4px rgba(0,0,0,0.2) !important;
             animation: pulse-alert-sky 1.8s infinite ease-in-out !important;
         }
+        .alert-glow-yellow {
+            background-color: #eab308 !important;
+            border-color: #ffffff !important;
+            box-shadow: 0 0 10px rgba(234, 179, 8, 0.85), 0 2px 4px rgba(0,0,0,0.2) !important;
+            animation: pulse-alert-yellow 1.8s infinite ease-in-out !important;
+        }
         .pending-approval-badge-glow {
             display: inline-flex;
             align-items: center;
@@ -779,6 +785,21 @@
             100% { 
                 transform: scale(1); 
                 box-shadow: 0 0 0 0 rgba(2, 132, 199, 0), 0 0 6px rgba(2, 132, 199, 0.75); 
+            } 
+        }
+
+        @keyframes pulse-alert-yellow { 
+            0% { 
+                transform: scale(1); 
+                box-shadow: 0 0 0 0 rgba(234, 179, 8, 0.85), 0 0 6px rgba(234, 179, 8, 0.75); 
+            } 
+            50% { 
+                transform: scale(1.1); 
+                box-shadow: 0 0 0 6px rgba(234, 179, 8, 0), 0 0 14px rgba(234, 179, 8, 0.95), 0 0 20px rgba(234, 179, 8, 0.45); 
+            } 
+            100% { 
+                transform: scale(1); 
+                box-shadow: 0 0 0 0 rgba(234, 179, 8, 0), 0 0 6px rgba(234, 179, 8, 0.75); 
             } 
         }
 
@@ -14458,10 +14479,21 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             if (appData.listeners) appData.listeners.stationsRef = null;
         };
 
-        // --- متابعة بلاغات الأعطال التي لم يتم عليها إجراء المشرف (لأيقونة 📢 على كارت المحطة) ---
-        window.isReportPendingSupervisorAction = function(rep) {
-            return !!(rep && rep.supervisorStatus === 'pending' && rep.status !== 'work_order' && rep.status !== 'archived');
+        // --- متابعة بلاغات الأعطال (بانتظار إجراء المشرف: أزرق | بانتظار إجراء الإدارة: أصفر) لأيقونة 📢 على كارت المحطة ---
+        window.getReportPendingAlertState = function(rep) {
+            if (!rep || rep.status === 'work_order' || rep.status === 'archived') return null;
+            if (rep.supervisorStatus === 'pending') return 'supervisor';
+            if (rep.supervisorStatus === 'confirmed') return 'management';
+            return null;
         };
+        window.isReportPendingSupervisorAction = function(rep) {
+            return window.getReportPendingAlertState(rep) === 'supervisor';
+        };
+        function __normalizePendingAlertState(val) {
+            if (val === true || val === 'supervisor') return 'supervisor';
+            if (val === 'management') return 'management';
+            return null;
+        }
         function __resolveStationKeyForPending(stationName) {
             const name = String(stationName || '').trim();
             if (!name) return '';
@@ -14479,30 +14511,42 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 renderStations(at ? at.dataset.zone : 'all');
             }
         }
-        window.getStationPendingReportsCount = function(stationName) {
+        window.getStationPendingReportsSummary = function(stationName) {
+            const empty = { supervisorCount: 0, managementCount: 0, total: 0, priorityState: null };
             const stKey = __resolveStationKeyForPending(stationName);
-            if (!stKey) return 0;
+            if (!stKey) return empty;
             const map = (appData.pendingReportsByStation && appData.pendingReportsByStation[stKey])
                 ? appData.pendingReportsByStation[stKey]
                 : (appData.stations && appData.stations[stKey] && appData.stations[stKey].pendingReports && typeof appData.stations[stKey].pendingReports === 'object'
                     ? appData.stations[stKey].pendingReports
                     : null);
-            if (!map || typeof map !== 'object') return 0;
-            let cnt = 0;
-            Object.keys(map).forEach(k => { if (map[k]) cnt++; });
-            return cnt;
+            if (!map || typeof map !== 'object') return empty;
+            let supervisorCount = 0;
+            let managementCount = 0;
+            Object.keys(map).forEach(k => {
+                const st = __normalizePendingAlertState(map[k]);
+                if (st === 'supervisor') supervisorCount++;
+                else if (st === 'management') managementCount++;
+            });
+            const total = supervisorCount + managementCount;
+            const priorityState = supervisorCount > 0 ? 'supervisor' : (managementCount > 0 ? 'management' : null);
+            return { supervisorCount, managementCount, total, priorityState };
         };
-        window.syncStationPendingReportFlag = function(stationName, reportKey, isPending, localOnly = false) {
+        window.getStationPendingReportsCount = function(stationName) {
+            return window.getStationPendingReportsSummary(stationName).total;
+        };
+        window.syncStationPendingReportFlag = function(stationName, reportKey, isPendingOrState, localOnly = false) {
             if (!reportKey) return;
             const stKey = __resolveStationKeyForPending(stationName);
             if (!stKey) return;
+            const normalizedState = __normalizePendingAlertState(isPendingOrState);
             if (!appData.pendingReportsByStation) appData.pendingReportsByStation = {};
             if (!appData.pendingReportsByStation[stKey] || typeof appData.pendingReportsByStation[stKey] !== 'object') {
                 const existing = appData.stations && appData.stations[stKey] && appData.stations[stKey].pendingReports;
                 appData.pendingReportsByStation[stKey] = (existing && typeof existing === 'object') ? Object.assign({}, existing) : {};
             }
-            if (isPending) {
-                appData.pendingReportsByStation[stKey][reportKey] = true;
+            if (normalizedState) {
+                appData.pendingReportsByStation[stKey][reportKey] = normalizedState;
             } else {
                 delete appData.pendingReportsByStation[stKey][reportKey];
             }
@@ -14510,8 +14554,8 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 if (!appData.stations[stKey].pendingReports || typeof appData.stations[stKey].pendingReports !== 'object') {
                     appData.stations[stKey].pendingReports = {};
                 }
-                if (isPending) {
-                    appData.stations[stKey].pendingReports[reportKey] = true;
+                if (normalizedState) {
+                    appData.stations[stKey].pendingReports[reportKey] = normalizedState;
                 } else {
                     delete appData.stations[stKey].pendingReports[reportKey];
                     if (Object.keys(appData.stations[stKey].pendingReports).length === 0) {
@@ -14520,7 +14564,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 }
                 if (!localOnly && typeof db !== 'undefined' && db && typeof db.ref === 'function') {
                     const flagRef = db.ref('stations/' + stKey + '/pendingReports/' + reportKey);
-                    (isPending ? flagRef.set(true) : flagRef.remove()).catch(() => {});
+                    (normalizedState ? flagRef.set(normalizedState) : flagRef.remove()).catch(() => {});
                 }
             }
             __rerenderStationsForPendingAlert();
@@ -14540,9 +14584,10 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 if (!stKey) return;
                 if (!seenByStation[stKey]) seenByStation[stKey] = {};
                 seenByStation[stKey][repKey] = true;
-                if (window.isReportPendingSupervisorAction(rep)) {
+                const alertState = window.getReportPendingAlertState(rep);
+                if (alertState) {
                     if (!pendingByStation[stKey]) pendingByStation[stKey] = {};
-                    pendingByStation[stKey][repKey] = true;
+                    pendingByStation[stKey][repKey] = alertState;
                 }
             });
             const allStationKeys = new Set([
@@ -14554,17 +14599,22 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             allStationKeys.forEach(stKey => {
                 const stObj = appData.stations && appData.stations[stKey];
                 if (zoneFilter !== 'all' && stObj && stObj.zone !== zoneFilter) return;
-                const current = Object.assign(
+                const rawCurrent = Object.assign(
                     {},
                     (stObj && stObj.pendingReports && typeof stObj.pendingReports === 'object') ? stObj.pendingReports : {},
                     (appData.pendingReportsByStation[stKey] && typeof appData.pendingReportsByStation[stKey] === 'object') ? appData.pendingReportsByStation[stKey] : {}
                 );
+                const current = {};
+                Object.keys(rawCurrent).forEach(k => {
+                    const norm = __normalizePendingAlertState(rawCurrent[k]);
+                    if (norm) current[k] = norm;
+                });
                 const next = Object.assign({}, current);
                 const seen = seenByStation[stKey] || {};
                 const pending = pendingByStation[stKey] || {};
-                // إضافة البلاغات قيد الانتظار، وإزالة البلاغات التي تم تأكيدها أو إلغاؤها أو تحويلها
+                // تحديث حالة البلاغات (بانتظار إجراء المشرف أو بانتظار إجراء الإدارة) وإزالة الملغى أو المحول لأمر شغل
                 Object.keys(seen).forEach(k => {
-                    if (pending[k]) next[k] = true;
+                    if (pending[k]) next[k] = pending[k];
                     else delete next[k];
                 });
                 // إزالة أي بلاغ محذوف نهائياً من قاعدة البيانات
@@ -14573,19 +14623,19 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                         delete next[k];
                     }
                 });
-                const prevKeys = Object.keys(current).filter(k => current[k]).sort().join(',');
-                const nextKeys = Object.keys(next).filter(k => next[k]).sort().join(',');
+                const prevSig = Object.keys(current).sort().map(k => `${k}:${current[k]}`).join(',');
+                const nextSig = Object.keys(next).sort().map(k => `${k}:${next[k]}`).join(',');
                 appData.pendingReportsByStation[stKey] = next;
                 if (stObj) {
                     if (Object.keys(next).length > 0) stObj.pendingReports = Object.assign({}, next);
                     else delete stObj.pendingReports;
                 }
-                if (prevKeys !== nextKeys) {
+                if (prevSig !== nextSig) {
                     changedAny = true;
                     // مزامنة الفارق فقط مع Firebase لتصحيح البلاغات السابقة دون ضغط على الشبكة
                     if (stObj && typeof db !== 'undefined' && db && typeof db.ref === 'function') {
                         Object.keys(next).forEach(k => {
-                            if (!current[k]) db.ref('stations/' + stKey + '/pendingReports/' + k).set(true).catch(() => {});
+                            if (current[k] !== next[k]) db.ref('stations/' + stKey + '/pendingReports/' + k).set(next[k]).catch(() => {});
                         });
                         Object.keys(current).forEach(k => {
                             if (!next[k]) db.ref('stations/' + stKey + '/pendingReports/' + k).remove().catch(() => {});
@@ -15986,14 +16036,26 @@ window.handleTabClick = (zone, btn) => {
                 } else {
                     approvalStatusHtml = '';
                 }
-                // --- تنبيه وجود بلاغ عطل بانتظار إجراء المشرف (لحين التأكيد أو الإلغاء/الحذف) ---
+                // --- تنبيه وجود بلاغ عطل (أزرق: بانتظار إجراء المشرف [أولوية] | أصفر: مؤكد وبانتظار إجراء الإدارة/أمر الشغل) ---
                 let pendingReportAlertHtml = '';
-                const pendingReportsCount = (typeof window.getStationPendingReportsCount === 'function') ? window.getStationPendingReportsCount(s.name) : 0;
-                if (pendingReportsCount > 0) {
-                    const repTitle = pendingReportsCount === 1
-                        ? 'يوجد بلاغ عطل بانتظار إجراء المشرف (تأكيد أو إلغاء/حذف)'
-                        : `يوجد ${pendingReportsCount} بلاغات أعطال بانتظار إجراء المشرف (تأكيد أو إلغاء/حذف)`;
+                const pendingSummary = (typeof window.getStationPendingReportsSummary === 'function')
+                    ? window.getStationPendingReportsSummary(s.name)
+                    : { supervisorCount: (typeof window.getStationPendingReportsCount === 'function' ? window.getStationPendingReportsCount(s.name) : 0), managementCount: 0, total: 0, priorityState: null };
+                if (pendingSummary.supervisorCount > 0) {
+                    let repTitle = '';
+                    if (pendingSummary.managementCount > 0) {
+                        repTitle = `يوجد ${pendingSummary.supervisorCount} بلاغ بانتظار إجراء المشرف، و${pendingSummary.managementCount} بلاغ مؤكد بانتظار إجراء الإدارة (رفع أمر الشغل)`;
+                    } else if (pendingSummary.supervisorCount === 1) {
+                        repTitle = 'يوجد بلاغ عطل بانتظار إجراء المشرف (تأكيد أو إلغاء/حذف)';
+                    } else {
+                        repTitle = `يوجد ${pendingSummary.supervisorCount} بلاغات أعطال بانتظار إجراء المشرف (تأكيد أو إلغاء/حذف)`;
+                    }
                     pendingReportAlertHtml = `<span class="missed-update-icon alert-glow-sky" title="${repTitle}">📢</span>`;
+                } else if (pendingSummary.managementCount > 0) {
+                    const repTitle = pendingSummary.managementCount === 1
+                        ? 'تم تأكيد البلاغ من المشرف - بانتظار إجراء الإدارة (رفع أمر الشغل)'
+                        : `يوجد ${pendingSummary.managementCount} بلاغات مؤكدة بانتظار إجراء الإدارة (رفع أمر الشغل)`;
+                    pendingReportAlertHtml = `<span class="missed-update-icon alert-glow-yellow" title="${repTitle}">📢</span>`;
                 }
                 // ----------------------
 card.innerHTML = `
@@ -16020,7 +16082,7 @@ card.innerHTML = `
                         <div class="alert-slot" title="تنبيه الفحص">${inspectionAlertHtml || '<span class="alert-icon-ghost" title="الفحص الأسبوعي مكتمل">🔧</span>'}</div>
                         <div class="alert-slot" title="تنبيه الاعتماد">${approvalStatusHtml || '<span class="alert-icon-ghost" title="لا يوجد فحص بانتظار الاعتماد">⏳</span>'}</div>
                         <div class="alert-slot" title="تنبيه الاستهلاكات">${(window.mrCardAlertHtml && window.mrCardAlertHtml(s)) || '<span class="alert-icon-ghost" title="تسجيل الاستهلاك مكتمل">🔢</span>'}</div>
-                        <div class="alert-slot" title="تنبيه البلاغات">${pendingReportAlertHtml || '<span class="alert-icon-ghost" title="لا توجد بلاغات بانتظار إجراء المشرف">📢</span>'}</div>
+                        <div class="alert-slot" title="تنبيه البلاغات">${pendingReportAlertHtml || '<span class="alert-icon-ghost" title="لا توجد بلاغات بانتظار إجراء المشرف أو الإدارة">📢</span>'}</div>
                     </div>`;
                 card.onclick = () => showStationDetails(s.name);
                 grid.appendChild(card);
@@ -28975,8 +29037,8 @@ async function submitReportWithMedia(report) {
     await ref.set(toSave);
     if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
     appData.cachedFaultReports[key] = Object.assign({}, toSave, { timestamp: Date.now() });
-    if (typeof window.syncStationPendingReportFlag === 'function' && typeof window.isReportPendingSupervisorAction === 'function') {
-        window.syncStationPendingReportFlag(toSave.station, key, window.isReportPendingSupervisorAction(toSave));
+    if (typeof window.syncStationPendingReportFlag === 'function' && typeof window.getReportPendingAlertState === 'function') {
+        window.syncStationPendingReportFlag(toSave.station, key, window.getReportPendingAlertState(toSave));
     }
 
     if (driveOn) {
@@ -29778,8 +29840,8 @@ window.attachFaultReportsLive = function(incrementalOnly = false) {
         if (snap.key) {
             const val = snap.val();
             appData.cachedFaultReports[snap.key] = val;
-            if (val && val.station && typeof window.syncStationPendingReportFlag === 'function' && typeof window.isReportPendingSupervisorAction === 'function') {
-                window.syncStationPendingReportFlag(val.station, snap.key, window.isReportPendingSupervisorAction(val), true);
+            if (val && val.station && typeof window.syncStationPendingReportFlag === 'function' && typeof window.getReportPendingAlertState === 'function') {
+                window.syncStationPendingReportFlag(val.station, snap.key, window.getReportPendingAlertState(val), true);
             }
             scheduleFaultReportsUiRefresh();
         }
@@ -29800,8 +29862,8 @@ window.attachFaultReportsLive = function(incrementalOnly = false) {
         const alreadyHad = !!appData.cachedFaultReports[snap.key];
         const val = snap.val();
         appData.cachedFaultReports[snap.key] = val;
-        if (val && val.station && typeof window.syncStationPendingReportFlag === 'function' && typeof window.isReportPendingSupervisorAction === 'function') {
-            window.syncStationPendingReportFlag(val.station, snap.key, window.isReportPendingSupervisorAction(val), true);
+        if (val && val.station && typeof window.syncStationPendingReportFlag === 'function' && typeof window.getReportPendingAlertState === 'function') {
+            window.syncStationPendingReportFlag(val.station, snap.key, window.getReportPendingAlertState(val), true);
         }
         if (!alreadyHad) scheduleFaultReportsUiRefresh();
     });
@@ -30070,9 +30132,9 @@ window.confirmReport = function(key, isConfirmed) {
     if(!confirm(isConfirmed ? "تأكيد صحة البلاغ؟" : "هل أنت متأكد من إلغاء البلاغ؟")) return;
     const nowStd = typeof getStandardDateTime === 'function' ? getStandardDateTime() : null;
     const cachedStation = (appData.cachedFaultReports && appData.cachedFaultReports[key] && appData.cachedFaultReports[key].station) || '';
-    const clearPendingFlag = (st) => {
+    const updatePendingFlag = (st) => {
         if (st && typeof window.syncStationPendingReportFlag === 'function') {
-            window.syncStationPendingReportFlag(st, key, false);
+            window.syncStationPendingReportFlag(st, key, isConfirmed ? 'management' : false);
         }
     };
     db.ref(`fault_reports/${key}`).update({
@@ -30090,9 +30152,9 @@ window.confirmReport = function(key, isConfirmed) {
             appData.cachedFaultReports[key].confirmedTime = nowStd ? nowStd.time : '';
         }
         if (cachedStation) {
-            clearPendingFlag(cachedStation);
+            updatePendingFlag(cachedStation);
         } else {
-            db.ref(`fault_reports/${key}/station`).once('value').then(s => clearPendingFlag(s.val())).catch(() => {});
+            db.ref(`fault_reports/${key}/station`).once('value').then(s => updatePendingFlag(s.val())).catch(() => {});
         }
         // تحديث الجدول تلقائياً بعد التأكيد أو الإلغاء
         renderFaultReportsTable();
