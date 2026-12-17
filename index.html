@@ -27179,16 +27179,18 @@ function __odDirectUniqueWoName(safeName) {
     const stamp = pad(d.getHours()) + '-' + pad(d.getMinutes()) + '-' + pad(d.getSeconds());
     return /\.pdf$/i.test(safeName) ? safeName.replace(/\.pdf$/i, '_' + stamp + '.pdf') : (safeName + '_' + stamp + '.pdf');
 }
-// إنشاء رابط مشاركة عام (بدون تسجيل دخول) لملف أمر الشغل PDF فقط — إن سمحت سياسة الشركة
+// إنشاء رابط مشاركة مباشر لملف أمر الشغل PDF على OneDrive (عام أولاً ثم على مستوى المؤسسة)
 async function __odGraphTryPublicLink(itemId) {
-    try {
-        const res = await __odGraphJson('/items/' + encodeURIComponent(itemId) + '/createLink', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ type: 'view', scope: 'anonymous' })
-        });
-        if (res && res.link && res.link.webUrl) return res.link.webUrl;
-    } catch (_) {}
+    for (const scope of ['anonymous', 'organization']) {
+        try {
+            const res = await __odGraphJson('/items/' + encodeURIComponent(itemId) + '/createLink', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type: 'view', scope: scope })
+            });
+            if (res && res.link && res.link.webUrl) return res.link.webUrl;
+        } catch (_) {}
+    }
     return '';
 }
 // رفع ثنائي مباشر فائق السرعة في وضع الربط المباشر (بدون Base64 نهائياً — حتى 4MB في طلب واحد و 5.12MB لكل جزء للملفات الأكبر)
@@ -30682,10 +30684,9 @@ function __woFolderLink(order) {
 }
 function __woPublicPdfLink(up, fname) {
     if (!up) return '';
-    // 1) إذا نجح OneDrive في إنشاء رابط مشاركة عام بدون تسجيل دخول (anonymous) نستخدمه مباشرة
-    if (up.shareScope === 'anonymous' && up.url) return up.url;
-    // 2) إذا كانت سياسة الشركة تمنع الروابط العامة على OneDrive: ننشئ رابط فتح/تحميل مباشر عبر التطبيق
-    //    يعمل على جميع الموبايلات (عبر Apps Script بدون تسجيل دخول Microsoft) وعلى جهاز الشركة (عبر الربط المباشر)
+    // إرسال رابط فتح الملف مباشرة من OneDrive (رابط المشاركة العام أو رابط المؤسسة أو رابط الملف المباشر webUrl)
+    const directOneDriveUrl = String(up.url || up.webUrl || '').trim();
+    if (directOneDriveUrl && /^https?:\/\//i.test(directOneDriveUrl)) return directOneDriveUrl;
     const fid = String(up.id || up.fileId || '').trim();
     if (fid && typeof isOneDriveItemId === 'function' && isOneDriveItemId(fid)) {
         const baseAppUrl = (typeof location !== 'undefined' && /^https?:$/i.test(location.protocol))
@@ -30693,7 +30694,7 @@ function __woPublicPdfLink(up, fname) {
             : 'https://ahmedsalah8777-dot.github.io/Toshka/';
         return baseAppUrl + '?wo_pdf=' + encodeURIComponent(fid) + (fname ? '&n=' + encodeURIComponent(fname) : '');
     }
-    return up.url || (fid ? ('https://drive.google.com/file/d/' + encodeURIComponent(fid) + '/view') : '');
+    return fid ? ('https://drive.google.com/file/d/' + encodeURIComponent(fid) + '/view') : '';
 }
 function buildWorkOrderWhatsAppMessage(order) {
     order = order || __woCardOrder || {};
