@@ -9095,6 +9095,56 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
   }
 }
 </style>
+<style id="perf-patch-v17">
+/* ===== V1.7 – تحسين الأداء: إزالة تجمّد بداية تشغيل الشاشات/الإعلان =====
+   السبب: عشرات/مئات العناصر تحرّك box-shadow بشكل لا نهائي (تتطلب إعادة رسم على الـ main thread في كل إطار).
+   الحل: الاعتماد على transform/opacity فقط (تُنفَّذ على الـ GPU compositor) + إيقاف الحركة أثناء ظهور الإعلان. */
+@keyframes pulse-red            { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+@keyframes pulse-alert-orange   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+@keyframes pulse-alert-purple   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+@keyframes pulse-alert-sky      { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+@keyframes pulse-alert-yellow   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+@keyframes pulse-alert-hourglass{ 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+@keyframes pulse-orange         { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes pulse-green          { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes perf-ring            { 0% { transform: scale(.9); opacity: .8; } 100% { transform: scale(1.9); opacity: 0; } }
+@keyframes perf-card-flash      { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
+
+.missed-update-icon, .pending-approval-badge-glow { position: relative; will-change: transform; }
+.missed-update-icon::after, .pending-approval-badge-glow::after {
+    content: ''; position: absolute; inset: -3px; border-radius: 50%; pointer-events: none;
+    border: 2px solid var(--pulse-color, #e74c3c); opacity: 0;
+    animation: perf-ring 1.8s ease-out infinite; will-change: transform, opacity;
+}
+.alert-glow-orange { --pulse-color: #ff9800; }
+.alert-glow-purple { --pulse-color: #8e44ad; }
+.alert-glow-sky    { --pulse-color: #0284c7; }
+.alert-glow-yellow { --pulse-color: #eab308; }
+.pending-approval-badge-glow { --pulse-color: #ef6c00; }
+
+/* وميض كارت المحطة المعطلة: طبقة شفافة تتغير شفافيتها فقط (بدل box-shadow متحرك) */
+.station-card.fault-active,
+[data-theme="dark"] .station-card.fault-active { animation: none !important; }
+.station-card.fault-active::after {
+    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+    box-shadow: inset 0 0 0 2px rgba(192, 57, 43, .75); opacity: .15;
+    animation: perf-card-flash 2s ease-in-out infinite; will-change: opacity;
+}
+.station-card.fault-active.scada-fault::after { box-shadow: inset 0 0 0 2px rgba(230, 126, 34, .8); }
+
+/* إيقاف كل الحركات الخلفية أثناء عرض الإعلان (يمنع إعادة الرسم المتكرر خلف الطبقة الداكنة) */
+body.perf-paused .station-card,
+body.perf-paused .station-card *,
+body.perf-paused .station-card::after,
+body.perf-paused .station-card *::after,
+body.perf-paused .alarm-btn,
+body.perf-paused .ticker { animation-play-state: paused !important; }
+
+/* ظهور أسرع وأخف للإعلان */
+.announcement-overlay { animation: fadeIn .25s ease; }
+.announcement-content { animation: slideDown .3s ease; will-change: transform, opacity; }
+.announcement-image { content-visibility: auto; }
+</style>
 </head>
 <body>
     <div class="toast-container" id="toastContainer"></div>
@@ -12792,6 +12842,12 @@ document.querySelectorAll('.menu-item').forEach(item => {
         function setStationsCache(data) {
             setCache('toshka_stations_cache', 'toshka_stations_cache_ts', data || {});
         }
+        function readStationsCacheLazy() {
+            // V1.7: لا نُحلّل JSON الضخم (كاش المحطات) إذا كانت المحطات محمّلة في الذاكرة بالفعل (كان يسبب تجمّد عند فتح كل شاشة)
+            var hasMem = appData && appData.stations && Object.keys(appData.stations).length > 0;
+            if (hasMem) return { data: null, ts: parseInt(localStorage.getItem('toshka_stations_cache_ts') || '0', 10) || 0 };
+            return readCache('toshka_stations_cache', 'toshka_stations_cache_ts');
+        }
         function setFaultsLogCache(data) {
             setCache('toshka_faults_log_cache', 'toshka_faults_log_cache_ts', data || []);
         }
@@ -14109,7 +14165,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
         function loadStations(cb, options) {
             var opts = options || {};
             var forceReload = !!opts.forceReload;
-            var cacheObj = readCache('toshka_stations_cache', 'toshka_stations_cache_ts');
+            var cacheObj = readStationsCacheLazy();
             if (cacheObj.data && (!appData.stations || Object.keys(appData.stations).length === 0)) {
                 appData.stations = cacheObj.data;
             }
@@ -14452,7 +14508,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                         if (typeof window.attachStationsLive === 'function') window.attachStationsLive();
                         var activeScreen = document.querySelector('.screen.active');
                         var sid = activeScreen ? activeScreen.id.replace('-screen', '') : '';
-                        if (sid === 'fault-reporting' && typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive(true);
+                        if ((sid === 'fault-reporting' || appData._faultReportsAllLoaded) && typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive();
                         if ((sid === 'work-orders' || sid === 'archive-work-orders') && typeof window.attachWorkOrdersLive === 'function') window.attachWorkOrdersLive();
                     }
                 }
@@ -14464,7 +14520,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             if (appData.listeners.stationsRef) return;
             var ref = db.ref('stations');
             appData.listeners.stationsRef = ref;
-            var cacheObj = readCache('toshka_stations_cache', 'toshka_stations_cache_ts');
+            var cacheObj = readStationsCacheLazy();
             var hasStations = appData.stations && Object.keys(appData.stations).length > 0;
             if (!hasStations && cacheObj.data) {
                 appData.stations = cacheObj.data;
@@ -14503,9 +14559,10 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 if (stationCacheTimer !== null) clearTimeout(stationCacheTimer);
                 stationCacheTimer = setTimeout(function() {
                     stationCacheTimer = null;
-                    setStationsCache(appData.stations);
-                }, 250);
+                    var persist = function() { setStationsCache(appData.stations); }; if (window.requestIdleCallback) window.requestIdleCallback(persist, { timeout: 4000 }); else persist();
+                }, 1500);
             }
+            if (!window.__stCachePagehide) { window.__stCachePagehide = true; window.addEventListener('pagehide', function() { try { if (appData.listeners && appData.listeners.flushStationCache) appData.listeners.flushStationCache(); } catch (e) {} }); }
             appData.listeners.flushStationCache = function() {
                 if (stationCacheTimer !== null) {
                     clearTimeout(stationCacheTimer);
@@ -14565,7 +14622,12 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             }
             return name;
         }
+        let __pendingAlertRaf = 0;
         function __rerenderStationsForPendingAlert() {
+            if (__pendingAlertRaf) return;
+            __pendingAlertRaf = requestAnimationFrame(function() { __pendingAlertRaf = 0; __rerenderStationsForPendingAlertNow(); });
+        }
+        function __rerenderStationsForPendingAlertNow() {
             const stationsScreen = document.getElementById('stations-screen');
             if (stationsScreen && stationsScreen.classList.contains('active') && typeof renderStations === 'function') {
                 const at = document.querySelector('.nav-tab.active');
@@ -14708,41 +14770,9 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
         };
         window.syncPendingFaultReportsFromServer = function(force = false) {
             if (!appData.currentUser) return;
-            if (appData._pendingReportsSyncedInSession && !force) return;
-            if (appData._pendingReportsSyncing) return;
-            const limit = (typeof FAULT_REPORTS_LIVE_LIMIT !== 'undefined') ? FAULT_REPORTS_LIVE_LIMIT : 300;
-            if (!force && appData._faultReportsAllLoaded && appData.cachedFaultReports) {
-                const keys = Object.keys(appData.cachedFaultReports).sort();
-                appData._pendingReportsSyncedInSession = true;
-                window.reconcilePendingReportsFromMap(appData.cachedFaultReports, {
-                    zoneFilter: 'all',
-                    isCompleteSnapshot: keys.length < limit,
-                    oldestKey: keys[0] || ''
-                });
-                return;
-            }
-            if (typeof db === 'undefined' || !db || typeof db.ref !== 'function') return;
-            appData._pendingReportsSyncing = true;
-            db.ref('fault_reports').orderByKey().limitToLast(limit).once('value').then(snap => {
-                appData._pendingReportsSyncing = false;
-                appData._pendingReportsSyncedInSession = true;
-                const map = {};
-                const keys = [];
-                snap.forEach(child => {
-                    map[child.key] = child.val();
-                    keys.push(child.key);
-                });
-                if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
-                Object.keys(map).forEach(k => { appData.cachedFaultReports[k] = map[k]; });
-                appData._faultReportsAllLoaded = true;
-                window.reconcilePendingReportsFromMap(map, {
-                    zoneFilter: 'all',
-                    isCompleteSnapshot: keys.length < limit,
-                    oldestKey: keys[0] || ''
-                });
-            }).catch(() => {
-                appData._pendingReportsSyncing = false;
-            });
+            // V1.7: لا استعلام منفصل؛ نفس الاشتراك اللحظي المقيّد الخاص بالبلاغات يغذّي أيقونات 📢 وجدول البلاغات (تنزيل واحد فقط)
+            if (force && typeof window.detachFaultReportsLive === 'function') window.detachFaultReportsLive();
+            if (typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive();
         };
 
         function forceRepairStations() {
@@ -15194,7 +15224,6 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             } else {
                 // فصل مستمعي البلاغات وأوامر الشغل عند مغادرة شاشاتها (مع إبقاء مستمع المحطات والأعطال النشطة شغالاً لحظياً)
                 if (screenId !== 'fault-reporting' && screenId !== 'work-orders' && screenId !== 'archive-work-orders' && screenId !== 'department-dashboard') {
-                    if (typeof detachFaultReportsLive === 'function') detachFaultReportsLive();
                     if (typeof detachWorkOrdersLive === 'function') detachWorkOrdersLive();
                 }
             }
@@ -29875,75 +29904,108 @@ document.getElementById('btn-send-report').addEventListener('click', () => {
 const FAULT_REPORTS_LIVE_LIMIT = 300;
 const WORK_ORDERS_LIVE_LIMIT = 350;
 
-window.attachFaultReportsLive = function(incrementalOnly = false) {
+// V1.7: اشتراك لحظي واحد ومقيّد (آخر N بلاغ) هو المصدر الوحيد لبيانات جدول البلاغات.
+// - التحميل الأولي يتم مرة واحدة فقط (بدون once() إضافي) ثم يصل "الفرق" فقط لكل تغيير (حالة/وصف/بلاغ جديد/حذف).
+// - لا يعتمد على startAt(آخر مفتاح) كما كان سابقاً، لأن ذلك كان يُسقط تغييرات البلاغات الأقدم
+//   والبلاغات التي يكون مفتاحها أقدم من آخر مفتاح (مثل بلاغ بمرفقات استغرق رفعه وقتاً أو جهاز بتوقيت متأخر).
+window.attachFaultReportsLive = function() {
     if (!appData.listeners) appData.listeners = {};
     if (appData.listeners.faultReportsRef) return;
-    let liveQuery = null;
-    if (incrementalOnly && appData.cachedFaultReports) {
-        const keys = Object.keys(appData.cachedFaultReports).sort();
-        const newestKey = keys.length ? keys[keys.length - 1] : '';
-        if (newestKey) {
-            // اشتراك تفاضلي خفيف يجلب فقط البلاغات الجديدة بعد آخر مفتاح محمّل (~1-2 KB بدلاً من 300 بلاغ)
-            liveQuery = db.ref('fault_reports').orderByKey().startAt(newestKey);
-        }
-    }
-    if (!liveQuery) {
-        // استعلام مقيّد بالمفتاح (مفهرس دائماً على السيرفر) يجمع child_added/changed/removed في اشتراك واحد بدون تنزيل الأرشيف القديم
-        liveQuery = db.ref('fault_reports').orderByKey().limitToLast(FAULT_REPORTS_LIVE_LIMIT);
-    }
+    if (typeof db === 'undefined' || !db) return;
+    const LIMIT = FAULT_REPORTS_LIVE_LIMIT;
+    const liveQuery = db.ref('fault_reports').orderByKey().limitToLast(LIMIT);
     appData.listeners.faultReportsRef = liveQuery;
     appData.listeners.faultReportsAddQuery = null;
+    if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
+    const cache = () => appData.cachedFaultReports;
 
-    let uiQueued = false;
-    function scheduleFaultReportsUiRefresh() {
-        if (uiQueued) return;
-        uiQueued = true;
-        requestAnimationFrame(() => {
-            uiQueued = false;
-            if (document.querySelector('.modal.show')) {
-                appData._faultReportsPendingUiRefresh = true;
-                return;
-            }
-            const frScreen = document.getElementById('fault-reporting-screen');
-            if (frScreen && frScreen.classList.contains('active') && typeof renderFaultReportsTable === 'function') {
-                appData._faultReportsPendingUiRefresh = false;
-                renderFaultReportsTable(false);
-            }
-        });
+    let initialDone = false;   // أثناء التحميل الأولي نجمع البيانات فقط ثم نرسم مرة واحدة
+    let uiTimer = null;
+    const isCurrent = () => !!(appData.listeners && appData.listeners.faultReportsRef === liveQuery);
+    const sig = (v) => v ? [v.status, v.supervisorStatus, v.description, v.confirmedBy, v.zone, v.station, v.component].join('|') : '';
+
+    function pendingFlag(val, key) {
+        if (val && val.station && typeof window.syncStationPendingReportFlag === 'function' && typeof window.getReportPendingAlertState === 'function') {
+            window.syncStationPendingReportFlag(val.station, key, window.getReportPendingAlertState(val), true);
+        }
+    }
+    function refreshUi() {
+        if (document.querySelector('.modal.show')) { appData._faultReportsPendingUiRefresh = true; return; }
+        const frScreen = document.getElementById('fault-reporting-screen');
+        if (frScreen && frScreen.classList.contains('active') && typeof renderFaultReportsTable === 'function') {
+            appData._faultReportsPendingUiRefresh = false;
+            renderFaultReportsTable(false);
+        }
+    }
+    // دمج التغييرات المتلاحقة (مثلاً عدة تأكيدات متتالية) في رسم واحد
+    function scheduleUi() {
+        if (!initialDone || uiTimer) return;
+        uiTimer = setTimeout(() => { uiTimer = null; requestAnimationFrame(refreshUi); }, 120);
     }
 
+    liveQuery.on('child_added', snap => {
+        const key = snap.key;
+        if (!key) return;
+        const val = snap.val();
+        const prev = cache()[key];
+        cache()[key] = val;
+        if (!initialDone) return;
+        pendingFlag(val, key);
+        if (!prev || sig(prev) !== sig(val)) scheduleUi();
+    });
     liveQuery.on('child_changed', snap => {
-        if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
-        if (snap.key) {
-            const val = snap.val();
-            appData.cachedFaultReports[snap.key] = val;
-            if (val && val.station && typeof window.syncStationPendingReportFlag === 'function' && typeof window.getReportPendingAlertState === 'function') {
-                window.syncStationPendingReportFlag(val.station, snap.key, window.getReportPendingAlertState(val), true);
-            }
-            scheduleFaultReportsUiRefresh();
-        }
+        const key = snap.key;
+        if (!key) return;
+        const val = snap.val();
+        cache()[key] = val;
+        pendingFlag(val, key);
+        scheduleUi();
     });
     liveQuery.on('child_removed', snap => {
-        if (appData.cachedFaultReports && snap.key && appData.cachedFaultReports[snap.key]) {
-            const prev = appData.cachedFaultReports[snap.key];
-            delete appData.cachedFaultReports[snap.key];
-            if (prev && prev.station && typeof window.syncStationPendingReportFlag === 'function') {
-                window.syncStationPendingReportFlag(prev.station, snap.key, false, true);
+        const key = snap.key;
+        const prev = key ? cache()[key] : null;
+        if (!prev) return;
+        const drop = () => {
+            const old = cache()[key];
+            delete cache()[key];
+            if (old && old.station && typeof window.syncStationPendingReportFlag === 'function') {
+                window.syncStationPendingReportFlag(old.station, key, false, true);
             }
-            scheduleFaultReportsUiRefresh();
-        }
+            scheduleUi();
+        };
+        // عند وصول بلاغ جديد يخرج أقدم بلاغ من نافذة الاشتراك (child_removed) دون أن يكون قد حُذف فعلياً.
+        // نتحقق بقراءة ورقية صغيرة جداً (بضع بايتات) قبل اعتباره محذوفاً.
+        const keys = Object.keys(cache());
+        const isWindowEdge = initialDone && keys.length >= LIMIT && keys.every(k => k >= key);
+        if (!isWindowEdge) { drop(); return; }
+        Promise.all([
+            db.ref('fault_reports/' + key + '/status').once('value'),
+            db.ref('fault_reports/' + key + '/station').once('value')
+        ]).then(([a, b]) => { if (!a.exists() && !b.exists()) drop(); }).catch(() => {});
     });
-    liveQuery.on('child_added', snap => {
-        if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
-        if (!snap.key) return;
-        const alreadyHad = !!appData.cachedFaultReports[snap.key];
-        const val = snap.val();
-        appData.cachedFaultReports[snap.key] = val;
-        if (val && val.station && typeof window.syncStationPendingReportFlag === 'function' && typeof window.getReportPendingAlertState === 'function') {
-            window.syncStationPendingReportFlag(val.station, snap.key, window.getReportPendingAlertState(val), true);
+
+    // يُحسم من بيانات الاشتراك نفسه (لا يُنزّل شيئاً إضافياً)
+    liveQuery.once('value').then(snap => {
+        if (!isCurrent()) return;
+        const map = {};
+        const keys = [];
+        snap.forEach(c => { map[c.key] = c.val(); keys.push(c.key); });
+        const oldest = keys[0] || '';
+        // إزالة ما حُذف من السيرفر أثناء فترة الانفصال (داخل نطاق النافذة فقط)
+        Object.keys(cache()).forEach(k => {
+            if (!map[k] && (keys.length < LIMIT || (oldest && k >= oldest))) delete cache()[k];
+        });
+        appData._faultReportsAllLoaded = true;
+        initialDone = true;
+        if (typeof window.reconcilePendingReportsFromMap === 'function') {
+            window.reconcilePendingReportsFromMap(map, {
+                zoneFilter: 'all',
+                isCompleteSnapshot: keys.length < LIMIT,
+                oldestKey: oldest
+            });
         }
-        if (!alreadyHad) scheduleFaultReportsUiRefresh();
-    });
+        scheduleUi();
+    }).catch(() => { initialDone = true; });
 };
 
 window.detachFaultReportsLive = function() {
@@ -29965,28 +30027,32 @@ window.attachWorkOrdersLive = function() {
     const liveQuery = db.ref('work_orders').orderByKey().limitToLast(WORK_ORDERS_LIVE_LIMIT);
     appData.listeners.workOrdersRef = liveQuery;
     appData.listeners.workOrdersAddQuery = null;
+    appData._workOrdersLiveLoaded = false;
+    if (!appData.workOrders) appData.workOrders = {};
 
-    let woUiQueued = false;
+    let initialDone = false;
+    let woUiTimer = null;
     function scheduleWorkOrdersUiRefresh() {
-        if (woUiQueued) return;
-        woUiQueued = true;
-        requestAnimationFrame(() => {
-            woUiQueued = false;
-            if (document.querySelector('.modal.show')) return;
-            const woScreen = document.getElementById('work-orders-screen');
-            const archScreen = document.getElementById('archive-work-orders-screen');
-            const deptScreen = document.getElementById('department-dashboard-screen');
-            const frScreen = document.getElementById('fault-reporting-screen');
-            if (((woScreen && woScreen.classList.contains('active')) || (archScreen && archScreen.classList.contains('active'))) && typeof renderWorkOrdersTables === 'function') {
-                renderWorkOrdersTables(false, true);
-            }
-            if (deptScreen && deptScreen.classList.contains('active') && typeof renderDepartmentDashboard === 'function') {
-                renderDepartmentDashboard(false);
-            }
-            if (frScreen && frScreen.classList.contains('active') && typeof renderFaultReportsTable === 'function') {
-                renderFaultReportsTable(false);
-            }
-        });
+        if (!initialDone || woUiTimer) return;
+        woUiTimer = setTimeout(() => {
+            woUiTimer = null;
+            requestAnimationFrame(() => {
+                if (document.querySelector('.modal.show')) return;
+                const woScreen = document.getElementById('work-orders-screen');
+                const archScreen = document.getElementById('archive-work-orders-screen');
+                const deptScreen = document.getElementById('department-dashboard-screen');
+                const frScreen = document.getElementById('fault-reporting-screen');
+                if (((woScreen && woScreen.classList.contains('active')) || (archScreen && archScreen.classList.contains('active'))) && typeof renderWorkOrdersTables === 'function') {
+                    renderWorkOrdersTables(false, true);
+                }
+                if (deptScreen && deptScreen.classList.contains('active') && typeof renderDepartmentDashboard === 'function') {
+                    renderDepartmentDashboard(false);
+                }
+                if (frScreen && frScreen.classList.contains('active') && typeof renderFaultReportsTable === 'function') {
+                    renderFaultReportsTable(false);
+                }
+            });
+        }, 120);
     }
 
     liveQuery.on('child_changed', snap => {
@@ -30007,8 +30073,15 @@ window.attachWorkOrdersLive = function() {
         if (!snap.key) return;
         const alreadyHad = !!appData.workOrders[snap.key];
         appData.workOrders[snap.key] = snap.val();
-        if (!alreadyHad) scheduleWorkOrdersUiRefresh();
+        if (!alreadyHad && initialDone) scheduleWorkOrdersUiRefresh();
     });
+    // اكتمال التحميل الأولي (من بيانات الاشتراك نفسه دون تنزيل إضافي) ثم رسم واحد
+    liveQuery.once('value').then(() => {
+        if (appData.listeners.workOrdersRef !== liveQuery) return;
+        initialDone = true;
+        appData._workOrdersLiveLoaded = true;
+        scheduleWorkOrdersUiRefresh();
+    }).catch(() => { initialDone = true; });
 };
 
 window.detachWorkOrdersLive = function() {
@@ -30021,6 +30094,7 @@ window.detachWorkOrdersLive = function() {
         appData.listeners.workOrdersAddQuery.off();
         appData.listeners.workOrdersAddQuery = null;
     }
+    appData._workOrdersLiveLoaded = false;
 };
 
 // --- دالة عرض جدول البلاغات (المصححة والموفرة للبيانات مع التحديث اللحظي) ---
@@ -30168,7 +30242,22 @@ window.closeComponentHistory = function(fromPopState) {
     };
 
     const start = () => {
-        new MutationObserver(schedule).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+        const isModalish = (el) => !!(el && el.nodeType === 1 && ((el.id && /modal/i.test(el.id)) || (el.classList && (el.classList.contains('modal') || el.classList.contains('custom-modal')))));
+        const relevant = (muts) => {
+            for (let i = 0; i < muts.length; i++) {
+                const m = muts[i];
+                if (m.type === 'attributes') { if (isModalish(m.target)) return true; continue; }
+                if (tracked.length && m.removedNodes && m.removedNodes.length) return true;
+                for (let j = 0; j < m.addedNodes.length; j++) {
+                    const n = m.addedNodes[j];
+                    if (n.nodeType !== 1) continue;
+                    if (isModalish(n)) return true;
+                    if (n.querySelector && n.querySelector('[id*="modal" i],.modal,.custom-modal')) return true;
+                }
+            }
+            return false;
+        };
+        new MutationObserver((muts) => { if (relevant(muts)) schedule(); }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
     };
     if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
 })();
@@ -30404,57 +30493,26 @@ function renderFaultReportsTable(forceReload = false) {
         }
     };
 
-    const hasReports = appData.cachedFaultReports && Object.keys(appData.cachedFaultReports).length > 0;
-    const hasWorkOrders = appData.workOrders && Object.keys(appData.workOrders).length > 0;
-    const zoneSatisfied = hasReports && (filterZone === 'all' || appData._faultReportsAllLoaded || appData._faultReportsZoneLoaded === filterZone);
+    // V1.7: مصدر البيانات الوحيد هو الاشتراك اللحظي المقيّد (يُحمّل مرة واحدة ثم يصل الفرق فقط).
+    // التصفية حسب المنطقة تتم محلياً من نفس البيانات (بدون استعلام إضافي لكل منطقة).
+    if (forceReload) {
+        if (typeof window.detachFaultReportsLive === 'function') window.detachFaultReportsLive();
+        if (typeof window.detachWorkOrdersLive === 'function') window.detachWorkOrdersLive();
+        appData.cachedFaultReports = {};
+        appData.workOrders = {};
+        appData._faultReportsAllLoaded = false;
+        appData._workOrdersLiveLoaded = false;
+    }
+    if (typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive();
+    if (typeof window.attachWorkOrdersLive === 'function') window.attachWorkOrdersLive();
 
-    if (!forceReload && zoneSatisfied && hasWorkOrders) {
-        if (typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive(true);
-        renderWithData(appData.cachedFaultReports, appData.workOrders);
+    const hasReportsNow = appData.cachedFaultReports && Object.keys(appData.cachedFaultReports).length > 0;
+    if ((appData._faultReportsAllLoaded && appData._workOrdersLiveLoaded) || hasReportsNow) {
+        renderWithData(appData.cachedFaultReports || {}, appData.workOrders || {});
         return;
     }
-
-    let query = null;
-    if (filterZone !== 'all') {
-        query = db.ref('fault_reports').orderByChild('zone').equalTo(filterZone);
-    } else {
-        query = db.ref('fault_reports').orderByKey().limitToLast(typeof FAULT_REPORTS_LIVE_LIMIT !== 'undefined' ? FAULT_REPORTS_LIVE_LIMIT : 300);
-    }
-    query.once('value', (snap) => {
-        if (!appData.cachedFaultReports || forceReload) appData.cachedFaultReports = {};
-        const fetchedMap = {};
-        const fetchedKeys = [];
-        snap.forEach(child => {
-            const v = child.val();
-            appData.cachedFaultReports[child.key] = v;
-            fetchedMap[child.key] = v;
-            fetchedKeys.push(child.key);
-        });
-        if (filterZone === 'all') appData._faultReportsAllLoaded = true;
-        else appData._faultReportsZoneLoaded = filterZone;
-        if (typeof window.reconcilePendingReportsFromMap === 'function') {
-            const lim = (typeof FAULT_REPORTS_LIVE_LIMIT !== 'undefined') ? FAULT_REPORTS_LIVE_LIMIT : 300;
-            window.reconcilePendingReportsFromMap(fetchedMap, {
-                zoneFilter: filterZone,
-                isCompleteSnapshot: filterZone !== 'all' || fetchedKeys.length < lim,
-                oldestKey: fetchedKeys[0] || ''
-            });
-        }
-        if (forceReload && typeof window.detachFaultReportsLive === 'function') window.detachFaultReportsLive();
-        window.attachFaultReportsLive(true);
-
-        if (!forceReload && hasWorkOrders) {
-            renderWithData(appData.cachedFaultReports, appData.workOrders);
-            return;
-        }
-        db.ref('work_orders').orderByKey().limitToLast(typeof WORK_ORDERS_LIVE_LIMIT !== 'undefined' ? WORK_ORDERS_LIVE_LIMIT : 350).once('value').then(woSnap => {
-            appData.workOrders = woSnap.val() || {};
-            window.attachWorkOrdersLive();
-            renderWithData(appData.cachedFaultReports, appData.workOrders);
-        }).catch(() => {
-            renderWithData(appData.cachedFaultReports, appData.workOrders || {});
-        });
-    });
+    // ما زال التحميل الأولي جارياً: يتم الرسم تلقائياً فور اكتماله من الاشتراك اللحظي
+    tbody.innerHTML = '<tr><td colspan="8" style="text-align:center; padding:20px;">جاري تحميل البلاغات... ⏳</td></tr>';
 }
 // 5. إجراءات الجدول (تأكيد / تحويل)
 window.confirmReport = function(key, isConfirmed) {
@@ -35860,45 +35918,60 @@ function previewAnnouncement() {
 }
 
 // عرض الإعلان
+// عرض الإعلان (V1.7: فك ضغط/تحليل الصورة خارج الـ main thread قبل إظهار الطبقة لمنع التجمّد)
 function showAnnouncement(duration, imageUrl) {
     const overlay = document.getElementById('announcement-overlay');
     const image = document.getElementById('announcement-image');
     const countdown = document.getElementById('announcement-countdown');
-    
-    // تعيين الصورة
-    if (imageUrl) {
-        image.src = imageUrl;
-        image.style.display = 'block';
-    } else {
-        image.style.display = 'none';
-    }
-    
-    // عرض الإعلان
-    overlay.classList.add('show');
-    
-    // بدء العد التنازلي
-    let remainingTime = duration;
-    countdown.textContent = 'سيتم الإغلاق بعد ' + remainingTime + ' ثانية';
-    
-    countdownInterval = setInterval(() => {
-        remainingTime--;
-        if (remainingTime > 0) {
-            countdown.textContent = 'سيتم الإغلاق بعد ' + remainingTime + ' ثانية';
+
+    // تنظيف أي مؤقتات سابقة لتفادي التراكم
+    if (announcementTimer) { clearTimeout(announcementTimer); announcementTimer = null; }
+    if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+
+    const reveal = () => {
+        if (imageUrl) {
+            image.decoding = 'async';
+            image.src = imageUrl;
+            image.style.display = 'block';
         } else {
-            countdown.textContent = 'يمكنك الإغلاق الآن';
+            image.style.display = 'none';
         }
-    }, 1000);
-    
-    // إغلاق تلقائي بعد انتهاء المدة
-    announcementTimer = setTimeout(() => {
-        closeAnnouncement();
-    }, duration * 1000);
+        // إيقاف حركات الخلفية أثناء ظهور الإعلان
+        document.body.classList.add('perf-paused');
+        overlay.classList.add('show');
+
+        let remainingTime = duration;
+        countdown.textContent = 'سيتم الإغلاق بعد ' + remainingTime + ' ثانية';
+        countdownInterval = setInterval(() => {
+            remainingTime--;
+            if (remainingTime > 0) {
+                countdown.textContent = 'سيتم الإغلاق بعد ' + remainingTime + ' ثانية';
+            } else {
+                countdown.textContent = 'يمكنك الإغلاق الآن';
+            }
+        }, 1000);
+        announcementTimer = setTimeout(() => {
+            closeAnnouncement();
+        }, duration * 1000);
+    };
+
+    if (imageUrl && typeof Image === 'function') {
+        const pre = new Image();
+        pre.decoding = 'async';
+        pre.src = imageUrl;
+        const go = () => requestAnimationFrame(reveal);
+        if (typeof pre.decode === 'function') pre.decode().then(go, go);
+        else { pre.onload = go; pre.onerror = go; }
+    } else {
+        reveal();
+    }
 }
 
 // إغلاق الإعلان
 function closeAnnouncement() {
     const overlay = document.getElementById('announcement-overlay');
     overlay.classList.remove('show');
+    document.body.classList.remove('perf-paused');
     
     // إيقاف المؤقتات
     if (announcementTimer) {
@@ -35910,6 +35983,14 @@ function closeAnnouncement() {
         clearInterval(countdownInterval);
         countdownInterval = null;
     }
+}
+
+// تأجيل عرض الإعلان إلى ما بعد رسم الشاشة الرئيسية وانتهاء الأعمال الثقيلة
+function __deferAnnouncement(fn) {
+    setTimeout(() => {
+        if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(fn, { timeout: 3000 });
+        else fn();
+    }, 1500);
 }
 
 // عرض الإعلان تلقائياً بعد تسجيل الدخول (مع كاش IndexedDB لتجنب تنزيل صورة Base64 في كل تسجيل دخول)
@@ -35924,9 +36005,7 @@ function showAnnouncementAfterLogin() {
         const remoteVer = verSnap.val() || null;
         const legacyFresh = !remoteVer && cached && cached.version === 'legacy_v1' && cached.cachedAt && (Date.now() - cached.cachedAt) < 24 * 60 * 60 * 1000;
         if (cached && cached.imageUrl && ((remoteVer && cached.version === remoteVer) || legacyFresh)) {
-            setTimeout(() => {
-                showAnnouncement(cached.duration || 10, cached.imageUrl);
-            }, 1000);
+            __deferAnnouncement(() => showAnnouncement(cached.duration || 10, cached.imageUrl));
             return;
         }
         return db.ref('announcementSettings').once('value').then(snapshot => {
@@ -35937,9 +36016,7 @@ function showAnnouncementAfterLogin() {
                     window.toshkaIDB.set('announcement_cache', toCache);
                 }
                 if (settings.enabled && settings.imageUrl) {
-                    setTimeout(() => {
-                        showAnnouncement(settings.duration, settings.imageUrl);
-                    }, 1000);
+                    __deferAnnouncement(() => showAnnouncement(settings.duration, settings.imageUrl));
                 }
             }
         });
