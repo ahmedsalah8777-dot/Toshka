@@ -9096,49 +9096,75 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
 }
 </style>
 <style id="perf-patch-v17">
-/* ===== V1.7 – تحسين الأداء: إزالة تجمّد بداية تشغيل الشاشات/الإعلان =====
-   السبب: عشرات/مئات العناصر تحرّك box-shadow بشكل لا نهائي (تتطلب إعادة رسم على الـ main thread في كل إطار).
-   الحل: الاعتماد على transform/opacity فقط (تُنفَّذ على الـ GPU compositor) + إيقاف الحركة أثناء ظهور الإعلان. */
+/* ===== V1.7 – تحسين الأداء مع الحفاظ الكامل على شكل الظل والموجة الأصلي =====
+   السبب: مئات أيقونات التنبيه على كروت المحطات تحرّك box-shadow بشكل لا نهائي (إعادة رسم على الـ main thread في كل إطار).
+   الحل: محاكاة نفس شكل الموجة الممتدة والهالة المتوهجة للأيقونات عبر transform/opacity فقط (GPU compositor)،
+   مع الإبقاء على ظل/موجة العطل الخارجية لكارت المحطة كما هي تماماً وإيقاف الحركات الخلفية أثناء ظهور الإعلان. */
 @keyframes pulse-red            { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
 @keyframes pulse-alert-orange   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
 @keyframes pulse-alert-purple   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
 @keyframes pulse-alert-sky      { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
 @keyframes pulse-alert-yellow   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
 @keyframes pulse-alert-hourglass{ 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
-@keyframes pulse-orange         { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
-@keyframes pulse-green          { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
-@keyframes perf-ring            { 0% { transform: scale(.9); opacity: .8; } 100% { transform: scale(1.9); opacity: 0; } }
-@keyframes perf-card-flash      { 0%, 100% { opacity: .15; } 50% { opacity: 1; } }
-
-.missed-update-icon, .pending-approval-badge-glow { position: relative; will-change: transform; }
-.missed-update-icon::after, .pending-approval-badge-glow::after {
-    content: ''; position: absolute; inset: -3px; border-radius: 50%; pointer-events: none;
-    border: 2px solid var(--pulse-color, #e74c3c); opacity: 0;
-    animation: perf-ring 1.8s ease-out infinite; will-change: transform, opacity;
+@keyframes perf-alert-wave {
+    0%   { transform: translate(-50%, -50%) scale(1);    opacity: 0.8; }
+    50%  { transform: translate(-50%, -50%) scale(1.62); opacity: 0; }
+    100% { transform: translate(-50%, -50%) scale(1);    opacity: 0; }
 }
-.alert-glow-orange { --pulse-color: #ff9800; }
-.alert-glow-purple { --pulse-color: #8e44ad; }
-.alert-glow-sky    { --pulse-color: #0284c7; }
-.alert-glow-yellow { --pulse-color: #eab308; }
-.pending-approval-badge-glow { --pulse-color: #ef6c00; }
-
-/* وميض كارت المحطة المعطلة: طبقة شفافة تتغير شفافيتها فقط (بدل box-shadow متحرك) */
-.station-card.fault-active,
-[data-theme="dark"] .station-card.fault-active { animation: none !important; }
-.station-card.fault-active::after {
-    content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
-    box-shadow: inset 0 0 0 2px rgba(192, 57, 43, .75); opacity: .15;
-    animation: perf-card-flash 2s ease-in-out infinite; will-change: opacity;
+@keyframes perf-alert-glow {
+    0%, 100% { transform: translate(-50%, -50%) scale(1);   opacity: 0.25; }
+    50%      { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
 }
-.station-card.fault-active.scada-fault::after { box-shadow: inset 0 0 0 2px rgba(230, 126, 34, .8); }
+
+.station-alerts-bar > .alert-slot { position: relative; isolation: isolate; }
+.station-alerts-bar > .alert-slot:has(> .missed-update-icon)         { --pulse-rgb: 231, 76, 60; }
+.station-alerts-bar > .alert-slot:has(> .alert-glow-orange)          { --pulse-rgb: 255, 152, 0; }
+.station-alerts-bar > .alert-slot:has(> .alert-glow-purple)          { --pulse-rgb: 142, 68, 173; }
+.station-alerts-bar > .alert-slot:has(> .alert-glow-sky)             { --pulse-rgb: 2, 132, 199; }
+.station-alerts-bar > .alert-slot:has(> .alert-glow-yellow)          { --pulse-rgb: 234, 179, 8; }
+.station-alerts-bar > .alert-slot:has(> .pending-approval-badge-glow){ --pulse-rgb: 239, 108, 0; }
+
+.station-alerts-bar > .alert-slot:has(> .missed-update-icon, > .pending-approval-badge-glow)::before {
+    content: ''; position: absolute; top: 50%; left: 50%;
+    width: 22px; height: 22px; border-radius: 50%; pointer-events: none; z-index: 0;
+    background: rgb(var(--pulse-rgb));
+    animation: perf-alert-wave 1.8s ease-in-out infinite;
+}
+.station-alerts-bar > .alert-slot:has(> .missed-update-icon, > .pending-approval-badge-glow)::after {
+    content: ''; position: absolute; top: 50%; left: 50%;
+    width: 22px; height: 22px; border-radius: 50%; pointer-events: none; z-index: 0;
+    box-shadow: 0 0 14px rgba(var(--pulse-rgb), 0.95), 0 0 20px rgba(var(--pulse-rgb), 0.4);
+    animation: perf-alert-glow 1.8s ease-in-out infinite;
+}
+.station-alerts-bar .missed-update-icon,
+.station-alerts-bar .pending-approval-badge-glow {
+    position: relative; z-index: 1;
+    box-shadow: 0 0 6px rgba(var(--pulse-rgb, 231, 76, 60), 0.7), 0 2px 4px rgba(0, 0, 0, 0.2) !important;
+}
+@media (max-width: 768px) {
+    .station-alerts-bar > .alert-slot:has(> .missed-update-icon, > .pending-approval-badge-glow)::before,
+    .station-alerts-bar > .alert-slot:has(> .missed-update-icon, > .pending-approval-badge-glow)::after {
+        width: 19px; height: 19px;
+    }
+}
 
 /* إيقاف كل الحركات الخلفية أثناء عرض الإعلان (يمنع إعادة الرسم المتكرر خلف الطبقة الداكنة) */
 body.perf-paused .station-card,
 body.perf-paused .station-card *,
+body.perf-paused .station-card::before,
 body.perf-paused .station-card::after,
+body.perf-paused .station-card *::before,
 body.perf-paused .station-card *::after,
 body.perf-paused .alarm-btn,
 body.perf-paused .ticker { animation-play-state: paused !important; }
+
+@media (prefers-reduced-motion: reduce) {
+    .station-alerts-bar > .alert-slot::before,
+    .station-alerts-bar > .alert-slot::after {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
+}
 
 /* ظهور أسرع وأخف للإعلان */
 .announcement-overlay { animation: fadeIn .25s ease; }
