@@ -4,6 +4,32 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>(Toshka V1.6)</title>
+    <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://toshka-4db86-default-rtdb.firebaseio.com" crossorigin>
+    <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+    <link rel="preload" href="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js" as="script">
+    <link rel="preload" href="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js" as="script">
+    <script>
+    // كشف مبكر للأجهزة القديمة/الضعيفة لتطبيق تحسينات العرض والاستجابة فوراً قبل أول رسم
+    (function(){
+        try {
+            var ua = navigator.userAgent || '';
+            var isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(ua);
+            var cores = navigator.hardwareConcurrency || 0;
+            var mem = navigator.deviceMemory || 0;
+            var cm = ua.match(/Chrome\/(\d+)/);
+            var chromeVer = cm ? parseInt(cm[1], 10) : 0;
+            var isOldBrowser = (chromeVer > 0 && chromeVer < 105);
+            var isLowSpec = (mem > 0 && mem <= 3) || (cores > 0 && cores <= 4);
+            if ((isMobile && (isLowSpec || isOldBrowser)) || (mem > 0 && mem <= 2)) {
+                document.documentElement.classList.add('low-end-device');
+            }
+            if (isOldBrowser) {
+                document.documentElement.classList.add('legacy-browser');
+            }
+        } catch (_) {}
+    })();
+    </script>
     <script>
     // استقبال رد تسجيل الدخول المباشر لـ OneDrive (PKCE Popup) وإغلاق النافذة فوراً قبل تحميل الصفحة
     (function(){
@@ -559,7 +585,8 @@
             }
             
             /* تكبير الهيدر فقط عندما تكون شاشة الدخول ظاهرة */
-            body:has(#login-screen.active) header {
+            body:has(#login-screen.active) header,
+            body.screen-login header {
                 padding: 12px 0 !important;
             }
             
@@ -5078,14 +5105,14 @@ tr.wo-row-target-highlight td {
     }
 }
 
-/* انتقال سلس وسريع لجميع عناصر الموقع عند التبديل */
-body, .screen, .stat-card, .station-card, .detail-card, header, .modal-content, 
-input, select, textarea, .login-form, .filters-container, .floating-menu,
-.performance-card, .profile-card, .user-data-card, .user-form-card, .section-card, .machine-card {
-    transition: background-color var(--theme-transition), 
-                color var(--theme-transition), 
-                border-color var(--theme-transition), 
-                box-shadow var(--theme-transition);
+/* انتقال سلس وسريع فقط لحظة التبديل اليدوي للسمة (تجنب تعليق مئات الكروت طوال الوقت) */
+html.theme-switching body, html.theme-switching .screen, html.theme-switching .stat-card,
+html.theme-switching .station-card, html.theme-switching .detail-card, html.theme-switching header,
+html.theme-switching .modal-content, html.theme-switching .login-form, html.theme-switching .filters-container,
+html.theme-switching .floating-menu {
+    transition: background-color var(--theme-transition),
+                color var(--theme-transition),
+                border-color var(--theme-transition);
 }
 
 /* ==================== سمة وتنسيقات الوضع الليلي الكاملة (Dark/Night Theme) ==================== */
@@ -8862,7 +8889,9 @@ input, select, textarea, .login-form, .filters-container, .floating-menu,
   html:has(#performance-evaluation-screen.active),
   body:has(#performance-evaluation-screen.active),
   html:has(#performance-completion-screen.active),
-  body:has(#performance-completion-screen.active) {
+  body:has(#performance-completion-screen.active),
+  html.screen-perf-eval,
+  body.screen-perf-eval {
     max-width: 100%;
     overflow-x: clip;
   }
@@ -9048,7 +9077,9 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
 /* V7: two responsive station cards per row, vertical scrolling only. */
 @media (max-width: 768px) {
   html:has(#supervisor-dashboard-screen.active),
-  body:has(#supervisor-dashboard-screen.active) { overflow-x:clip !important; max-width:100%; }
+  body:has(#supervisor-dashboard-screen.active),
+  html.screen-sup-dash,
+  body.screen-sup-dash { overflow-x:clip !important; max-width:100%; }
   #supervisor-dashboard-screen,
   #supervisor-dashboard-screen .performance-card,
   #supervisor-stations-summary { min-width:0 !important; max-width:100% !important; }
@@ -9095,60 +9126,123 @@ html[data-theme="dark"] #serki-view-screen :is(.user-data-card,.serki-view-zone-
   }
 }
 </style>
-<style id="perf-patch-v17">
-/* ===== V1.7 – تحسين الأداء مع الحفاظ الكامل على شكل الظل والموجة الأصلي =====
-   السبب: مئات أيقونات التنبيه على كروت المحطات تحرّك box-shadow بشكل لا نهائي (إعادة رسم على الـ main thread في كل إطار).
-   الحل: محاكاة نفس شكل الموجة الممتدة والهالة المتوهجة للأيقونات عبر transform/opacity فقط (GPU compositor)،
-   مع الإبقاء على ظل/موجة العطل الخارجية لكارت المحطة كما هي تماماً وإيقاف الحركات الخلفية أثناء ظهور الإعلان. */
-@keyframes pulse-red            { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
-@keyframes pulse-alert-orange   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
-@keyframes pulse-alert-purple   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
-@keyframes pulse-alert-sky      { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
-@keyframes pulse-alert-yellow   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
-@keyframes pulse-alert-hourglass{ 0%, 100% { transform: scale(1); } 50% { transform: scale(1.1); } }
+<style id="perf-patch-v18">
+/* ===== V1.8 – تحسين شامل لسرعة التحميل والاستجابة على الهواتف القديمة مع الحفاظ الكامل على شكل العرض ===== */
+
+/* 1. استجابة لمس فورية بدون تأخير النقر على الهواتف القديمة */
+button, a, .btn, .nav-tab, .menu-item, .station-card, .alarm-btn, .profile-btn, .theme-btn,
+.icon-btn, .custom-modal .close-modal, select, input, label {
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+
+/* 2. عزل تخطيط وإعادة رسم الكروت والصفوف لتجنب إعادة حساب الصفحة بالكامل عند تحديث محطة واحدة */
+.station-card, .zone-separator, .stat-card, .detail-card, .att-card, .cons-station-card {
+    contain: layout style;
+}
+.station-card {
+    transition: transform 0.1s ease-out !important;
+}
+@supports (content-visibility: auto) {
+    .station-card, .att-card, .cons-station-card {
+        content-visibility: auto;
+        contain-intrinsic-size: 145px;
+        contain-intrinsic-size: auto 145px;
+    }
+}
+
+/* 3. انتقال سريع وخفيف بين الشاشات بدون تحريك كامل الصفحة بالـ transform */
+.screen.active {
+    animation: perfScreenFade 0.12s ease-out !important;
+}
+.nav-tab.active {
+    animation: none !important;
+}
+@keyframes perfScreenFade {
+    from { opacity: 0.7; }
+    to { opacity: 1; }
+}
+
+/* 4. تحويل حركات الأيقونات وكارت العطل إلى طبقة GPU خفيفة واحدة (بدون إعادة رسم box-shadow أو :has على مئات العناصر) */
+@keyframes pulse-red            { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes pulse-alert-orange   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes pulse-alert-purple   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes pulse-alert-sky      { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes pulse-alert-yellow   { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
+@keyframes pulse-alert-hourglass{ 0%, 100% { transform: scale(1); } 50% { transform: scale(1.08); } }
 @keyframes perf-alert-wave {
-    0%   { transform: translate(-50%, -50%) scale(1);    opacity: 0.8; }
-    50%  { transform: translate(-50%, -50%) scale(1.62); opacity: 0; }
+    0%   { transform: translate(-50%, -50%) scale(1);    opacity: 0.7; }
+    55%  { transform: translate(-50%, -50%) scale(1.55); opacity: 0; }
     100% { transform: translate(-50%, -50%) scale(1);    opacity: 0; }
 }
-@keyframes perf-alert-glow {
-    0%, 100% { transform: translate(-50%, -50%) scale(1);   opacity: 0.25; }
-    50%      { transform: translate(-50%, -50%) scale(1.1); opacity: 1; }
+@keyframes perf-card-fault-pulse {
+    0%, 100% { opacity: 0.15; }
+    50%      { opacity: 0.9; }
 }
 
-.station-alerts-bar > .alert-slot { position: relative; isolation: isolate; }
-.station-alerts-bar > .alert-slot:has(> .missed-update-icon)         { --pulse-rgb: 231, 76, 60; }
-.station-alerts-bar > .alert-slot:has(> .alert-glow-orange)          { --pulse-rgb: 255, 152, 0; }
-.station-alerts-bar > .alert-slot:has(> .alert-glow-purple)          { --pulse-rgb: 142, 68, 173; }
-.station-alerts-bar > .alert-slot:has(> .alert-glow-sky)             { --pulse-rgb: 2, 132, 199; }
-.station-alerts-bar > .alert-slot:has(> .alert-glow-yellow)          { --pulse-rgb: 234, 179, 8; }
-.station-alerts-bar > .alert-slot:has(> .pending-approval-badge-glow){ --pulse-rgb: 239, 108, 0; }
-
-.station-alerts-bar > .alert-slot:has(> .missed-update-icon, > .pending-approval-badge-glow)::before {
-    content: ''; position: absolute; top: 50%; left: 50%;
-    width: 22px; height: 22px; border-radius: 50%; pointer-events: none; z-index: 0;
-    background: rgb(var(--pulse-rgb));
-    animation: perf-alert-wave 1.8s ease-in-out infinite;
+/* استبدال إعادة رسم box-shadow في card-flash بطبقة opacity على الـ GPU بنفس الشكل المرئي */
+.station-card.fault-active,
+[data-theme="dark"] .station-card.fault-active {
+    animation: none !important;
 }
-.station-alerts-bar > .alert-slot:has(> .missed-update-icon, > .pending-approval-badge-glow)::after {
-    content: ''; position: absolute; top: 50%; left: 50%;
-    width: 22px; height: 22px; border-radius: 50%; pointer-events: none; z-index: 0;
-    box-shadow: 0 0 14px rgba(var(--pulse-rgb), 0.95), 0 0 20px rgba(var(--pulse-rgb), 0.4);
-    animation: perf-alert-glow 1.8s ease-in-out infinite;
+.station-card.fault-active::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    box-shadow: inset 0 0 0 2px rgba(192, 57, 43, 0.7), inset 0 0 10px rgba(192, 57, 43, 0.25);
+    animation: perf-card-fault-pulse 2s ease-in-out infinite;
+}
+.station-card.fault-active.scada-fault::after {
+    box-shadow: inset 0 0 0 2px rgba(230, 126, 34, 0.75), inset 0 0 10px rgba(230, 126, 34, 0.25);
+}
+
+/* زر الجرس: حركة اهتزاز GPU فقط بدون إعادة رسم text-shadow كل إطار */
+.alarm-btn.flashing {
+    animation: bell-shake 1.2s infinite cubic-bezier(.36,.07,.19,.97) both !important;
+    text-shadow: 0 0 10px rgba(255, 60, 60, 0.9);
+}
+
+/* تنبيهات الكارت: كلاسات مباشرة (تعمل على أقدم المتصفحات بدون :has) + طبقة موجة GPU واحدة فقط */
+.station-alerts-bar > .alert-slot { position: relative; }
+.station-alerts-bar > .alert-slot.slot-pulse-red       { --pulse-rgb: 231, 76, 60; }
+.station-alerts-bar > .alert-slot.slot-pulse-orange    { --pulse-rgb: 255, 152, 0; }
+.station-alerts-bar > .alert-slot.slot-pulse-purple    { --pulse-rgb: 142, 68, 173; }
+.station-alerts-bar > .alert-slot.slot-pulse-sky       { --pulse-rgb: 2, 132, 199; }
+.station-alerts-bar > .alert-slot.slot-pulse-yellow    { --pulse-rgb: 234, 179, 8; }
+.station-alerts-bar > .alert-slot.slot-pulse-hourglass { --pulse-rgb: 239, 108, 0; }
+
+.station-alerts-bar > .alert-slot.slot-has-alert::before {
+    content: '';
+    position: absolute;
+    top: 50%; left: 50%;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    pointer-events: none;
+    z-index: 0;
+    background: rgba(var(--pulse-rgb, 231, 76, 60), 0.75);
+    animation: perf-alert-wave 1.9s ease-in-out infinite;
 }
 .station-alerts-bar .missed-update-icon,
 .station-alerts-bar .pending-approval-badge-glow {
-    position: relative; z-index: 1;
-    box-shadow: 0 0 6px rgba(var(--pulse-rgb, 231, 76, 60), 0.7), 0 2px 4px rgba(0, 0, 0, 0.2) !important;
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 0 6px rgba(var(--pulse-rgb, 231, 76, 60), 0.75), 0 1px 3px rgba(0, 0, 0, 0.2) !important;
 }
 @media (max-width: 768px) {
-    .station-alerts-bar > .alert-slot:has(> .missed-update-icon, > .pending-approval-badge-glow)::before,
-    .station-alerts-bar > .alert-slot:has(> .missed-update-icon, > .pending-approval-badge-glow)::after {
+    .station-alerts-bar > .alert-slot.slot-has-alert::before {
         width: 19px; height: 19px;
     }
 }
 
-/* إيقاف كل الحركات الخلفية أثناء عرض الإعلان (يمنع إعادة الرسم المتكرر خلف الطبقة الداكنة) */
+/* 5. إيقاف حركات الكروت خارج مجال الرؤية (يُشغّل فقط الكروت الظاهرة على الشاشة) وأثناء الإعلان */
+.station-card.perf-offscreen,
+.station-card.perf-offscreen *,
+.station-card.perf-offscreen::before,
+.station-card.perf-offscreen::after,
+.station-card.perf-offscreen *::before,
+.station-card.perf-offscreen *::after,
 body.perf-paused .station-card,
 body.perf-paused .station-card *,
 body.perf-paused .station-card::before,
@@ -9158,17 +9252,57 @@ body.perf-paused .station-card *::after,
 body.perf-paused .alarm-btn,
 body.perf-paused .ticker { animation-play-state: paused !important; }
 
+/* 6. تحسين إضافي للهواتف القديمة/ضعيفة العتاد (نفس العرض والألوان بالكامل بأخف حمل رسومي) */
+html.low-end-device .screen.active {
+    animation: none !important;
+}
+html.low-end-device .custom-modal,
+html.low-end-device .serki-modal-overlay,
+html.low-end-device #comp-history-modal,
+html.low-end-device .sup-pdf-modal-overlay,
+html.low-end-device .announcement-overlay {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+html.low-end-device .station-card {
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08) !important;
+}
+html.low-end-device .station-alerts-bar > .alert-slot.slot-has-alert::before {
+    animation-duration: 2.5s;
+}
+html.low-end-device .station-alerts-bar .missed-update-icon,
+html.low-end-device .station-alerts-bar .pending-approval-badge-glow {
+    animation: none !important;
+}
+
+/* توافق بطاقات الأقسام والطلب العاجل على المتصفحات القديمة التي لا تدعم :has() */
+.dept-card.is-checked { border-color: #2563eb; background: #f5f9ff; }
+.dept-card.is-checked .dept-check-indicator { background: #2563eb; border-color: #2563eb; }
+.dept-card[data-dept="ميكانيكا"].is-checked { border-color: #ea580c; background: #fffaf5; }
+.dept-card[data-dept="ميكانيكا"].is-checked .dept-check-indicator { background: #ea580c; border-color: #ea580c; }
+.dept-card[data-dept="كهرباء"].is-checked { border-color: #d97706; background: #fffdf5; }
+.dept-card[data-dept="كهرباء"].is-checked .dept-check-indicator { background: #d97706; border-color: #d97706; }
+.dept-card[data-dept="I&C"].is-checked { border-color: #9333ea; background: #fbf7ff; }
+.dept-card[data-dept="I&C"].is-checked .dept-check-indicator { background: #9333ea; border-color: #9333ea; }
+.dept-card[data-dept="تكييف"].is-checked { border-color: #0d9488; background: #f5fdfb; }
+.dept-card[data-dept="تكييف"].is-checked .dept-check-indicator { background: #0d9488; border-color: #0d9488; }
+.dept-card[data-dept="تجهيزات"].is-checked { border-color: #475569; background: #f8fafc; }
+.dept-card[data-dept="تجهيزات"].is-checked .dept-check-indicator { background: #475569; border-color: #475569; }
+.urgent-order-card.is-checked .urgent-title { color: #dc2626; }
+.urgent-order-card.is-checked .urgent-switch { background: #dc2626; }
+.urgent-order-card.is-checked .urgent-switch-thumb { right: 22px; }
+
 @media (prefers-reduced-motion: reduce) {
     .station-alerts-bar > .alert-slot::before,
-    .station-alerts-bar > .alert-slot::after {
+    .station-card.fault-active::after {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
     }
 }
 
 /* ظهور أسرع وأخف للإعلان */
-.announcement-overlay { animation: fadeIn .25s ease; }
-.announcement-content { animation: slideDown .3s ease; will-change: transform, opacity; }
+.announcement-overlay { animation: fadeIn .2s ease; }
+.announcement-content { animation: slideDown .25s ease; }
 .announcement-image { content-visibility: auto; }
 </style>
 </head>
@@ -12719,21 +12853,37 @@ document.querySelectorAll('.menu-item').forEach(item => {
             return String(str).trim().split(/\s+/)[0] || '';
         }
 
+        var __dateParseCache = new Map();
+        function parseCustomDateMs(str) {
+            if (!str) return NaN;
+            var key = String(str);
+            var cached = __dateParseCache.get(key);
+            if (cached !== undefined) return cached;
+            var norm = toEnglishDigits(key);
+            var parts = norm.split(/\s+/);
+            var dateParts = parts[0].split('/');
+            var timeParts = (parts[1] ? parts[1] : '00:00:00').split(':');
+            if (dateParts.length < 3 || timeParts.length < 2) {
+                if (__dateParseCache.size > 2500) __dateParseCache.clear();
+                __dateParseCache.set(key, NaN);
+                return NaN;
+            }
+            var year = parseInt(dateParts[2], 10);
+            var month = parseInt(dateParts[1], 10) - 1;
+            var day = parseInt(dateParts[0], 10);
+            var hour = parseInt(timeParts[0], 10) || 0;
+            var min = parseInt(timeParts[1], 10) || 0;
+            var sec = timeParts[2] ? (parseInt(timeParts[2], 10) || 0) : 0;
+            var ms = (isNaN(year) || isNaN(month) || isNaN(day))
+                ? NaN
+                : new Date(year, month, day, hour, min, sec).getTime();
+            if (__dateParseCache.size > 2500) __dateParseCache.clear();
+            __dateParseCache.set(key, ms);
+            return ms;
+        }
         function parseCustomDate(str) {
-            if(!str) return null;
-            str = toEnglishDigits(str);
-            const parts = str.split(/\s+/);
-            const dateParts = parts[0].split('/');
-            const timeParts = (parts[1] ? parts[1] : '00:00:00').split(':');
-            if(dateParts.length < 3 || timeParts.length < 2) return null;
-            const year = parseInt(dateParts[2]);
-            const month = parseInt(dateParts[1]) - 1;
-            const day = parseInt(dateParts[0]);
-            const hour = parseInt(timeParts[0]);
-            const min = parseInt(timeParts[1]);
-            const sec = timeParts[2] ? parseInt(timeParts[2]) : 0;
-            if (isNaN(year) || isNaN(month) || isNaN(day)) return null;
-            return new Date(year, month, day, hour, min, sec);
+            var ms = parseCustomDateMs(str);
+            return isNaN(ms) ? null : new Date(ms);
         }
         const CACHE_TTL = {
             stations: 15 * 60 * 1000,
@@ -12865,17 +13015,109 @@ document.querySelectorAll('.menu-item').forEach(item => {
                 try { localStorage.removeItem(key); localStorage.removeItem(tsKey); } catch (e2) {}
             }
         }
+        var __idbStationsMem = null;
+        var __idbStationsLoaded = false;
+        var __idbStationsPromise = null;
+        var __idbFaultsMem = null;
+        var __idbFaultsLoaded = false;
+        var __idbFaultsPromise = null;
+        function preloadStationsCacheFromIDB() {
+            if (__idbStationsPromise) return __idbStationsPromise;
+            if (!window.toshkaIDB || typeof indexedDB === 'undefined') {
+                __idbStationsLoaded = true;
+                return Promise.resolve(null);
+            }
+            __idbStationsPromise = window.toshkaIDB.get('toshka_stations_cache').then(function(val) {
+                if (val && typeof val === 'object' && Object.keys(val).length > 0) {
+                    __idbStationsMem = val;
+                    if (!appData.stations || Object.keys(appData.stations).length === 0) {
+                        appData.stations = val;
+                    }
+                }
+                __idbStationsLoaded = true;
+                return __idbStationsMem;
+            }).catch(function() {
+                __idbStationsLoaded = true;
+                return null;
+            });
+            return __idbStationsPromise;
+        }
+        function preloadFaultsCacheFromIDB() {
+            if (__idbFaultsPromise) return __idbFaultsPromise;
+            if (!window.toshkaIDB || typeof indexedDB === 'undefined') {
+                __idbFaultsLoaded = true;
+                return Promise.resolve(null);
+            }
+            __idbFaultsPromise = window.toshkaIDB.get('toshka_faults_log_cache').then(function(val) {
+                if (Array.isArray(val) && val.length > 0) {
+                    __idbFaultsMem = val;
+                }
+                __idbFaultsLoaded = true;
+                return __idbFaultsMem;
+            }).catch(function() {
+                __idbFaultsLoaded = true;
+                return null;
+            });
+            return __idbFaultsPromise;
+        }
+        // تسخين كاش المحطات غير المتزامن من IndexedDB في الخلفية فوراً أثناء شاشة الدخول
+        setTimeout(preloadStationsCacheFromIDB, 0);
+
         function setStationsCache(data) {
-            setCache('toshka_stations_cache', 'toshka_stations_cache_ts', data || {});
+            var payload = data || {};
+            __idbStationsMem = payload;
+            __idbStationsLoaded = true;
+            try { localStorage.setItem('toshka_stations_cache_ts', String(Date.now())); } catch (_) {}
+            if (window.toshkaIDB && typeof indexedDB !== 'undefined') {
+                window.toshkaIDB.set('toshka_stations_cache', payload).then(function(ok) {
+                    if (ok) { try { localStorage.removeItem('toshka_stations_cache'); } catch (_) {} }
+                }).catch(function() {});
+                return;
+            }
+            setCache('toshka_stations_cache', 'toshka_stations_cache_ts', payload);
         }
         function readStationsCacheLazy() {
-            // V1.7: لا نُحلّل JSON الضخم (كاش المحطات) إذا كانت المحطات محمّلة في الذاكرة بالفعل (كان يسبب تجمّد عند فتح كل شاشة)
+            var ts = parseInt(localStorage.getItem('toshka_stations_cache_ts') || '0', 10) || 0;
+            // V1.8: عدم تحليل JSON الضخم على الـ main thread؛ القراءة من الذاكرة أو IndexedDB غير المتزامن
             var hasMem = appData && appData.stations && Object.keys(appData.stations).length > 0;
-            if (hasMem) return { data: null, ts: parseInt(localStorage.getItem('toshka_stations_cache_ts') || '0', 10) || 0 };
-            return readCache('toshka_stations_cache', 'toshka_stations_cache_ts');
+            if (hasMem) return { data: null, ts: ts };
+            if (__idbStationsMem && Object.keys(__idbStationsMem).length > 0) {
+                return { data: __idbStationsMem, ts: ts };
+            }
+            // ترحيل تلقائي لمرة واحدة من كاش localStorage القديم (إن وجد) إلى IndexedDB لتسريع التطبيق
+            var legacyRaw = null;
+            try { legacyRaw = localStorage.getItem('toshka_stations_cache'); } catch (_) {}
+            if (legacyRaw) {
+                try {
+                    var parsed = JSON.parse(legacyRaw);
+                    if (parsed && typeof parsed === 'object') {
+                        __idbStationsMem = parsed;
+                        __idbStationsLoaded = true;
+                        if (window.toshkaIDB && typeof indexedDB !== 'undefined') {
+                            window.toshkaIDB.set('toshka_stations_cache', parsed).then(function(ok) {
+                                if (ok) { try { localStorage.removeItem('toshka_stations_cache'); } catch (_) {} }
+                            }).catch(function() {});
+                        }
+                        return { data: parsed, ts: ts };
+                    }
+                } catch (_) {
+                    try { localStorage.removeItem('toshka_stations_cache'); } catch (_e) {}
+                }
+            }
+            return { data: null, ts: ts };
         }
         function setFaultsLogCache(data) {
-            setCache('toshka_faults_log_cache', 'toshka_faults_log_cache_ts', data || []);
+            var payload = Array.isArray(data) ? data : [];
+            __idbFaultsMem = payload;
+            __idbFaultsLoaded = true;
+            try { localStorage.setItem('toshka_faults_log_cache_ts', String(Date.now())); } catch (_) {}
+            if (window.toshkaIDB && typeof indexedDB !== 'undefined') {
+                window.toshkaIDB.set('toshka_faults_log_cache', payload).then(function(ok) {
+                    if (ok) { try { localStorage.removeItem('toshka_faults_log_cache'); } catch (_) {} }
+                }).catch(function() {});
+                return;
+            }
+            setCache('toshka_faults_log_cache', 'toshka_faults_log_cache_ts', payload);
         }
         function getStoredFirebaseUpdate() {
             return localStorage.getItem('toshka_last_firebase_update') || '';
@@ -12967,9 +13209,9 @@ window.addEventListener('online', () => {
 });
 window.addEventListener('offline', updateNetworkStatus);
 
-// 3. الفحص الدوري (الحل السحري): يفحص كل 5 ثواني
-// إذا كانت العلامة برتقالية (ضعيفة) والنت موجود، يقوم بالمزامنة وتحويلها للأخضر
+// 3. الفحص الدوري (الحل السحري): يفحص كل 5 ثواني (ويتوقف تلقائياً في الخلفية لتوفير البطارية والمعالج)
 setInterval(() => {
+    if (document.hidden) return;
     // زيادة العداد إذا كان المتصفح متصل ولكن الفايربيز مفصول
     if (navigator.onLine && !isFirebaseConnected) {
         connectionRetries++;
@@ -13001,48 +13243,49 @@ function tryRecoverConnection() {
     }
 }
 
+let __lastNetUiSig = '';
+let __lastNetStorageVal = '';
 function updateNetworkStatus() {
     const indicator = document.getElementById('network-status-indicator');
     const icon = document.getElementById('net-icon');
     const text = document.getElementById('net-text');
     const loginBtn = document.getElementById('login-btn');
+    const isLoadingBtn = !!(loginBtn && loginBtn.classList.contains('is-loading'));
+    const hasUsers = !!(appData.users && Object.keys(appData.users).length > 0);
+    const st = (!navigator.onLine || (navigator.onLine && !isFirebaseConnected && connectionRetries > MAX_RETRIES_BEFORE_OFFLINE)) ? 'offline' : (isFirebaseConnected ? 'online' : 'weak');
+    const netSig = [navigator.onLine ? 1 : 0, isFirebaseConnected ? 1 : 0, st, hasUsers ? 1 : 0, isLoadingBtn ? 1 : 0].join('|');
+    if (netSig === __lastNetUiSig) return;
+    __lastNetUiSig = netSig;
     
     // 1. الأولوية الأولى: حالة المتصفح (Browser Status)
     if (!navigator.onLine) {
         // المتصفح يقر أنه غير متصل (تم فصل الكابل أو الواي فاي)
-        indicator.className = 'network-status net-offline';
-        icon.textContent = '🔴';
-        text.textContent = 'غير متصل';
-        if (indicator) indicator.title = 'لا يوجد اتصال بالإنترنت (Offline)';
+        if (indicator) { indicator.className = 'network-status net-offline'; indicator.title = 'لا يوجد اتصال بالإنترنت (Offline)'; }
+        if (icon) icon.textContent = '🔴';
+        if (text) text.textContent = 'غير متصل';
     } 
     // 2. الأولوية الثانية: حالة الاتصال بالسيرفر (Firebase)
     else if (isFirebaseConnected) {
         // المتصفح متصل + السيرفر متصل
-        indicator.className = 'network-status net-online';
-        icon.textContent = '🟢';
-        text.textContent = 'متصل';
-        if (indicator) indicator.title = 'متصل بالسيرفر بنجاح';
+        if (indicator) { indicator.className = 'network-status net-online'; indicator.title = 'متصل بالسيرفر بنجاح'; }
+        if (icon) icon.textContent = '🟢';
+        if (text) text.textContent = 'متصل';
     } 
     else {
         // المتصفح متصل (نظرياً) لكن السيرفر مفصول (جاري الاتصال أو نت ضعيف)
-        
-        // التحقق من مهلة المحاولة (إذا تجاوزنا الحد المسموح، نعتبره غير متصل)
         if (connectionRetries > MAX_RETRIES_BEFORE_OFFLINE) {
-            indicator.className = 'network-status net-offline';
-            icon.textContent = '🔴';
-            text.textContent = 'غير متصل';
-            if (indicator) indicator.title = 'فشل الاتصال بالسيرفر بعد عدة محاولات (Internet available but no connection)';
+            if (indicator) { indicator.className = 'network-status net-offline'; indicator.title = 'فشل الاتصال بالسيرفر بعد عدة محاولات (Internet available but no connection)'; }
+            if (icon) icon.textContent = '🔴';
+            if (text) text.textContent = 'غير متصل';
         } else {
-            indicator.className = 'network-status net-weak';
-            icon.textContent = '🟠';
-            text.textContent = 'جاري الاتصال';
-            if (indicator) indicator.title = 'يوجد إنترنت لكن جاري الاتصال بالسيرفر...';
+            if (indicator) { indicator.className = 'network-status net-weak'; indicator.title = 'يوجد إنترنت لكن جاري الاتصال بالسيرفر...'; }
+            if (icon) icon.textContent = '🟠';
+            if (text) text.textContent = 'جاري الاتصال';
         }
     }
 
     // منطق زر الدخول
-    if(loginBtn && !loginBtn.classList.contains('is-loading')) {
-        const hasUsers = appData.users && Object.keys(appData.users).length > 0;
+    if (loginBtn && !isLoadingBtn) {
         if (navigator.onLine || hasUsers) {
             loginBtn.disabled = false;
             loginBtn.style.cursor = 'pointer';
@@ -13069,11 +13312,11 @@ function updateNetworkStatus() {
         }
     }
 
-    // حفظ آخر حالة شبكة محلياً
-    try {
-        var st = (!navigator.onLine || (navigator.onLine && !isFirebaseConnected && connectionRetries > MAX_RETRIES_BEFORE_OFFLINE)) ? 'offline' : (isFirebaseConnected ? 'online' : 'weak');
-        localStorage.setItem('toshka_network_status', st);
-    } catch (_) {}
+    // حفظ آخر حالة شبكة محلياً عند تغيّرها فقط
+    if (st !== __lastNetStorageVal) {
+        __lastNetStorageVal = st;
+        try { localStorage.setItem('toshka_network_status', st); } catch (_) {}
+    }
 }
 // --- بيانات الطوارئ الافتراضية ---
 const defaultEmergencyData = {
@@ -14191,6 +14434,13 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
         function loadStations(cb, options) {
             var opts = options || {};
             var forceReload = !!opts.forceReload;
+            var hasMemStations = appData.stations && Object.keys(appData.stations).length > 0;
+            if (!hasMemStations && !__idbStationsLoaded && typeof preloadStationsCacheFromIDB === 'function') {
+                preloadStationsCacheFromIDB().then(function() {
+                    loadStations(cb, options);
+                });
+                return;
+            }
             var cacheObj = readStationsCacheLazy();
             if (cacheObj.data && (!appData.stations || Object.keys(appData.stations).length === 0)) {
                 appData.stations = cacheObj.data;
@@ -14389,11 +14639,26 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 if (cb) cb();
                 return;
             }
-            var cacheObj = readCache('toshka_faults_log_cache', 'toshka_faults_log_cache_ts');
-            var cacheFresh = isCacheFresh(cacheObj.ts, CACHE_TTL.faultsLog);
             var hasFaults = appData.faultsLog && appData.faultsLog.length > 0;
-            if (cacheObj.data && !hasFaults) {
-                appData.faultsLog = cacheObj.data;
+            if (!hasFaults && !__idbFaultsLoaded && typeof preloadFaultsCacheFromIDB === 'function') {
+                preloadFaultsCacheFromIDB().then(function() {
+                    loadFaultsLog(cb, options);
+                });
+                return;
+            }
+            var cacheTs = parseInt(localStorage.getItem('toshka_faults_log_cache_ts') || '0', 10) || 0;
+            var cacheData = __idbFaultsMem;
+            if (!cacheData && !hasFaults) {
+                var legacyFaults = readCache('toshka_faults_log_cache', 'toshka_faults_log_cache_ts');
+                if (legacyFaults.data) {
+                    cacheData = legacyFaults.data;
+                    cacheTs = legacyFaults.ts || cacheTs;
+                    setFaultsLogCache(cacheData);
+                }
+            }
+            var cacheFresh = isCacheFresh(cacheTs, CACHE_TTL.faultsLog);
+            if (cacheData && !hasFaults) {
+                appData.faultsLog = cacheData;
                 hasFaults = true;
             }
             if (!forceReload && hasFaults && (cacheFresh || !navigator.onLine)) {
@@ -14555,21 +14820,33 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 setLastUpdateLabel(getStoredFirebaseUpdate());
             }
             
-            // تحسين أداء الأجهزة الضعيفة: دمج تحديثات العرض الواردة في إطار رسم واحد.
+            // تحسين أداء الأجهزة الضعيفة: دمج التحديثات في إطار رسم واحد وتحديث الكارت المتغير فقط بدلاً من إعادة بناء 282 كارت.
             // لا يتم تأخير تحديث بيانات الذاكرة أو Firebase؛ الدمج يخص رسم الواجهة فقط.
             var stationRenderQueued = false;
             var stationCacheTimer = null;
+            var pendingChangedKeys = new Set();
             var lastUpdatedStationKey = null;
             function scheduleStationRender(changedKey) {
-                if (changedKey) lastUpdatedStationKey = changedKey;
+                if (changedKey) {
+                    lastUpdatedStationKey = changedKey;
+                    pendingChangedKeys.add(changedKey);
+                }
                 if (stationRenderQueued) return;
                 stationRenderQueued = true;
                 requestAnimationFrame(function() {
                     stationRenderQueued = false;
+                    var keysBatch = Array.from(pendingChangedKeys);
+                    pendingChangedKeys.clear();
                     var stationsScreen = document.getElementById('stations-screen');
                     if (stationsScreen && stationsScreen.classList.contains('active')) {
-                        var at = document.querySelector('.nav-tab.active');
-                        renderStations(at ? at.dataset.zone : 'all');
+                        if (keysBatch.length > 0 && typeof window.patchStationCards === 'function') {
+                            window.patchStationCards(keysBatch);
+                        } else {
+                            var at = document.querySelector('.nav-tab.active');
+                            renderStations(at ? at.dataset.zone : 'all');
+                        }
+                    } else if (typeof window.updateStationsHeaderAndTicker === 'function') {
+                        window.updateStationsHeaderAndTicker(appData.currentZone || 'all');
                     }
                     var faultsScreen = document.getElementById('faults-log-screen');
                     if (faultsScreen && faultsScreen.classList.contains('active') && typeof renderFaultsLog === 'function') {
@@ -14585,8 +14862,10 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 if (stationCacheTimer !== null) clearTimeout(stationCacheTimer);
                 stationCacheTimer = setTimeout(function() {
                     stationCacheTimer = null;
-                    var persist = function() { setStationsCache(appData.stations); }; if (window.requestIdleCallback) window.requestIdleCallback(persist, { timeout: 4000 }); else persist();
-                }, 1500);
+                    var persist = function() { setStationsCache(appData.stations); };
+                    if (window.requestIdleCallback) window.requestIdleCallback(persist, { timeout: 6000 });
+                    else persist();
+                }, 8000);
             }
             if (!window.__stCachePagehide) { window.__stCachePagehide = true; window.addEventListener('pagehide', function() { try { if (appData.listeners && appData.listeners.flushStationCache) appData.listeners.flushStationCache(); } catch (e) {} }); }
             appData.listeners.flushStationCache = function() {
@@ -14596,7 +14875,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                     setStationsCache(appData.stations);
                 }
             };
-            // استخدام child_changed مع تحديث فوري للذاكرة، ورسم مجمّع سريع.
+            // استخدام child_changed مع تحديث فوري للذاكرة، ورسم موضعي فوري للكارت المتغير فقط.
             ref.on('child_changed', function(snap) {
                 var stationData = snap.val();
                 // إصلاح: استخدام snap.key بدلاً من stationData.name لضمان دقة المفتاح
@@ -14649,13 +14928,31 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             return name;
         }
         let __pendingAlertRaf = 0;
-        function __rerenderStationsForPendingAlert() {
+        let __pendingAlertKeys = new Set();
+        let __pendingAlertForceFull = false;
+        function __rerenderStationsForPendingAlert(keysOrKey) {
+            if (Array.isArray(keysOrKey)) {
+                keysOrKey.forEach(k => { if (k) __pendingAlertKeys.add(k); });
+            } else if (typeof keysOrKey === 'string' && keysOrKey) {
+                __pendingAlertKeys.add(keysOrKey);
+            } else {
+                __pendingAlertForceFull = true;
+            }
             if (__pendingAlertRaf) return;
             __pendingAlertRaf = requestAnimationFrame(function() { __pendingAlertRaf = 0; __rerenderStationsForPendingAlertNow(); });
         }
         function __rerenderStationsForPendingAlertNow() {
+            const keys = Array.from(__pendingAlertKeys);
+            const forceFull = __pendingAlertForceFull;
+            __pendingAlertKeys.clear();
+            __pendingAlertForceFull = false;
             const stationsScreen = document.getElementById('stations-screen');
-            if (stationsScreen && stationsScreen.classList.contains('active') && typeof renderStations === 'function') {
+            if (!stationsScreen || !stationsScreen.classList.contains('active')) return;
+            if (!forceFull && keys.length > 0 && typeof window.patchStationCards === 'function') {
+                window.patchStationCards(keys);
+                return;
+            }
+            if (typeof renderStations === 'function') {
                 const at = document.querySelector('.nav-tab.active');
                 renderStations(at ? at.dataset.zone : 'all');
             }
@@ -14716,7 +15013,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                     (normalizedState ? flagRef.set(normalizedState) : flagRef.remove()).catch(() => {});
                 }
             }
-            __rerenderStationsForPendingAlert();
+            __rerenderStationsForPendingAlert(stKey);
         };
         window.reconcilePendingReportsFromMap = function(reportsMap, opts) {
             const o = opts || {};
@@ -14744,7 +15041,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 ...Object.keys(seenByStation),
                 ...Object.keys(pendingByStation)
             ]);
-            let changedAny = false;
+            const changedKeys = [];
             allStationKeys.forEach(stKey => {
                 const stObj = appData.stations && appData.stations[stKey];
                 if (zoneFilter !== 'all' && stObj && stObj.zone !== zoneFilter) return;
@@ -14780,7 +15077,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                     else delete stObj.pendingReports;
                 }
                 if (prevSig !== nextSig) {
-                    changedAny = true;
+                    changedKeys.push(stKey);
                     // مزامنة الفارق فقط مع Firebase لتصحيح البلاغات السابقة دون ضغط على الشبكة
                     if (stObj && typeof db !== 'undefined' && db && typeof db.ref === 'function') {
                         Object.keys(next).forEach(k => {
@@ -14792,7 +15089,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                     }
                 }
             });
-            if (changedAny) __rerenderStationsForPendingAlert();
+            if (changedKeys.length > 0) __rerenderStationsForPendingAlert(changedKeys);
         };
         window.syncPendingFaultReportsFromServer = function(force = false) {
             if (!appData.currentUser) return;
@@ -14898,14 +15195,19 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 closeMediaViewer(true);
                 return;
             }
+            const floatingMenu = document.getElementById('floating-menu');
+            if (floatingMenu && floatingMenu.classList.contains('active')) {
+                floatingMenu.classList.remove('active');
+                window.__handledPopstateEvent = event;
+                window.history.pushState(null, null, window.location.href);
+                return;
+            }
+            window.__handledPopstateEvent = event;
             if (event.state && event.state.screen) {
                 // محاولة مزامنة المكدس عند استخدام زر الرجوع في المتصفح
                 if (appData.screenStack && appData.screenStack.length > 0) {
                     const currentInStack = appData.screenStack[appData.screenStack.length - 1];
                     if (currentInStack !== event.state.screen) {
-                        // إذا كانت الشاشة في الـ state تختلف عن قمة المكدس، فهذا يعني أننا عدنا للخلف
-                        // (بافتراض أننا لا نتقدم للأمام لأن التطبيق لا يدعم Forward حالياً)
-                        // نقوم بإزالة العنصر الأخير (الحالي سابقاً)
                         appData.screenStack.pop();
                     }
                 }
@@ -15238,8 +15540,16 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 console.error('Navigation target not found:', screenId);
                 return;
             }
-            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+            document.querySelectorAll('.screen.active').forEach(s => { if (s !== targetScreen) s.classList.remove('active'); });
             targetScreen.classList.add('active');
+            // كلاسات مساعدة للشاشة النشطة لدعم الهواتف القديمة التي لا تدعم :has()
+            document.body.classList.toggle('screen-login', screenId === 'login');
+            const isPerfEval = (screenId === 'performance-evaluation' || screenId === 'performance-completion');
+            document.documentElement.classList.toggle('screen-perf-eval', isPerfEval);
+            document.body.classList.toggle('screen-perf-eval', isPerfEval);
+            const isSupDash = (screenId === 'supervisor-dashboard');
+            document.documentElement.classList.toggle('screen-sup-dash', isSupDash);
+            document.body.classList.toggle('screen-sup-dash', isSupDash);
             window.scrollTo(0, 0);
             stopAutoRefresh();
             
@@ -15305,10 +15615,11 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 loadStations(function() { 
                     const filterZone = document.getElementById('filter-zone');
                     if (filterZone && filterZone.options.length <= 1) {
-                        filterZone.innerHTML = '<option value="all">كل المناطق</option>';
+                        const opts = ['<option value="all">كل المناطق</option>'];
                         if (appData.zones) {
-                            appData.zones.forEach(z => { filterZone.innerHTML += `<option value="${z}">${z}</option>`; });
+                            appData.zones.forEach(z => { opts.push(`<option value="${z}">${z}</option>`); });
                         }
+                        filterZone.innerHTML = opts.join('');
                     }
                     if (typeof updateStationFilter === 'function') updateStationFilter();
                     const tbody = document.getElementById('history-table-body');
@@ -15379,8 +15690,9 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                     loadStations(function() {
                         const zoneSelect = document.getElementById('cons-filter-zone');
                         if (zoneSelect && zoneSelect.options.length <= 1) {
-                            zoneSelect.innerHTML = '<option value="all">كل المناطق</option>';
-                            (appData.zones || []).forEach(z => zoneSelect.innerHTML += `<option value="${z}">${z}</option>`);
+                            const zOpts = ['<option value="all">كل المناطق</option>'];
+                            (appData.zones || []).forEach(z => zOpts.push(`<option value="${z}">${z}</option>`));
+                            zoneSelect.innerHTML = zOpts.join('');
                         }
 
                         const today = new Date();
@@ -15406,26 +15718,35 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 });
             }
             if(screenId === 'fault-reporting') {
-                loadStations(function() { if (typeof initFaultReportingScreen === 'function') initFaultReportingScreen(); if (typeof renderFaultReportsTable === 'function') renderFaultReportsTable(); });
+                loadStations(function() {
+                    if (typeof initFaultReportingScreen === 'function') initFaultReportingScreen();
+                    else if (typeof renderFaultReportsTable === 'function') renderFaultReportsTable();
+                });
                 startAutoRefresh('fault-reporting');
             }
             if(screenId === 'work-orders') {
                 loadAppConfig(function() {
                     loadStations(function() {
                         var z = document.getElementById('wo-filter-zone');
-                        if (z && z.options.length <= 1) { appData.zones.forEach(function(zone){ z.innerHTML += '<option value="'+zone+'">'+zone+'</option>'; }); }
+                        if (z && z.options.length <= 1) {
+                            var zHtml = [z.innerHTML || '<option value="">كل المناطق</option>'];
+                            appData.zones.forEach(function(zone){ zHtml.push('<option value="'+zone+'">'+zone+'</option>'); });
+                            z.innerHTML = zHtml.join('');
+                        }
 
                         function populateWoStationDropdown(selectedZone) {
                             var stationDropdown = document.getElementById('wo-filter-station');
                             if (!stationDropdown) return;
                             var prevVal = stationDropdown.value || '';
-                            stationDropdown.innerHTML = '<option value="">كل المحطات</option>';
                             var stList = Object.values(appData.stations || {}).filter(function(st) {
                                 return st && st.name && (!selectedZone || st.zone === selectedZone);
                             }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name), 'ar', { numeric: true }); });
-                            stList.forEach(function(station) {
-                                stationDropdown.innerHTML += '<option value="'+station.name+'">'+station.name+'</option>';
-                            });
+                            var opts = ['<option value="">كل المحطات</option>'];
+                            for (var i = 0; i < stList.length; i++) {
+                                var sn = stList[i].name;
+                                opts.push('<option value="' + sn + '">' + sn + '</option>');
+                            }
+                            stationDropdown.innerHTML = opts.join('');
                             if (prevVal && Array.from(stationDropdown.options).some(function(o){ return o.value === prevVal; })) {
                                 stationDropdown.value = prevVal;
                             }
@@ -15954,266 +16275,522 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
         }
 
         // --- DASHBOARD RENDERER ---
+        let __lastZonesTabsSig = '';
         function renderZonesTabs() {
     const c = document.getElementById('zones-tabs');
-    c.innerHTML = '';
-    
+    if (!c) return;
     // التأكد من وجود قيمة افتراضية
     if (!appData.currentZone) appData.currentZone = 'all';
 
-    // رسم زر الكل
+    const zonesList = appData.zones || [];
+    const sig = zonesList.join('|');
+    if (sig === __lastZonesTabsSig && c.children.length === zonesList.length + 1) {
+        const tabs = c.children;
+        for (let i = 0; i < tabs.length; i++) {
+            const t = tabs[i];
+            const shouldActive = t.dataset.zone === appData.currentZone;
+            if (t.classList.contains('active') !== shouldActive) {
+                t.classList.toggle('active', shouldActive);
+            }
+        }
+        return;
+    }
+    __lastZonesTabsSig = sig;
+    const parts = [];
     const allActive = appData.currentZone === 'all' ? 'active' : '';
-    c.innerHTML += `<button class="nav-tab ${allActive}" data-zone="all" onclick="handleTabClick('all', this)">الكل</button>`;
-    
-    // رسم باقي المناطق
-    appData.zones.forEach(z => {
+    parts.push(`<button class="nav-tab ${allActive}" data-zone="all" onclick="handleTabClick('all', this)">الكل</button>`);
+    for (let i = 0; i < zonesList.length; i++) {
+        const z = zonesList[i];
         const isActive = appData.currentZone === z ? 'active' : '';
-        c.innerHTML += `<button class="nav-tab ${isActive}" data-zone="${z}" onclick="handleTabClick('${z}', this)">${z}</button>`;
+        parts.push(`<button class="nav-tab ${isActive}" data-zone="${z}" onclick="handleTabClick('${z}', this)">${z}</button>`);
+    }
+    c.innerHTML = parts.join('');
+}
+
+let __tabClickRaf = 0;
+window.handleTabClick = (zone, btn) => {
+    // إزالة التنشيط من جميع الأزرار وتنشيط الزر المضغوط فوراً للاستجابة الفورية للمس
+    const prevActive = document.querySelectorAll('#zones-tabs .nav-tab.active');
+    for (let i = 0; i < prevActive.length; i++) prevActive[i].classList.remove('active');
+    if (btn) btn.classList.add('active');
+    // حفظ المنطقة في الذاكرة
+    appData.currentZone = zone;
+    if (__tabClickRaf) cancelAnimationFrame(__tabClickRaf);
+    __tabClickRaf = requestAnimationFrame(() => {
+        __tabClickRaf = 0;
+        renderStations(zone);
+    });
+};
+
+// ===== V1.8: نظام رسم وتحديث موضعي فائق السرعة لكروت المحطات مع الحفاظ الكامل على الشكل والبيانات =====
+window.__stationCardMap = new Map();
+window.__stationsRenderGen = 0;
+window.__stationsRenderDone = true;
+window.__renderedStationsZone = null;
+window.__lastTickerSig = null;
+window.__stationCardIO = null;
+
+function __getStationCardIO() {
+    if (typeof IntersectionObserver !== 'function') return null;
+    if (!window.__stationCardIO) {
+        window.__stationCardIO = new IntersectionObserver(function(entries) {
+            for (let i = 0; i < entries.length; i++) {
+                const entry = entries[i];
+                if (entry.isIntersecting) {
+                    entry.target.classList.remove('perf-offscreen');
+                } else {
+                    entry.target.classList.add('perf-offscreen');
+                }
+            }
+        }, { root: null, rootMargin: '160px 0px', threshold: 0 });
+    }
+    return window.__stationCardIO;
+}
+
+function __bindStationsContainerDelegation(container) {
+    if (!container || container.__stationsClickBound) return;
+    container.__stationsClickBound = true;
+    container.addEventListener('click', function(e) {
+        const card = e.target && e.target.closest ? e.target.closest('.station-card') : null;
+        if (!card || !container.contains(card)) return;
+        const stName = card.getAttribute('data-station-name');
+        const stKey = card.getAttribute('data-station-key');
+        const targetId = (stName && appData.stations && appData.stations[stName]) ? stName : (stKey || stName);
+        if (targetId) showStationDetails(targetId);
     });
 }
 
-window.handleTabClick = (zone, btn) => {
-    // إزالة التنشيط من جميع الأزرار
-    document.querySelectorAll('.nav-tab').forEach(t => t.classList.remove('active'));
-    // تنشيط الزر المضغوط
-    btn.classList.add('active');
-    // حفظ المنطقة في الذاكرة
-    appData.currentZone = zone;
-    // عرض المحطات فوراً (البيانات محدثة لحظياً عبر attachStationsLive)
-    renderStations(zone);
-};
-        
-        window.renderStations = (zoneFilter = 'all') => {
-    const container = document.getElementById('stations-container');
-    container.innerHTML = '';
-    
-    // 1. جلب كل المحطات كقائمة
-    const allStations = Object.values(appData.stations || {});
-    
-    if(allStations.length === 0) { 
-        container.innerHTML = '<div style="text-align:center; padding:20px;">جاري تحميل البيانات...</div>';
-        return; 
+function __createStationRenderCtx() {
+    const now = new Date();
+    const h = now.getHours();
+    const shiftStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0, 0);
+    if (h >= 6 && h < 18) {
+        shiftStart.setHours(6);
+    } else if (h >= 18) {
+        shiftStart.setHours(18);
+    } else {
+        shiftStart.setDate(shiftStart.getDate() - 1);
+        shiftStart.setHours(18);
+    }
+    const day = now.getDay();
+    const daysSinceSat = (day + 1) % 7;
+    const weekStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysSinceSat, 0, 0, 0, 0);
+    const alarmStart = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() + 2, 6, 0, 0, 0);
+    const previousWeekStart = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() - 7, 0, 0, 0, 0);
+    return {
+        nowMs: now.getTime(),
+        shiftStartMs: shiftStart.getTime(),
+        weekStartMs: weekStart.getTime(),
+        alarmStartMs: alarmStart.getTime(),
+        previousWeekStartMs: previousWeekStart.getTime(),
+        hasMr: typeof window.mrCardAlertHtml === 'function',
+        hasPendingSummary: typeof window.getStationPendingReportsSummary === 'function',
+        hasPendingCount: typeof window.getStationPendingReportsCount === 'function'
+    };
+}
+
+function __fastShiftMissed(lastUpdateStr, ctx) {
+    if (!lastUpdateStr) return true;
+    const ms = parseCustomDateMs(lastUpdateStr);
+    if (isNaN(ms)) return true;
+    return ms < ctx.shiftStartMs;
+}
+
+function __fastInspectionMissed(lastInsStr, ctx) {
+    if (!lastInsStr) return true;
+    const ms = parseCustomDateMs(lastInsStr);
+    if (isNaN(ms)) return true;
+    return (ctx.nowMs < ctx.alarmStartMs) ? (ms < ctx.previousWeekStartMs) : (ms < ctx.weekStartMs);
+}
+
+function __fastPendingApproval(insData) {
+    if (!insData || !insData.lastUpdate) return false;
+    const lastMs = parseCustomDateMs(insData.lastUpdate);
+    if (isNaN(lastMs)) return false;
+    if (!insData.approval) return true;
+    const apprStr = insData.approval.approvedAt || insData.approval.date;
+    if (!apprStr) return true;
+    const apprMs = parseCustomDateMs(apprStr);
+    if (isNaN(apprMs)) return true;
+    const ref = new Date(lastMs);
+    const daysSinceSat = (ref.getDay() + 1) % 7;
+    const ws = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - daysSinceSat, 0, 0, 0, 0).getTime();
+    const we = new Date(ref.getFullYear(), ref.getMonth(), ref.getDate() - daysSinceSat + 6, 23, 59, 59, 999).getTime();
+    let hasWeekly = false;
+    if (insData.weeklyInspectionAt) {
+        const wMs = parseCustomDateMs(insData.weeklyInspectionAt);
+        if (!isNaN(wMs) && wMs >= ws && wMs <= we) hasWeekly = true;
+    }
+    if (!hasWeekly && lastMs >= ws && lastMs <= we) hasWeekly = true;
+    if (!hasWeekly) return true;
+    return !(apprMs >= ws && apprMs <= we);
+}
+
+function __buildStationCardData(s, ctx) {
+    const isFault = !!(s.currentFault || s.secondaryFault);
+    const isActive = (s.status === 'نشطة');
+    let cardClass = isActive
+        ? 'station-card status-active-card is-active'
+        : 'station-card status-inactive-card is-inactive';
+    if (isFault) {
+        cardClass += ' fault-active';
+        if (s.currentFault === 'انقطاع الاتصال SCADA' || s.secondaryFault === 'انقطاع الاتصال SCADA') {
+            cardClass += ' scada-fault';
+        }
     }
 
-    // 2. إنشاء قائمة مخصصة للإحصائيات (تتأثر بالفلتر)
-    let stationsForStats = allStations;
-    
-    if (zoneFilter !== 'all') {
-        // إذا لم يكن الفلتر "الكل"، نأخذ فقط محطات المنطقة المختارة
-        stationsForStats = allStations.filter(s => s.zone === zoneFilter);
+    let faultHtml = '';
+    if (isFault) {
+        if (s.currentFault) {
+            const icon = faultIcons[s.currentFault] || '⚠️';
+            const badgeClass = s.currentFault === 'انقطاع الاتصال SCADA' ? 'fault-badge scada-badge' : 'fault-badge';
+            faultHtml += `<div class="${badgeClass}">${icon} ${s.currentFault}</div>`;
+        }
+        if (s.secondaryFault) {
+            const icon = faultIcons[s.secondaryFault] || '⚠️';
+            const badgeClass = s.secondaryFault === 'انقطاع الاتصال SCADA' ? 'fault-badge scada-badge' : 'fault-badge';
+            faultHtml += `<div class="${badgeClass}" style="margin-top:2px;">${icon} ${s.secondaryFault}</div>`;
+        }
     }
 
-    // 3. حساب الإحصائيات بناءً على القائمة المفلترة (stationsForStats)
-    const totalCount = stationsForStats.length;
-    const activeCount = stationsForStats.filter(s => s.status === 'نشطة').length;
-    // حساب المتوقفة: هي الفرق بين الإجمالي والنشطة (لتشمل المعطلة والمتوقفة يدوياً)
+    const missedUpdate = __fastShiftMissed(s.lastUpdate, ctx);
+    const missedUpdateHtml = missedUpdate ? '<span class="missed-update-icon" title="لم يتم التحديث في الموعد">!</span>' : '';
+
+    const lastInspectionUpdate = (s.inspectionData && s.inspectionData.lastUpdate) ? s.inspectionData.lastUpdate : null;
+    const inspectionMissed = __fastInspectionMissed(lastInspectionUpdate, ctx);
+    const inspectionAlertHtml = inspectionMissed ? '<span class="missed-update-icon alert-glow-orange" title="مطلوب إتمام الفحص الأسبوعي">🔧</span>' : '';
+
+    let pressureWarningHtml = '';
+    const currentPressure = parseFloat(s.pressure) || 0;
+    const maxPressure = parseFloat(s.maxPressure) || 8.0;
+    if (currentPressure > maxPressure) {
+        pressureWarningHtml = `<span class="pressure-warning" title="الضغط أعلى من المسموح به (${maxPressure} Bar)">!</span>`;
+    }
+
+    const approvalPending = __fastPendingApproval(s.inspectionData);
+    const approvalStatusHtml = approvalPending ? '<span class="pending-approval-badge-glow" title="تم إتمام الفحص الأسبوعي من المشغل - بانتظار اعتماد المشرف">⏳</span>' : '';
+
+    const meterAlertHtml = ctx.hasMr ? (window.mrCardAlertHtml(s) || '') : '';
+
+    let pendingReportAlertHtml = '';
+    let pendingSlotClass = 'alert-slot';
+    const pendingSummary = ctx.hasPendingSummary
+        ? window.getStationPendingReportsSummary(s.name)
+        : { supervisorCount: (ctx.hasPendingCount ? window.getStationPendingReportsCount(s.name) : 0), managementCount: 0, total: 0, priorityState: null };
+    if (pendingSummary.supervisorCount > 0) {
+        let repTitle = '';
+        if (pendingSummary.managementCount > 0) {
+            repTitle = `يوجد ${pendingSummary.supervisorCount} بلاغ بانتظار إجراء المشرف، و${pendingSummary.managementCount} بلاغ مؤكد بانتظار إجراء الإدارة (رفع أمر الشغل)`;
+        } else if (pendingSummary.supervisorCount === 1) {
+            repTitle = 'يوجد بلاغ عطل بانتظار إجراء المشرف (تأكيد أو إلغاء/حذف)';
+        } else {
+            repTitle = `يوجد ${pendingSummary.supervisorCount} بلاغات أعطال بانتظار إجراء المشرف (تأكيد أو إلغاء/حذف)`;
+        }
+        pendingReportAlertHtml = `<span class="missed-update-icon alert-glow-sky" title="${repTitle}">📢</span>`;
+        pendingSlotClass = 'alert-slot slot-has-alert slot-pulse-sky';
+    } else if (pendingSummary.managementCount > 0) {
+        const repTitle = pendingSummary.managementCount === 1
+            ? 'تم تأكيد البلاغ من المشرف - بانتظار إجراء الإدارة (رفع أمر الشغل)'
+            : `يوجد ${pendingSummary.managementCount} بلاغات مؤكدة بانتظار إجراء الإدارة (رفع أمر الشغل)`;
+        pendingReportAlertHtml = `<span class="missed-update-icon alert-glow-yellow" title="${repTitle}">📢</span>`;
+        pendingSlotClass = 'alert-slot slot-has-alert slot-pulse-yellow';
+    }
+
+    const slot1Cls = missedUpdate ? 'alert-slot slot-has-alert slot-pulse-red' : 'alert-slot';
+    const slot2Cls = inspectionMissed ? 'alert-slot slot-has-alert slot-pulse-orange' : 'alert-slot';
+    const slot3Cls = approvalPending ? 'alert-slot slot-has-alert slot-pulse-hourglass' : 'alert-slot';
+    const slot4Cls = meterAlertHtml ? 'alert-slot slot-has-alert slot-pulse-purple' : 'alert-slot';
+
+    const innerHTML =
+        `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">` +
+            `<div style="font-weight:bold; color:var(--primary-color); flex-grow:1;">${s.name}</div>` +
+        `</div>` +
+        `<div style="display:flex; gap:5px; margin-bottom:5px;">` +
+            `<span class="station-status ${isActive ? 'status-active' : 'status-inactive'}">${s.status}</span>` +
+            `<span class="station-status station-system-mode" style="background-color:#e3f2fd; color:#0d47a1; border:1px solid #bbdefb;">${s.systemMode || '-'}</span>` +
+        `</div>` +
+        faultHtml +
+        `<div style="margin-top:5px;">` +
+            `<div class="station-card-readings" style="font-size:13px; line-height:1.25;">` +
+                `<div>الضغط: ${pressureWarningHtml}${s.pressure} Bar</div>` +
+                `<div>الجهد: ${s.voltage} V</div>` +
+                `<div style="color:var(--secondary-color);">التدفق: ${s.waterFlow} L/Sec</div>` +
+                `<div>المضخات: ${s.activePumps}</div>` +
+            `</div>` +
+        `</div>` +
+        `<div class="station-alerts-bar">` +
+            `<div class="${slot1Cls}" title="تنبيه التمام">${missedUpdateHtml || '<span class="alert-icon-ghost" title="تحديث التمام في الموعد">!</span>'}</div>` +
+            `<div class="${slot2Cls}" title="تنبيه الفحص">${inspectionAlertHtml || '<span class="alert-icon-ghost" title="الفحص الأسبوعي مكتمل">🔧</span>'}</div>` +
+            `<div class="${slot3Cls}" title="تنبيه الاعتماد">${approvalStatusHtml || '<span class="alert-icon-ghost" title="لا يوجد فحص بانتظار الاعتماد">⏳</span>'}</div>` +
+            `<div class="${slot4Cls}" title="تنبيه الاستهلاكات">${meterAlertHtml || '<span class="alert-icon-ghost" title="تسجيل الاستهلاك مكتمل">🔢</span>'}</div>` +
+            `<div class="${pendingSlotClass}" title="تنبيه البلاغات">${pendingReportAlertHtml || '<span class="alert-icon-ghost" title="لا توجد بلاغات بانتظار إجراء المشرف أو الإدارة">📢</span>'}</div>` +
+        `</div>`;
+
+    return { cardClass, innerHTML, sig: cardClass + '\n' + innerHTML };
+}
+
+window.updateStationsHeaderAndTicker = function(zoneFilter = 'all') {
+    const stationsObj = appData.stations || {};
+    const allStations = Object.values(stationsObj);
+    let totalCount = 0;
+    let activeCount = 0;
+    let totalActiveFaults = 0;
+    const faultedStations = [];
+
+    for (let i = 0; i < allStations.length; i++) {
+        const s = allStations[i];
+        if (!s) continue;
+        if (zoneFilter === 'all' || s.zone === zoneFilter) {
+            totalCount++;
+            if (s.status === 'نشطة') activeCount++;
+        }
+        if (s.currentFault || s.secondaryFault) {
+            faultedStations.push(s);
+            if (s.currentFault) totalActiveFaults++;
+            if (s.secondaryFault) totalActiveFaults++;
+        }
+    }
     const inactiveCount = totalCount - activeCount;
 
-    // 4. تحديث الأرقام في الشاشة
-    document.getElementById('total-stations').textContent = totalCount;
-    document.getElementById('active-stations').textContent = activeCount;
-    document.getElementById('inactive-stations').textContent = inactiveCount;
-
-    // --- منطق شريط الأخبار (Ticker) ---
-    // ملاحظة: يُفضل أن يعرض الشريط الأعطال في كل النظام (allStations) للتنبيه،
-    // لكن إذا أردته مفلتراً أيضاً، استبدل allStations بـ stationsForStats في السطر التالي.
-// 1. تحديد المحطات التي بها أعطال (من أجل شريط الأخبار)
-    const faultedStations = allStations.filter(s => s.currentFault || s.secondaryFault);
-
-    // 2. حساب إجمالي عدد الأعطال الفعلي (الرئيسي + الثانوي) لتصحيح العداد
-    let totalActiveFaults = 0;
-    allStations.forEach(s => {
-        if (s.currentFault) totalActiveFaults++;
-        if (s.secondaryFault) totalActiveFaults++;
-    });
+    const elTot = document.getElementById('total-stations');
+    const elAct = document.getElementById('active-stations');
+    const elIna = document.getElementById('inactive-stations');
+    if (elTot && elTot.textContent !== String(totalCount)) elTot.textContent = totalCount;
+    if (elAct && elAct.textContent !== String(activeCount)) elAct.textContent = activeCount;
+    if (elIna && elIna.textContent !== String(inactiveCount)) elIna.textContent = inactiveCount;
 
     const tickerContainer = document.getElementById('ticker-container');
     const tickerContent = document.getElementById('ticker-content');
     const alarmBtn = document.getElementById('alarm-btn');
     const alarmCount = document.getElementById('alarm-count');
 
-    // نستخدم إجمالي الأعطال (totalActiveFaults) للتحقق بدلاً من عدد المحطات
     if (totalActiveFaults > 0) {
-        tickerContainer.classList.add('active');
-        let tickerHtml = '';
-        
-        // حلقة التكرار لشريط الأخبار تبقى كما هي تعتمد على المحطات
-        faultedStations.forEach((s, index) => {
+        const tickerParts = [];
+        for (let i = 0; i < faultedStations.length; i++) {
+            const s = faultedStations[i];
             if (s.currentFault) {
                 const icon = faultIcons[s.currentFault] || '⚠️';
-                tickerHtml += `<span class="ticker-item">${icon} ${s.name}: ${s.currentFault}</span>`;
+                tickerParts.push(`<span class="ticker-item">${icon} ${s.name}: ${s.currentFault}</span>`);
             }
             if (s.secondaryFault) {
                 const icon = faultIcons[s.secondaryFault] || '⚠️';
-                // فاصل صغير إذا كان هناك عطلين في نفس المحطة
-                if(s.currentFault) tickerHtml += `<span class="ticker-separator">|</span>`;
-                tickerHtml += `<span class="ticker-item">${icon} ${s.name}: ${s.secondaryFault}</span>`;
+                if (s.currentFault) tickerParts.push('<span class="ticker-separator">|</span>');
+                tickerParts.push(`<span class="ticker-item">${icon} ${s.name}: ${s.secondaryFault}</span>`);
             }
-            if (index < faultedStations.length - 1) { tickerHtml += `<span class="ticker-separator">•</span>`; }
-        });
-        tickerContent.innerHTML = tickerHtml;
-        
-        // ضبط سرعة الأنيميشن
-        setTimeout(() => {
-            const contentWidth = tickerContent.scrollWidth;
-            const containerWidth = tickerContainer.offsetWidth;
-            const speed = 100; 
-            const duration = (contentWidth + containerWidth) / speed;
-            const finalDuration = Math.max(duration, 5); 
-            tickerContent.style.animationDuration = `${finalDuration}s`;
-        }, 100);
-
-        alarmBtn.classList.add('flashing');
-        alarmCount.style.display = 'flex';
-        
-        // ✅ التصحيح الجوهري: وضع الرقم الإجمالي للأعطال بدلاً من عدد المحطات
-        alarmCount.textContent = totalActiveFaults; 
-
+            if (i < faultedStations.length - 1) tickerParts.push('<span class="ticker-separator">•</span>');
+        }
+        const tickerHtml = tickerParts.join('');
+        if (tickerContainer && !tickerContainer.classList.contains('active')) tickerContainer.classList.add('active');
+        if (tickerContent && window.__lastTickerSig !== tickerHtml) {
+            window.__lastTickerSig = tickerHtml;
+            tickerContent.innerHTML = tickerHtml;
+            requestAnimationFrame(() => {
+                if (!tickerContent || !tickerContainer) return;
+                const contentWidth = tickerContent.scrollWidth;
+                const containerWidth = tickerContainer.offsetWidth;
+                const finalDuration = Math.max((contentWidth + containerWidth) / 100, 5);
+                tickerContent.style.animationDuration = `${finalDuration}s`;
+            });
+        }
+        if (alarmBtn && !alarmBtn.classList.contains('flashing')) alarmBtn.classList.add('flashing');
+        if (alarmCount) {
+            if (alarmCount.style.display !== 'flex') alarmCount.style.display = 'flex';
+            if (alarmCount.textContent !== String(totalActiveFaults)) alarmCount.textContent = totalActiveFaults;
+        }
     } else {
-        tickerContainer.classList.remove('active');
-        alarmBtn.classList.remove('flashing');
-        alarmCount.style.display = 'none';
-        alarmCount.textContent = '0';
+        if (window.__lastTickerSig !== '') {
+            window.__lastTickerSig = '';
+            if (tickerContainer) tickerContainer.classList.remove('active');
+            if (alarmBtn) alarmBtn.classList.remove('flashing');
+            if (alarmCount) {
+                alarmCount.style.display = 'none';
+                alarmCount.textContent = '0';
+            }
+        }
+    }
+    return allStations;
+};
+
+window.patchStationCards = function(stationKeys) {
+    const container = document.getElementById('stations-container');
+    if (!container || !window.__stationCardMap || window.__stationCardMap.size === 0) {
+        const at = document.querySelector('.nav-tab.active');
+        window.renderStations(at ? at.dataset.zone : 'all');
+        return;
+    }
+    const currentZone = window.__renderedStationsZone || 'all';
+    window.updateStationsHeaderAndTicker(currentZone);
+    const ctx = __createStationRenderCtx();
+    const list = Array.isArray(stationKeys) ? stationKeys : Array.from(stationKeys || []);
+    let needsFullRerender = false;
+
+    for (let i = 0; i < list.length; i++) {
+        const key = list[i];
+        if (!key) continue;
+        const s = appData.stations && appData.stations[key];
+        const card = window.__stationCardMap.get(key) || (s && s.name ? window.__stationCardMap.get(s.name) : null);
+        if (!s) {
+            if (card) { needsFullRerender = true; break; }
+            continue;
+        }
+        const belongsToView = (currentZone === 'all' || s.zone === currentZone);
+        if (!card) {
+            if (belongsToView && window.__stationsRenderDone) {
+                needsFullRerender = true;
+                break;
+            }
+            continue;
+        }
+        if (!belongsToView || card.getAttribute('data-station-zone') !== String(s.zone || '')) {
+            needsFullRerender = true;
+            break;
+        }
+        const data = __buildStationCardData(s, ctx);
+        if (card.__renderSig !== data.sig) {
+            const wasOffscreen = card.classList.contains('perf-offscreen');
+            card.className = wasOffscreen ? (data.cardClass + ' perf-offscreen') : data.cardClass;
+            card.innerHTML = data.innerHTML;
+            card.__renderSig = data.sig;
+        }
+    }
+    if (needsFullRerender) {
+        window.renderStations(currentZone);
+    }
+};
+
+window.renderStations = (zoneFilter = 'all') => {
+    const container = document.getElementById('stations-container');
+    if (!container) return;
+    __bindStationsContainerDelegation(container);
+
+    const renderGen = ++window.__stationsRenderGen;
+    window.__renderedStationsZone = zoneFilter;
+    const io = __getStationCardIO();
+    if (io) io.disconnect();
+    window.__stationCardMap.clear();
+
+    const stationsObj = appData.stations || {};
+    const stationEntries = Object.entries(stationsObj);
+    if (stationEntries.length === 0) {
+        window.__stationsRenderDone = true;
+        container.innerHTML = '<div style="text-align:center; padding:20px;">جاري تحميل البيانات...</div>';
+        return;
     }
 
-    // --- رسم بطاقات المحطات ---
-    // نستخدم stationsForStats مباشرة لأنها مفلترة بالفعل وجاهزة للعرض
-    
-    // تجميع المحطات حسب المنطقة للعرض (في حال كان الفلتر "الكل"، سيتم تجميعها)
-    // إذا كان الفلتر منطقة محددة، ستكون هناك مجموعة واحدة فقط
-    const groupedByZone = {};
-    
-    // إذا كان الفلتر "الكل"، نستخدم appData.zones لترتيب العرض
-    // إذا كان منطقة محددة، نستخدم تلك المنطقة فقط
-    const zonesToIterate = (zoneFilter === 'all') ? appData.zones : [zoneFilter];
+    // تحديث الإحصائيات وشريط الأخبار والجرس في تمريرة واحدة بدون إعادة بناء غير ضرورية للشريط
+    window.updateStationsHeaderAndTicker(zoneFilter);
 
-    zonesToIterate.forEach(zoneName => {
-        // نفلتر من القائمة المجهزة للإحصائيات
-        // (ملاحظة: إذا كان الفلتر منطقة محددة، stationsForStats ستحتوي فقط على تلك المنطقة)
-        const zoneStations = stationsForStats.filter(s => s.zone === zoneName);
-        
-        if (zoneStations.length > 0) {
+    // تجميع المحطات حسب المنطقة في تمريرة واحدة O(N) بدلاً من O(Z × N)
+    const zoneBuckets = new Map();
+    for (let i = 0; i < stationEntries.length; i++) {
+        const entry = stationEntries[i];
+        const stKey = entry[0];
+        const s = entry[1];
+        if (!s) continue;
+        if (zoneFilter !== 'all' && s.zone !== zoneFilter) continue;
+        const z = s.zone || '';
+        let arr = zoneBuckets.get(z);
+        if (!arr) { arr = []; zoneBuckets.set(z, arr); }
+        arr.push({ key: stKey, data: s });
+    }
+
+    const zonesToIterate = (zoneFilter === 'all') ? (appData.zones || []) : [zoneFilter];
+    const nonEmptyZones = [];
+    for (let i = 0; i < zonesToIterate.length; i++) {
+        const zName = zonesToIterate[i];
+        const list = zoneBuckets.get(zName);
+        if (list && list.length > 0) nonEmptyZones.push({ name: zName, items: list });
+    }
+
+    const ctx = __createStationRenderCtx();
+    container.innerHTML = '';
+
+    function appendZoneBatch(startZoneIdx, cardBudget) {
+        const frag = document.createDocumentFragment();
+        let zIdx = startZoneIdx;
+        let renderedCards = 0;
+
+        while (zIdx < nonEmptyZones.length) {
+            const zGroup = nonEmptyZones[zIdx];
             const separator = document.createElement('div');
             separator.className = 'zone-separator';
-            separator.innerHTML = `<span>${zoneName}</span> <span style="font-size:0.9rem; opacity:0.8;">(${zoneStations.length})</span>`;
-            container.appendChild(separator);
-            
+            separator.innerHTML = `<span>${zGroup.name}</span> <span style="font-size:0.9rem; opacity:0.8;">(${zGroup.items.length})</span>`;
+            frag.appendChild(separator);
+
             const grid = document.createElement('div');
             grid.className = 'stations-grid';
-            
-            zoneStations.forEach(s => {
-                // ... (نفس منطق رسم البطاقة السابق) ...
-                const isFault = (s.currentFault || s.secondaryFault) ? true : false;
-                // طالما المحطة تعمل (نشطة) يظل تصنيفها active وشريطها أخضر حتى في حال وجود عطل
-                const isActive = (s.status === 'نشطة');
-                let cardClass = 'station-card';
-                if (isActive) {
-                    cardClass += ' status-active-card is-active';
-                } else {
-                    cardClass += ' status-inactive-card is-inactive';
-                }
-                if (isFault) {
-                    cardClass += ' fault-active';
-                    if (s.currentFault === 'انقطاع الاتصال SCADA' || s.secondaryFault === 'انقطاع الاتصال SCADA') cardClass += ' scada-fault';
-                }
+
+            const items = zGroup.items;
+            for (let j = 0; j < items.length; j++) {
+                const stKey = items[j].key;
+                const s = (appData.stations && appData.stations[stKey]) || items[j].data;
+                if (!s) continue;
+                const built = __buildStationCardData(s, ctx);
                 const card = document.createElement('div');
-                card.className = cardClass;
-                let faultHtml = '';
-                if(isFault) {
-                    if(s.currentFault) {
-                        const icon = faultIcons[s.currentFault] || '⚠️';
-                        let badgeClass = 'fault-badge';
-                        if (s.currentFault === 'انقطاع الاتصال SCADA') badgeClass += ' scada-badge';
-                        faultHtml += `<div class="${badgeClass}">${icon} ${s.currentFault}</div>`;
-                    }
-                    if(s.secondaryFault) {
-                        const icon = faultIcons[s.secondaryFault] || '⚠️';
-                        let badgeClass = 'fault-badge';
-                        if (s.secondaryFault === 'انقطاع الاتصال SCADA') badgeClass += ' scada-badge';
-                        faultHtml += `<div class="${badgeClass}" style="margin-top:2px;">${icon} ${s.secondaryFault}</div>`;
-                    }
-                }
-
-                let missedUpdateHtml = '';
-                if (checkShiftAdherence(s.lastUpdate)) { 
-                    missedUpdateHtml = `<span class="missed-update-icon" title="لم يتم التحديث في الموعد">!</span>`;
-                }
-
-                // التحقق من تحديث الفحص الأسبوعي (يبدأ الإنذار من يوم الاثنين 6:00 ص لحين إتمام الفحص الأسبوعي)
-                let inspectionAlertHtml = '';
-                const lastInspectionUpdate = (s.inspectionData && s.inspectionData.lastUpdate) ? s.inspectionData.lastUpdate : null;
-                if (checkInspectionAdherence(lastInspectionUpdate)) {
-                    inspectionAlertHtml = `<span class="missed-update-icon alert-glow-orange" title="مطلوب إتمام الفحص الأسبوعي">🔧</span>`;
-                }
-
-                let pressureWarningHtml = '';
-                const currentPressure = parseFloat(s.pressure) || 0;
-                const maxPressure = parseFloat(s.maxPressure) || 8.0;
-                if (currentPressure > maxPressure) {
-                    pressureWarningHtml = `<span class="pressure-warning" title="الضغط أعلى من المسموح به (${maxPressure} Bar)">!</span>`;
-                }
-
-                // --- إنذار المشرف بعد إتمام الفحص الأسبوعي من قبل المشغل حتى يتم الاعتماد ---
-                let approvalStatusHtml = '';
-                if (isInspectionPendingSupervisorApproval(s.inspectionData)) {
-                    approvalStatusHtml = `<span class="pending-approval-badge-glow" title="تم إتمام الفحص الأسبوعي من المشغل - بانتظار اعتماد المشرف">⏳</span>`;
-                } else {
-                    approvalStatusHtml = '';
-                }
-                // --- تنبيه وجود بلاغ عطل (أزرق: بانتظار إجراء المشرف [أولوية] | أصفر: مؤكد وبانتظار إجراء الإدارة/أمر الشغل) ---
-                let pendingReportAlertHtml = '';
-                const pendingSummary = (typeof window.getStationPendingReportsSummary === 'function')
-                    ? window.getStationPendingReportsSummary(s.name)
-                    : { supervisorCount: (typeof window.getStationPendingReportsCount === 'function' ? window.getStationPendingReportsCount(s.name) : 0), managementCount: 0, total: 0, priorityState: null };
-                if (pendingSummary.supervisorCount > 0) {
-                    let repTitle = '';
-                    if (pendingSummary.managementCount > 0) {
-                        repTitle = `يوجد ${pendingSummary.supervisorCount} بلاغ بانتظار إجراء المشرف، و${pendingSummary.managementCount} بلاغ مؤكد بانتظار إجراء الإدارة (رفع أمر الشغل)`;
-                    } else if (pendingSummary.supervisorCount === 1) {
-                        repTitle = 'يوجد بلاغ عطل بانتظار إجراء المشرف (تأكيد أو إلغاء/حذف)';
-                    } else {
-                        repTitle = `يوجد ${pendingSummary.supervisorCount} بلاغات أعطال بانتظار إجراء المشرف (تأكيد أو إلغاء/حذف)`;
-                    }
-                    pendingReportAlertHtml = `<span class="missed-update-icon alert-glow-sky" title="${repTitle}">📢</span>`;
-                } else if (pendingSummary.managementCount > 0) {
-                    const repTitle = pendingSummary.managementCount === 1
-                        ? 'تم تأكيد البلاغ من المشرف - بانتظار إجراء الإدارة (رفع أمر الشغل)'
-                        : `يوجد ${pendingSummary.managementCount} بلاغات مؤكدة بانتظار إجراء الإدارة (رفع أمر الشغل)`;
-                    pendingReportAlertHtml = `<span class="missed-update-icon alert-glow-yellow" title="${repTitle}">📢</span>`;
-                }
-                // ----------------------
-card.innerHTML = `
-                    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">
-                        <div style="font-weight:bold; color:var(--primary-color); flex-grow:1;">${s.name}</div>
-                    </div>
-                    <div style="display:flex; gap:5px; margin-bottom:5px;">
-                        <span class="station-status ${s.status === 'نشطة' ? 'status-active' : 'status-inactive'}">${s.status}</span>
-                        <span class="station-status station-system-mode" style="background-color:#e3f2fd; color:#0d47a1; border:1px solid #bbdefb;">${s.systemMode || '-'}</span>
-                    </div>
-                    ${faultHtml}
-            
-                    <div style="margin-top:5px;">
-                        <div class="station-card-readings" style="font-size:13px; line-height:1.25;">
-                            <div>الضغط: ${pressureWarningHtml}${s.pressure} Bar</div>
-                            <div>الجهد: ${s.voltage} V</div>
-                            <div style="color:var(--secondary-color);">التدفق: ${s.waterFlow} L/Sec</div>
-                            <div>المضخات: ${s.activePumps}</div>
-                        </div>
-                    </div>
-                    <div class="station-alerts-bar">
-                        <!-- الترتيب في سطر واحد من اليمين إلى اليسار: 1-تنبيه التمام، 2-تنبيه الفحص، 3-تنبيه الاعتماد، 4-تنبيه الاستهلاكات، 5-تنبيه البلاغات -->
-                        <div class="alert-slot" title="تنبيه التمام">${missedUpdateHtml || '<span class="alert-icon-ghost" title="تحديث التمام في الموعد">!</span>'}</div>
-                        <div class="alert-slot" title="تنبيه الفحص">${inspectionAlertHtml || '<span class="alert-icon-ghost" title="الفحص الأسبوعي مكتمل">🔧</span>'}</div>
-                        <div class="alert-slot" title="تنبيه الاعتماد">${approvalStatusHtml || '<span class="alert-icon-ghost" title="لا يوجد فحص بانتظار الاعتماد">⏳</span>'}</div>
-                        <div class="alert-slot" title="تنبيه الاستهلاكات">${(window.mrCardAlertHtml && window.mrCardAlertHtml(s)) || '<span class="alert-icon-ghost" title="تسجيل الاستهلاك مكتمل">🔢</span>'}</div>
-                        <div class="alert-slot" title="تنبيه البلاغات">${pendingReportAlertHtml || '<span class="alert-icon-ghost" title="لا توجد بلاغات بانتظار إجراء المشرف أو الإدارة">📢</span>'}</div>
-                    </div>`;
-                card.onclick = () => showStationDetails(s.name);
+                card.className = built.cardClass;
+                card.setAttribute('data-station-key', stKey);
+                card.setAttribute('data-station-name', s.name || stKey);
+                card.setAttribute('data-station-zone', s.zone || '');
+                card.innerHTML = built.innerHTML;
+                card.__renderSig = built.sig;
+                window.__stationCardMap.set(stKey, card);
+                if (s.name && s.name !== stKey) window.__stationCardMap.set(s.name, card);
+                if (io) io.observe(card);
                 grid.appendChild(card);
-            });
-            container.appendChild(grid);
+            }
+            frag.appendChild(grid);
+            renderedCards += items.length;
+            zIdx++;
+            if (cardBudget > 0 && renderedCards >= cardBudget) break;
         }
-    });
+        container.appendChild(frag);
+        return zIdx;
+    }
+
+    // رسم أول ~30 كارت (تغطي أكثر من شاشتي موبايل) فوراً للاستجابة اللحظية، ثم استكمال باقي المناطق بسلاسة على إطارات متتالية بدون تجميد اللمس
+    const isLowEnd = document.documentElement.classList.contains('low-end-device');
+    const firstBudget = (zoneFilter === 'all') ? (isLowEnd ? 24 : 36) : 0;
+    const nextBudget = isLowEnd ? 24 : 42;
+    let cursor = appendZoneBatch(0, firstBudget);
+
+    if (cursor >= nonEmptyZones.length) {
+        window.__stationsRenderDone = true;
+        return;
+    }
+    window.__stationsRenderDone = false;
+
+    function scheduleBatchStep(fn) {
+        let ran = false;
+        let rafId = 0;
+        let timerId = 0;
+        const run = () => {
+            if (ran) return;
+            ran = true;
+            if (rafId) cancelAnimationFrame(rafId);
+            if (timerId) clearTimeout(timerId);
+            fn();
+        };
+        if (typeof requestAnimationFrame === 'function') {
+            rafId = requestAnimationFrame(run);
+        }
+        timerId = setTimeout(run, 32);
+    }
+
+    function pumpNextBatch() {
+        if (renderGen !== window.__stationsRenderGen) return;
+        const stationsScreen = document.getElementById('stations-screen');
+        if (!stationsScreen || !stationsScreen.classList.contains('active')) {
+            window.__stationsRenderDone = true;
+            return;
+        }
+        cursor = appendZoneBatch(cursor, nextBudget);
+        if (cursor < nonEmptyZones.length) {
+            scheduleBatchStep(pumpNextBatch);
+        } else {
+            window.__stationsRenderDone = true;
+        }
+    }
+    scheduleBatchStep(pumpNextBatch);
 };
 
         // --- STATION DETAILS ---
@@ -16267,18 +16844,19 @@ card.innerHTML = `
             const faultList = document.getElementById('station-fault-list');
             if (s.currentFault || s.secondaryFault) {
                 banner.style.display = 'block';
-                faultList.innerHTML = '';
+                const faultItems = [];
                 let hasScadaFault = false;
                 if(s.currentFault) {
                     if (s.currentFault === 'انقطاع الاتصال SCADA') hasScadaFault = true;
                     const descText = s.fault1Desc ? ` <span style="font-weight:normal; color:#d32f2f">(${s.fault1Desc})</span>` : '';
-                    faultList.innerHTML += `<li>${s.currentFault}${descText} <span style="font-size:0.8em; color:#666">(${s.faultStartTime || '-'})</span></li>`;
+                    faultItems.push(`<li>${s.currentFault}${descText} <span style="font-size:0.8em; color:#666">(${s.faultStartTime || '-'})</span></li>`);
                 }
                 if(s.secondaryFault) {
                     if (s.secondaryFault === 'انقطاع الاتصال SCADA') hasScadaFault = true;
                     const descText = s.fault2Desc ? ` <span style="font-weight:normal; color:#d32f2f">(${s.fault2Desc})</span>` : '';
-                    faultList.innerHTML += `<li>${s.secondaryFault}${descText} <span style="font-size:0.8em; color:#666">(${s.secondaryFaultStartTime || s.faultStartTime || '-'})</span></li>`;
+                    faultItems.push(`<li>${s.secondaryFault}${descText} <span style="font-size:0.8em; color:#666">(${s.secondaryFaultStartTime || s.faultStartTime || '-'})</span></li>`);
                 }
+                faultList.innerHTML = faultItems.join('');
                 if (hasScadaFault) { 
                     banner.style.background = '#fff3cd';
                     banner.style.color = '#856404'; 
@@ -16294,16 +16872,17 @@ card.innerHTML = `
             }
 
             const tbody = document.getElementById('pumps-table-body');
-            tbody.innerHTML = '';
-            s.pumps.forEach(p => {
+            const pumpRows = [];
+            (s.pumps || []).forEach(p => {
                 let statusColor = p.status==='نشطة'?'green':'red';
                 let statusClass = p.status==='نشطة'?'pump-status-active':'pump-status-stopped';
                 if(p.status === 'معطلة') {
                     statusColor = 'orange';
                     statusClass = 'pump-status-broken';
                 }
-                tbody.innerHTML += `<tr><td>${p.id}</td><td class="${statusClass}" style="color:${statusColor}">${p.status}</td><td>${p.suctionPressure||'-'}</td><td>${p.dischargePressure||'-'}</td><td>${p.frequency||'-'}</td></tr>`;
+                pumpRows.push(`<tr><td>${p.id}</td><td class="${statusClass}" style="color:${statusColor}">${p.status}</td><td>${p.suctionPressure||'-'}</td><td>${p.dischargePressure||'-'}</td><td>${p.frequency||'-'}</td></tr>`);
             });
+            tbody.innerHTML = pumpRows.join('');
             
             const canEdit = appData.currentUser && (
                 appData.currentUser.permissions.edit_all || 
@@ -18711,13 +19290,13 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             document.getElementById('profile-email').value = userProfile.email || '';
             
             const stationSelect = document.getElementById('profile-station');
-            stationSelect.innerHTML = '<option value="">-- اختر المحطة --</option>';
-            
+            const stOpts = ['<option value="">-- اختر المحطة --</option>'];
             const sortedStations = Object.values(appData.stations).sort((a, b) => a.name.localeCompare(b.name));
             sortedStations.forEach(station => {
                 const selected = (userProfile.station === station.name) ? 'selected' : '';
-                stationSelect.innerHTML += `<option value="${station.name}" ${selected}>${station.name}</option>`;
+                stOpts.push(`<option value="${station.name}" ${selected}>${station.name}</option>`);
             });
+            stationSelect.innerHTML = stOpts.join('');
             
             if (!userProfile.station && appData.currentStation) {
                 stationSelect.value = appData.currentStation;
@@ -18797,6 +19376,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             tbody.style.display = '';
             noProfilesMessage.style.display = 'none';
             
+            const profileRows = [];
             displayedProfiles.forEach((username, index) => {
                 const profile = appData.userProfiles[username];
                 const userType = appData.users[username] ? appData.users[username].type : 'غير معروف';
@@ -18820,7 +19400,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                     `;
                 }
                 
-                let rowHTML = `
+                profileRows.push(`
                     <tr>
                         <td>
                             ${username}
@@ -18843,10 +19423,9 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                             </div>
                             ${mobileActionMenu}
                         </td>
-                    </tr>`;
-                
-                tbody.innerHTML += rowHTML;
+                    </tr>`);
             });
+            tbody.innerHTML = profileRows.join('');
             
             // Update pagination info
             const showingTo = Math.min(endIndex, totalProfiles);
@@ -19063,9 +19642,14 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
         }
         
         document.getElementById('save-profile-btn').addEventListener('click', saveUserProfile);
-        document.getElementById('search-profile-input').addEventListener('keyup', function() {
-            appData.currentProfilesPage = 0;
-            renderUsersProfilesList();
+        let __searchProfileTimer = null;
+        document.getElementById('search-profile-input').addEventListener('input', function() {
+            if (__searchProfileTimer) clearTimeout(__searchProfileTimer);
+            __searchProfileTimer = setTimeout(() => {
+                __searchProfileTimer = null;
+                appData.currentProfilesPage = 0;
+                renderUsersProfilesList();
+            }, 150);
         });
 
         // --- USERS DATA MANAGEMENT (شاشة جديدة لإدارة بيانات المستخدمين) ---
@@ -19149,6 +19733,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             tbody.style.display = '';
             noUsersDataMessage.style.display = 'none';
             
+            const userDataRows = [];
             displayedUsers.forEach((user, index) => {
                 const account = user.account;
                 const profile = user.profile;
@@ -19157,7 +19742,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                 const isCurrentUser = (user.username === currentUser.username);
                 const rowNum = startIndex + index + 1;
                 
-                let rowHTML = `
+                userDataRows.push(`
                     <tr>
                         <td>${rowNum}</td>
                         <td style="font-weight: bold;">
@@ -19177,10 +19762,9 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                                 '<span style="color:#888; font-size:0.8rem;">-</span>'
                             }
                         </td>
-                    </tr>`;
-                
-                tbody.innerHTML += rowHTML;
+                    </tr>`);
             });
+            tbody.innerHTML = userDataRows.join('');
             
             // Update pagination info
             const showingTo = Math.min(endIndex, totalUsers);
@@ -19248,10 +19832,15 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             }
         };
         
-        // Search in users data screen
-        document.getElementById('search-users-data-input').addEventListener('keyup', function() {
-            appData.currentUsersDataPage = 0;
-            renderUsersDataManagement();
+        // Search in users data screen (debounced for older phones)
+        let __searchUsersDataTimer = null;
+        document.getElementById('search-users-data-input').addEventListener('input', function() {
+            if (__searchUsersDataTimer) clearTimeout(__searchUsersDataTimer);
+            __searchUsersDataTimer = setTimeout(() => {
+                __searchUsersDataTimer = null;
+                appData.currentUsersDataPage = 0;
+                renderUsersDataManagement();
+            }, 150);
         });
 
         function populateUsersTypeFilter() {
@@ -19347,6 +19936,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             tbody.style.display = '';
             noUsersMessage.style.display = 'none';
             
+            const userMgmtRows = [];
             displayedUsers.forEach((uName, index) => {
                 const user = appData.users[uName];
                 const typeName = appData.userTypes[user.type] ? appData.userTypes[user.type].name : 'غير محدد';
@@ -19363,7 +19953,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                 const canSeePassword = currentUser && 
                                       currentUser.permissions.view_passwords;
                 
-                let rowHTML = `
+                userMgmtRows.push(`
                     <tr>
                         <td style="font-weight: bold;">
                             ${uName}
@@ -19405,10 +19995,9 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                                 ''
                             }
                         </td>` : ''}
-                    </tr>`;
-                
-                tbody.innerHTML += rowHTML;
+                    </tr>`);
             });
+            tbody.innerHTML = userMgmtRows.join('');
             
             // Update pagination info
             const showingTo = Math.min(endIndex, totalUsers);
@@ -19503,11 +20092,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             document.getElementById('new-password').value = '';
             
             const sel = document.getElementById('new-user-type');
-            sel.innerHTML = '';
-            
-            currentUser.permissions.can_add_types.forEach(k => {
-                sel.innerHTML += `<option value="${k}">${appData.userTypes[k].name}</option>`;
-            });
+            sel.innerHTML = currentUser.permissions.can_add_types.map(k => `<option value="${k}">${appData.userTypes[k].name}</option>`).join('');
             
             if (sel.options.length === 0) {
                 alert('ليس لديك صلاحية لإضافة أي نوع من المستخدمين');
@@ -19592,9 +20177,14 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
         });
 
         // Search in users management
-        document.getElementById('search-user-input').addEventListener('keyup', function() {
-            appData.currentUsersPage = 0;
-            renderUsersManagement();
+        let __searchUsersTimer = null;
+        document.getElementById('search-user-input').addEventListener('input', function() {
+            if (__searchUsersTimer) clearTimeout(__searchUsersTimer);
+            __searchUsersTimer = setTimeout(() => {
+                __searchUsersTimer = null;
+                appData.currentUsersPage = 0;
+                renderUsersManagement();
+            }, 150);
         });
         document.getElementById('filter-user-type').addEventListener('change', function() {
             appData.currentUsersPage = 0;
@@ -19605,10 +20195,9 @@ if (consumptionsBtn) consumptionsBtn.addEventListener('click', () => {
     // أ) تعبئة قائمة المناطق (من appData.zones الثابتة)
     const zoneSelect = document.getElementById('cons-filter-zone');
     if (zoneSelect && zoneSelect.options.length <= 1) {
-        zoneSelect.innerHTML = '<option value="all">كل المناطق</option>';
-        appData.zones.forEach(z => {
-            zoneSelect.innerHTML += `<option value="${z}">${z}</option>`;
-        });
+        const zOpts = ['<option value="all">كل المناطق</option>'];
+        appData.zones.forEach(z => { zOpts.push(`<option value="${z}">${z}</option>`); });
+        zoneSelect.innerHTML = zOpts.join('');
     }
 
     // ب) ضبط التواريخ الافتراضية
@@ -19632,15 +20221,14 @@ window.updateConsStationFilter = function() {
     
     if(!stationSelect) return;
 
-    stationSelect.innerHTML = '<option value="all">كل المحطات</option>';
-    
     const sortedStations = Object.values(appData.stations || {}).filter(s => s && s.name).sort((a,b) => a.name.localeCompare(b.name));
-    
+    const stOpts = ['<option value="all">كل المحطات</option>'];
     sortedStations.forEach(s => {
         if (zone === 'all' || s.zone === zone) {
-            stationSelect.innerHTML += `<option value="${s.name}">${s.name}</option>`;
+            stOpts.push(`<option value="${s.name}">${s.name}</option>`);
         }
     });
+    stationSelect.innerHTML = stOpts.join('');
 
     if (window.clearStationMultiSelect) {
         window.clearStationMultiSelect(stationSelect);
@@ -19961,69 +20549,72 @@ window.exportConsumptionsToExcel = function() {
                 // Filter by zone
                 const zoneSelect = document.getElementById('filter-zone');
                 if (zoneSelect.options.length <= 1) {
-                    zoneSelect.innerHTML = '<option value="all">كل المناطق</option>';
-                    appData.zones.forEach(z => zoneSelect.innerHTML += `<option value="${z}">${z}</option>`);
+                    const zOpts = ['<option value="all">كل المناطق</option>'];
+                    appData.zones.forEach(z => zOpts.push(`<option value="${z}">${z}</option>`));
+                    zoneSelect.innerHTML = zOpts.join('');
                 }
                 
                 if (fZone !== 'all') {
-                    const zoneStations = Object.values(appData.stations).filter(s => s.zone === fZone).map(s => s.name);
-                    data = data.filter(d => zoneStations.includes(d.station));
+                    const zoneStations = new Set(Object.values(appData.stations).filter(s => s.zone === fZone).map(s => s.name));
+                    data = data.filter(d => zoneStations.has(d.station));
                 }
                 
                 // Update station filter based on selected zone
                 const stationSelect = document.getElementById('filter-station');
-                stationSelect.innerHTML = '<option value="all">كل المحطات</option>';
-                
                 let filteredStations = Object.values(appData.stations);
                 if (fZone !== 'all') {
                     filteredStations = filteredStations.filter(s => s.zone === fZone);
                 }
-                
+                const stOpts = ['<option value="all">كل المحطات</option>'];
                 filteredStations.sort((a,b) => a.name.localeCompare(b.name)).forEach(s => {
-                    stationSelect.innerHTML += `<option value="${s.name}" ${fStation === s.name ? 'selected' : ''}>${s.name}</option>`;
+                    stOpts.push(`<option value="${s.name}" ${fStation === s.name ? 'selected' : ''}>${s.name}</option>`);
                 });
+                stationSelect.innerHTML = stOpts.join('');
                 
                 if (fStation !== 'all') {
                     data = data.filter(d => window.matchStationFilter ? window.matchStationFilter('filter-station', d.station) : d.station === fStation);
                 }
                 
                 if (fDateFrom) {
+                    const fromMs = new Date(fDateFrom + 'T00:00:00').getTime();
                     data = data.filter(d => {
-                        const logDate = parseCustomDate(d.date + ' ' + d.time);
-                        return logDate && logDate >= new Date(fDateFrom + 'T00:00:00');
+                        const ms = parseCustomDateMs(d.date + ' ' + d.time);
+                        return !isNaN(ms) && ms >= fromMs;
                     });
                 }
                 
                 if (fDateTo) {
                     const toDate = new Date(fDateTo + 'T00:00:00');
                     toDate.setHours(23,59,59);
+                    const toMs = toDate.getTime();
                     data = data.filter(d => {
-                        const logDate = parseCustomDate(d.date + ' ' + d.time);
-                        return logDate && logDate <= toDate;
+                        const ms = parseCustomDateMs(d.date + ' ' + d.time);
+                        return !isNaN(ms) && ms <= toMs;
                     });
                 }
             }
             
-            data.forEach(log => {
+            // حساب التوقيت مرة واحدة قبل الفرز (O(N)) بدلاً من إعادة تحليل التاريخ داخل دالة الترتيب O(N log N)
+            const sortable = data.map(log => {
                 if (!log.operator || log.operator === 'undefined') {
                     log.operator = 'مستخدم النظام';
                 }
+                return { log, ts: parseCustomDateMs((log.date || '') + ' ' + (log.time || '')) };
             });
-            
-            // ترتيب البيانات الأحدث أولاً دائماً بعد أي فلترة
-            data.sort(function(a, b) {
-                var da = parseCustomDate((a.date || '') + ' ' + (a.time || ''));
-                var db = parseCustomDate((b.date || '') + ' ' + (b.time || ''));
-                if (!da && !db) return 0;
-                if (!da) return 1;
-                if (!db) return -1;
-                return db - da;
+            sortable.sort(function(a, b) {
+                const aBad = isNaN(a.ts), bBad = isNaN(b.ts);
+                if (aBad && bBad) return 0;
+                if (aBad) return 1;
+                if (bBad) return -1;
+                return b.ts - a.ts;
             });
+            data = sortable.map(x => x.log);
             
             const viewData = data.slice(0, appData.historyLimit);
             if (viewData.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:20px; color:#777;">لا توجد سجلات تطابق شروط البحث</td></tr>';
             } else {
+                const rows = [];
                 viewData.forEach(log => {
                     // التحقق إذا كان السجل يحتوي على تغيير حالة المحطة
                     let rowClass = '';
@@ -20052,7 +20643,7 @@ window.exportConsumptionsToExcel = function() {
                     const opNotesHtml = (log.opNotes && String(log.opNotes).trim() !== '')
                         ? `<div style="margin-top:4px; color:#555; font-size:0.9rem;">📝 ملاحظات التشغيل: ${log.opNotes}</div>`
                         : '';
-                    tbody.innerHTML += `<tr class="${rowClass}">
+                    rows.push(`<tr class="${rowClass}">
                         <td>
                             <div style="font-weight:bold">${log.date}</div>
                             <div style="font-size:0.85rem; color:#666">${log.time}</div>
@@ -20062,8 +20653,9 @@ window.exportConsumptionsToExcel = function() {
                         <td>${startTimeHtml}</td>
                         <td>${stopTimeHtml}</td>
                         <td>${statusChangeHtml}${log.details}${opNotesHtml}</td>
-                    </tr>`;
+                    </tr>`);
                 });
+                tbody.innerHTML = rows.join('');
             }
             
             document.getElementById('history-status-text').textContent = `عرض ${viewData.length} من أصل ${data.length}`;
@@ -20174,30 +20766,39 @@ function updateFaultArchiveZoneOptions() {
     var zoneSel = document.getElementById('fault-archive-zone-filter');
     if (!zoneSel) return;
     if (zoneSel.options.length <= 1) {
-        zoneSel.innerHTML = '<option value="all">كل المناطق</option>';
+        var opts = ['<option value="all">كل المناطق</option>'];
         (appData.zones || []).forEach(function(z) {
-            zoneSel.innerHTML += '<option value="' + z + '">' + z + '</option>';
+            opts.push('<option value="' + z + '">' + z + '</option>');
         });
+        zoneSel.innerHTML = opts.join('');
     }
 }
 function updateFaultArchiveStationOptions() {
     var zoneSel = document.getElementById('fault-archive-zone-filter');
     var stationSel = document.getElementById('fault-archive-station-filter');
     if (!stationSel) return;
-    var prev = stationSel.value || 'all';
-    stationSel.innerHTML = '<option value="all">-- كل المحطات --</option>';
+    var curZone = zoneSel ? zoneSel.value : 'all';
     var stationsList = Object.values(appData.stations || {});
-    if (zoneSel && zoneSel.value !== 'all') {
-        stationsList = stationsList.filter(function(s) { return s.zone === zoneSel.value; });
+    if (curZone !== 'all') {
+        stationsList = stationsList.filter(function(s) { return s && s.zone === curZone; });
+    } else {
+        stationsList = stationsList.filter(function(s) { return s && typeof s === 'object'; });
     }
-    stationsList = stationsList.filter(function(s) { return s && typeof s === 'object'; });
+    var sig = curZone + '|' + stationsList.length;
+    if (stationSel.__lastFaultOptsSig === sig && stationSel.options.length > 1) return;
+    stationSel.__lastFaultOptsSig = sig;
+    var prev = stationSel.value || 'all';
     stationsList.sort(function(a, b) { 
         var nameA = a.name || '';
         var nameB = b.name || '';
         return nameA.localeCompare(nameB); 
-    }).forEach(function(s) {
-        stationSel.innerHTML += '<option value="' + (s.name || 'unknown') + '">' + (s.name || 'محطة غير معروفة') + '</option>';
     });
+    var opts = ['<option value="all">-- كل المحطات --</option>'];
+    for (var i = 0; i < stationsList.length; i++) {
+        var s = stationsList[i];
+        opts.push('<option value="' + (s.name || 'unknown') + '">' + (s.name || 'محطة غير معروفة') + '</option>');
+    }
+    stationSel.innerHTML = opts.join('');
     var opt = Array.from(stationSel.options).some(function(o) { return o.value === prev; });
     if (opt) stationSel.value = prev;
 }
@@ -20210,10 +20811,11 @@ function updateFaultArchiveTypeOptions() {
         if (f && f.type) set.add(f.type);
     });
     var types = Array.from(set).sort(function(a, b) { return (a || '').localeCompare(b || ''); });
-    typeSel.innerHTML = '<option value="all">كل الأعطال</option>';
+    var opts = ['<option value="all">كل الأعطال</option>'];
     types.forEach(function(t) {
-        typeSel.innerHTML += '<option value="' + t + '">' + t + '</option>';
+        opts.push('<option value="' + t + '">' + t + '</option>');
     });
+    typeSel.innerHTML = opts.join('');
 }
 function renderFaultsLog() {
     const activeBody = document.getElementById('active-faults-body');
@@ -20304,10 +20906,6 @@ function renderFaultsLog() {
         const statusText = document.getElementById('faults-status-text');
         if (statusText) statusText.textContent = '';
         if (loadMoreBtn) loadMoreBtn.style.display = 'none';
-        
-        updateFaultArchiveZoneOptions();
-        updateFaultArchiveStationOptions();
-        updateFaultArchiveTypeOptions();
         return;
     }
 
@@ -20335,12 +20933,10 @@ function renderFaultsLog() {
         });
     }
     
-    // ترتيب تنازلي (الأحدث أولاً)
-    histFaults.sort((a, b) => {
-        const dateA = parseCustomDate(a.endTime);
-        const dateB = parseCustomDate(b.endTime);
-        return dateB - dateA;
-    });
+    // ترتيب تنازلي (الأحدث أولاً) مع حساب التوقيت مرة واحدة
+    const sortedHistFaults = histFaults.map(f => ({ f, ts: parseCustomDateMs(f.endTime) || 0 }));
+    sortedHistFaults.sort((a, b) => b.ts - a.ts);
+    histFaults = sortedHistFaults.map(x => x.f);
 
     const totalFaults = histFaults.length;
     const displayedFaults = histFaults.slice(0, appData.faultsLimit);
@@ -20393,9 +20989,10 @@ function loadMoreFaults() {
         function updateStationFilter() {
             const z = document.getElementById('filter-zone').value;
             const s = document.getElementById('filter-station');
-            s.innerHTML = '<option value="all">كل المحطات</option>';
             const list = Object.values(appData.stations || {}).filter(st => st && st.name && (z === 'all' || st.zone === z));
-            list.sort((a,b) => a.name.localeCompare(b.name)).forEach(st => s.innerHTML += `<option value="${st.name}">${st.name}</option>`);
+            const opts = ['<option value="all">كل المحطات</option>'];
+            list.sort((a,b) => a.name.localeCompare(b.name)).forEach(st => opts.push(`<option value="${st.name}">${st.name}</option>`));
+            s.innerHTML = opts.join('');
         }
 
         // Initial Load — بدون تحميل كامل جدول users لتوفير البيانات؛ يتم التحقق من مستخدم واحد عند الدخول
@@ -20419,15 +21016,12 @@ function loadMoreFaults() {
         // 1. نحتفظ بنسخة من دالة العرض الأصلية
         const _originalShowScreen = showScreen;
 
-        // 2. نقوم بتعديل دالة showScreen لإضافة "نقطة عودة" في ذاكرة المتصفح
-        showScreen = function(screenId) {
+        // 2. نقوم بتعديل دالة showScreen مع تمرير addToHistory دون إفقاده ومنع تراكم التكرار
+        showScreen = function(screenId, addToHistory = true) {
             // تنفيذ الدالة الأصلية لتبديل الشاشة
-            _originalShowScreen(screenId);
+            _originalShowScreen(screenId, addToHistory);
 
-            // إذا كانت الشاشة الجديدة "شاشة فرعية" (ليست الدخول ولا الرئيسية)
-            // نقوم بإضافة حالة جديدة لتاريخ المتصفح حتى يشعر زر الرجوع بوجود خطوة سابقة
-            if (screenId !== 'login' && screenId !== 'stations') {
-                // التأكد من عدم تكرار الحالة الحالية لتجنب تراكم التاريخ
+            if (addToHistory !== false && screenId !== 'login' && screenId !== 'stations') {
                 if (!history.state || history.state.screen !== screenId) {
                     window.history.pushState({screen: screenId}, null, `#${screenId}`);
                 }
@@ -20435,8 +21029,9 @@ function loadMoreFaults() {
         };
 
 
-        // 3. الاستماع لحدث الضغط على زر "Back" في الموبايل
+        // 3. الاستماع لحدث الضغط على زر "Back" في الموبايل (مع منع إعادة الرسم المزدوج إذا تمت المعالجة في onpopstate)
 window.addEventListener('popstate', function(event) {
+    if (window.__handledPopstateEvent === event) return;
     if (window.__closingMediaViewerHistory) {
         window.__closingMediaViewerHistory = false;
         return;
@@ -20466,18 +21061,9 @@ window.addEventListener('popstate', function(event) {
     }
 
     // ب) التعامل مع الشاشات
-    // معرفة الشاشة النشطة حالياً
     const activeScreen = document.querySelector('.screen.active');
-    // إذا كنا في أي شاشة غير "تسجيل الدخول" وغير "الرئيسية"
     if (activeScreen && activeScreen.id !== 'login-screen' && activeScreen.id !== 'stations-screen') {
-        // نعود للشاشة الرئيسية يدوياً
-        _originalShowScreen('stations');
-        
-        // --- التعديل هنا: تم حذف الكود الذي كان يعيد التبويب إلى "الكل" ---
-        // وبدلاً من ذلك، نضمن أن المحطات المعروضة هي الخاصة بالمنطقة المحفوظة
-        if (appData.currentZone) {
-            renderStations(appData.currentZone);
-        }
+        _originalShowScreen('stations', false);
     }
 });
 
@@ -24676,9 +25262,16 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         });
 
         const dashSearch = document.getElementById('sup-dashboard-station-search');
-        if (dashSearch) dashSearch.addEventListener('input', () => {
-            if (appData.lastSupervisorEvalData) renderSupervisorKpiAndTables(appData.lastSupervisorEvalData);
-        });
+        if (dashSearch) {
+            let dashSearchTimer = null;
+            dashSearch.addEventListener('input', () => {
+                if (dashSearchTimer) clearTimeout(dashSearchTimer);
+                dashSearchTimer = setTimeout(() => {
+                    dashSearchTimer = null;
+                    if (appData.lastSupervisorEvalData) renderSupervisorKpiAndTables(appData.lastSupervisorEvalData);
+                }, 150);
+            });
+        }
 
         // عند تغيير المشرف في شاشة إضافة/تعديل المنطقة: يحتفظ باسم المنطقة دون تغييره لاسم المشرف ويتحدث سجل فترات الإشراف
         const assignSel = document.getElementById('supervisor-assign-select');
@@ -24754,7 +25347,16 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         if (filterModeSel) filterModeSel.addEventListener('change', () => renderSupervisorStationsGridOnly());
 
         const searchInput = document.getElementById('supervisor-assign-search');
-        if (searchInput) searchInput.addEventListener('input', () => renderSupervisorStationsGridOnly());
+        if (searchInput) {
+            let assignSearchTimer = null;
+            searchInput.addEventListener('input', () => {
+                if (assignSearchTimer) clearTimeout(assignSearchTimer);
+                assignSearchTimer = setTimeout(() => {
+                    assignSearchTimer = null;
+                    renderSupervisorStationsGridOnly();
+                }, 150);
+            });
+        }
 
         const btnAll = document.getElementById('supervisor-select-all');
         if (btnAll) btnAll.addEventListener('click', () => {
@@ -26772,15 +27374,16 @@ function initFaultReportingScreen() {
 
     // تعبئة المناطق
     const zoneSelect = document.getElementById('report-zone');
-    zoneSelect.innerHTML = '<option value="">اختر المنطقة</option>';
-    appData.zones.forEach(z => {
-        zoneSelect.innerHTML += `<option value="${z}">${z}</option>`;
-    });
+    const rzOpts = ['<option value="">اختر المنطقة</option>'];
+    appData.zones.forEach(z => { rzOpts.push(`<option value="${z}">${z}</option>`); });
+    zoneSelect.innerHTML = rzOpts.join('');
     
     // تعبئة فلتر الجدول
     const filterZone = document.getElementById('filter-report-zone');
     if(filterZone.options.length <= 1) {
-        appData.zones.forEach(z => { filterZone.innerHTML += `<option value="${z}">${z}</option>`; });
+        const fzOpts = [filterZone.innerHTML || '<option value="all">كل المناطق</option>'];
+        appData.zones.forEach(z => { fzOpts.push(`<option value="${z}">${z}</option>`); });
+        filterZone.innerHTML = fzOpts.join('');
     }
 
     if (typeof loadDriveSettings === 'function') loadDriveSettings();
@@ -26791,23 +27394,27 @@ function initFaultReportingScreen() {
 function updateReportStations() {
     const zone = document.getElementById('report-zone').value;
     const stationSelect = document.getElementById('report-station');
-    stationSelect.innerHTML = '<option value="">اختر المحطة</option>';
-    
-    if (!zone) return;
+    if (!zone) {
+        stationSelect.innerHTML = '<option value="">اختر المحطة</option>';
+        return;
+    }
 
     const filteredStations = Object.values(appData.stations || {}).filter(s => s && s.name && s.zone === zone);
     filteredStations.sort((a,b) => a.name.localeCompare(b.name));
+    const opts = ['<option value="">اختر المحطة</option>'];
     filteredStations.forEach(s => {
-        stationSelect.innerHTML += `<option value="${s.name}" data-pumps="${s.pumps ? s.pumps.length : 4}">${s.name}</option>`;
+        opts.push(`<option value="${s.name}" data-pumps="${s.pumps ? s.pumps.length : 4}">${s.name}</option>`);
     });
+    stationSelect.innerHTML = opts.join('');
 }
 
 function updateReportComponents() {
     const stationSelect = document.getElementById('report-station');
     const compSelect = document.getElementById('report-component');
-    compSelect.innerHTML = '<option value="">حدد مكان العطل</option>';
-    
-    if (!stationSelect.value) return;
+    if (!stationSelect.value) {
+        compSelect.innerHTML = '<option value="">حدد مكان العطل</option>';
+        return;
+    }
 
     // الحصول على عدد المضخات من البيانات المخزنة في الـ Option
     const selectedOption = stationSelect.options[stationSelect.selectedIndex];
@@ -26820,15 +27427,14 @@ function updateReportComponents() {
         "التهوية"  ,"شبكات المياه"  , "التكييفات", "الغواطس", "المحولات", "الإنارة", "تجهيزات ومباني"
     ];
 
-    // إضافة المضخات ديناميكياً
+    const cOpts = ['<option value="">حدد مكان العطل</option>'];
     for(let i=1; i<=pumpCount; i++) {
-        compSelect.innerHTML += `<option value="مضخة ${i}">مضخة ${i}</option>`;
+        cOpts.push(`<option value="مضخة ${i}">مضخة ${i}</option>`);
     }
-
-    // إضافة باقي المكونات
     components.forEach(c => {
-        compSelect.innerHTML += `<option value="${c}">${c}</option>`;
+        cOpts.push(`<option value="${c}">${c}</option>`);
     });
+    compSelect.innerHTML = cOpts.join('');
 }
 
 
@@ -30269,23 +30875,40 @@ window.closeComponentHistory = function(fromPopState) {
 
     const start = () => {
         const isModalish = (el) => !!(el && el.nodeType === 1 && ((el.id && /modal/i.test(el.id)) || (el.classList && (el.classList.contains('modal') || el.classList.contains('custom-modal')))));
-        const relevant = (muts) => {
+        // V1.8: مراقبة عناصر النوافذ المنبثقة فقط بدلاً من subtree:true على كامل document.body
+        const observed = new WeakSet();
+        const classObs = new MutationObserver(() => schedule());
+        const watchModal = (el) => {
+            if (!el || observed.has(el) || isExcluded(el)) return;
+            observed.add(el);
+            try { classObs.observe(el, { attributes: true, attributeFilter: ['class'] }); } catch (_) {}
+        };
+        document.querySelectorAll('.modal, .custom-modal, [id*="modal"], [id*="Modal"]').forEach(watchModal);
+        const bodyObs = new MutationObserver((muts) => {
+            let needSync = false;
             for (let i = 0; i < muts.length; i++) {
                 const m = muts[i];
-                if (m.type === 'attributes') { if (isModalish(m.target)) return true; continue; }
-                if (tracked.length && m.removedNodes && m.removedNodes.length) return true;
+                if (tracked.length && m.removedNodes && m.removedNodes.length) {
+                    for (let r = 0; r < m.removedNodes.length; r++) {
+                        if (isModalish(m.removedNodes[r])) { needSync = true; break; }
+                    }
+                }
                 for (let j = 0; j < m.addedNodes.length; j++) {
                     const n = m.addedNodes[j];
                     if (n.nodeType !== 1) continue;
-                    if (isModalish(n)) return true;
-                    if (n.querySelector && n.querySelector('[id*="modal" i],.modal,.custom-modal')) return true;
+                    if (isModalish(n)) { watchModal(n); needSync = true; }
                 }
             }
-            return false;
-        };
-        new MutationObserver((muts) => { if (relevant(muts)) schedule(); }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+            if (needSync) schedule();
+        });
+        bodyObs.observe(document.body, { childList: true });
     };
-    if (document.body) start(); else document.addEventListener('DOMContentLoaded', start);
+    if (document.body) {
+        if (window.requestIdleCallback) window.requestIdleCallback(start, { timeout: 1500 });
+        else setTimeout(start, 0);
+    } else {
+        document.addEventListener('DOMContentLoaded', start);
+    }
 })();
 
 window.openComponentHistory = function(encStation, encComponent, currentKey) {
@@ -32773,7 +33396,7 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
             }
             // تطبيق الحد الأقصى للعرض
             const displayedActive = activeOrders.slice(0, appData.activeOrdersLimit);
-            
+            const activeRowsHtml = [];
             displayedActive.forEach(order => {
                 // تنسيق الأقسام
                 let deptsHtml = '';
@@ -32898,7 +33521,7 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                     ? `<td style="text-align:center; vertical-align:middle;"><input type="checkbox" class="wo-select-cb-active" data-wo-key="${order.key}" onchange="updateSelectedWorkOrdersUI('active')" style="width:17px; height:17px; cursor:pointer;"></td>`
                     : '';
 
-                activeBody.innerHTML += `
+                activeRowsHtml.push(`
                     <tr id="wo-row-${order.key}" data-wo-key="${order.key}" class="${rowClass}" style="${rowStyle}">
                         ${activeSelectCell}
                         <td>${order.startDate || '-'}${urgentBadge}</td>
@@ -32927,8 +33550,9 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                         <td style="color:${order.isFrozen ? '#e67e22' : 'red'}; font-weight:bold">${order.diffDays} يوم</td>
                         <td>${actionButtons}</td>
                     </tr>
-                `;
+                `);
             });
+            activeBody.innerHTML = activeRowsHtml.join('');
 
             const btnLoadMore = document.getElementById('load-more-active-wo');
             if (btnLoadMore) {
@@ -32946,15 +33570,14 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
             const btnLoadMoreArch = document.getElementById('load-more-archive-wo');
             if(btnLoadMoreArch) btnLoadMoreArch.style.display = 'none';
         } else {
-            // ترتيب الأرشيف من الأحدث إلى الأقدم حسب تاريخ الإصلاح
-            archiveOrders.sort((a, b) => {
-                const dateA = parseCustomDate(`${a.fixDate || '01/01/1970'} ${a.fixTime || '00:00:00'}`);
-                const dateB = parseCustomDate(`${b.fixDate || '01/01/1970'} ${b.fixTime || '00:00:00'}`);
-                const tsA = dateA ? dateA.getTime() : 0;
-                const tsB = dateB ? dateB.getTime() : 0;
-                return tsB - tsA;
-            });
-            const displayedArchive = archiveOrders.slice(0, appData.archiveOrdersLimit);
+            // ترتيب الأرشيف من الأحدث إلى الأقدم حسب تاريخ الإصلاح (مع حساب التوقيت مرة واحدة)
+            const sortableArchive = archiveOrders.map(o => ({
+                o,
+                ts: parseCustomDateMs(`${o.fixDate || '01/01/1970'} ${o.fixTime || '00:00:00'}`) || 0
+            }));
+            sortableArchive.sort((a, b) => b.ts - a.ts);
+            const displayedArchive = sortableArchive.slice(0, appData.archiveOrdersLimit).map(x => x.o);
+            const archiveRowsHtml = [];
             displayedArchive.forEach(order => {
                 let deptsHtml = '';
                 if (order.departments && Array.isArray(order.departments)) {
@@ -32967,7 +33590,7 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                     ? `<td style="text-align:center; vertical-align:middle;"><input type="checkbox" class="wo-select-cb-archive" data-wo-key="${order.key}" onchange="updateSelectedWorkOrdersUI('archive')" style="width:17px; height:17px; cursor:pointer;"></td>`
                     : '';
 
-                archiveBody.innerHTML += `
+                archiveRowsHtml.push(`
                     <tr>
                         ${archiveSelectCell}
                         <td>
@@ -33003,8 +33626,9 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                         </td>
                         <td>${order.fixedBy || '-'}</td>
                     </tr>
-                `;
+                `);
             });
+            archiveBody.innerHTML = archiveRowsHtml.join('');
 
             const btnLoadMoreArch = document.getElementById('load-more-archive-wo');
             if(btnLoadMoreArch) {
@@ -33411,22 +34035,23 @@ document.getElementById('btn-go-to-archive').addEventListener('click', () => {
         loadStations(function() {
             var z = document.getElementById('archive-filter-zone');
             if (z && z.options.length <= 1) { 
-                appData.zones.forEach(function(zone){ 
-                    z.innerHTML += '<option value="'+zone+'">'+zone+'</option>'; 
-                }); 
+                var zOpts = [z.innerHTML || '<option value="">كل المناطق</option>'];
+                appData.zones.forEach(function(zone){ zOpts.push('<option value="'+zone+'">'+zone+'</option>'); });
+                z.innerHTML = zOpts.join('');
             }
 
             function populateArchiveStationDropdown(selectedZone) {
                 var stationDropdown = document.getElementById('archive-filter-station');
                 if (!stationDropdown) return;
                 var prevVal = stationDropdown.value || '';
-                stationDropdown.innerHTML = '<option value="">كل المحطات</option>';
                 var stList = Object.values(appData.stations || {}).filter(function(st) {
                     return st && st.name && (!selectedZone || st.zone === selectedZone);
                 }).sort(function(a, b) { return String(a.name).localeCompare(String(b.name), 'ar', { numeric: true }); });
-                stList.forEach(function(station) {
-                    stationDropdown.innerHTML += '<option value="'+station.name+'">'+station.name+'</option>';
-                });
+                var opts = ['<option value="">كل المحطات</option>'];
+                for (var i = 0; i < stList.length; i++) {
+                    opts.push('<option value="'+stList[i].name+'">'+stList[i].name+'</option>');
+                }
+                stationDropdown.innerHTML = opts.join('');
                 if (prevVal && Array.from(stationDropdown.options).some(function(o){ return o.value === prevVal; })) {
                     stationDropdown.value = prevVal;
                 }
@@ -33912,12 +34537,13 @@ window.renderStationSpecificLogs = function(stationId) {
             faultsBody.parentElement.style.display = 'table';
             noFaultsMsg.style.display = 'none';
             
+            const fRows = [];
             faults.forEach(item => {
                 let statusBadge = '<span class="status-inactive">انتظار</span>';
                 if(item.supervisorStatus === 'confirmed') statusBadge = '<span class="status-active">مؤكد</span>';
                 if(item.supervisorStatus === 'cancelled') statusBadge = '<span class="status-cancelled">ملغي</span>';
                 
-                faultsBody.innerHTML += `
+                fRows.push(`
                     <tr class="station-fault-row" style="background-color: #fff5f5;">
                         <td>${item.displayDate}</td>
                         <td>${item.reporter}</td>
@@ -33930,8 +34556,9 @@ window.renderStationSpecificLogs = function(stationId) {
                         </td>
                         <td>${statusBadge}</td>
                     </tr>
-                `;
+                `);
             });
+            faultsBody.innerHTML = fRows.join('');
         }
     });
 
@@ -33968,8 +34595,9 @@ window.renderStationSpecificLogs = function(stationId) {
             woBody.parentElement.style.display = 'table';
             noWoMsg.style.display = 'none';
             
+            const woRows = [];
             orders.forEach(item => {
-                woBody.innerHTML += `
+                woRows.push(`
                     <tr style="background-color: #f0f8ff;">
                         <td>${item.displayDate}</td>
                         <td>${item.issuer}</td>
@@ -33986,8 +34614,9 @@ window.renderStationSpecificLogs = function(stationId) {
                         </td>
                         <td><span class="status-active">جاري العمل</span></td>
                     </tr>
-                `;
+                `);
             });
+            woBody.innerHTML = woRows.join('');
         }
     });
 };
@@ -34104,11 +34733,10 @@ window.openStationVisitsFromHub = function() {
     
     const stationFilter = document.getElementById('filter-visit-station');
     if (stationFilter) {
-        stationFilter.innerHTML = '<option value="all">كل المحطات</option>';
         const stations = Object.values(appData.stations || {}).filter(s => s && s.name).sort((a, b) => a.name.localeCompare(b.name));
-        stations.forEach(s => {
-            stationFilter.innerHTML += `<option value="${s.name}">${s.name}</option>`;
-        });
+        const vOpts = ['<option value="all">كل المحطات</option>'];
+        stations.forEach(s => { vOpts.push(`<option value="${s.name}">${s.name}</option>`); });
+        stationFilter.innerHTML = vOpts.join('');
         stationFilter.value = 'all';
     }
     
@@ -34853,18 +35481,32 @@ document.addEventListener('DOMContentLoaded', function() {
             </div>
         `;
         
-        // إضافة زر الحذف بعد زر التصدير
-        const exportDiv = document.querySelector('.filter-item:has(#btn-export-history)');
+        // إضافة زر الحذف بعد زر التصدير (بدون استخدام :has() المتعطل على المتصفحات القديمة)
+        const exportBtnEl = document.getElementById('btn-export-history');
+        const exportDiv = exportBtnEl ? exportBtnEl.closest('.filter-item') : null;
         if (exportDiv) {
             exportDiv.insertAdjacentHTML('afterend', deleteButtonHtml);
         }
     }
+
+    // ضبط كلاس شاشة الدخول الافتراضي + تزامن كلاس is-checked للبطاقات على المتصفحات القديمة
+    if (document.getElementById('login-screen') && document.getElementById('login-screen').classList.contains('active')) {
+        document.body.classList.add('screen-login');
+    }
+    document.addEventListener('change', function(e) {
+        const t = e.target;
+        if (!t || t.tagName !== 'INPUT') return;
+        const card = t.closest ? t.closest('.dept-card, .urgent-order-card') : null;
+        if (card) card.classList.toggle('is-checked', !!t.checked);
+    });
     
     // إضافة مستمع الحدث لزر الحذف
-    document.getElementById('btn-delete-history').addEventListener('click', openDeleteHistoryModal);
+    const delHistBtn = document.getElementById('btn-delete-history');
+    if (delHistBtn) delHistBtn.addEventListener('click', openDeleteHistoryModal);
     
     // إضافة مستمع الحدث لتأكيد الحذف
-    document.getElementById('btn-confirm-delete').addEventListener('click', confirmDeleteHistory);
+    const confDelBtn = document.getElementById('btn-confirm-delete');
+    if (confDelBtn) confDelBtn.addEventListener('click', confirmDeleteHistory);
     
     // تحديث ظهور زر الحذف عند الدخول
     updateDeleteButtonVisibility();
@@ -36398,15 +37040,11 @@ window.addEventListener('offline', function() {
 
     // تهيئة مستمعات الأحداث
     document.addEventListener('DOMContentLoaded', function() {
-        // تفعيل زر الإحصائيات في القائمة
+        // تفعيل زر الإحصائيات في القائمة (showScreen('statistics') تتولى التحميل والرسم مرة واحدة بدون تكرار)
         const statsBtn = document.getElementById('statistics-btn');
         if (statsBtn) {
             statsBtn.addEventListener('click', function() {
                 showScreen('statistics');
-                loadStations(function() {
-                    initStatisticsFilters();
-                    updateStatistics();
-                });
             });
         }
         
@@ -36449,12 +37087,13 @@ window.addEventListener('offline', function() {
         // حفظ القيمة الحالية إذا وجدت
         const currentVal = zFilter.value;
         
-        zFilter.innerHTML = '<option value="all">الكل</option>';
+        const zOpts = ['<option value="all">الكل</option>'];
         if (appData && appData.zones) {
             appData.zones.forEach(z => {
-                zFilter.innerHTML += `<option value="${z}">${z}</option>`;
+                zOpts.push(`<option value="${z}">${z}</option>`);
             });
         }
+        zFilter.innerHTML = zOpts.join('');
         
         if (currentVal) zFilter.value = currentVal;
         updateStatisticsStationFilter();
@@ -36469,8 +37108,7 @@ window.addEventListener('offline', function() {
         const selectedZone = zFilter.value;
         const currentStation = sFilter.value;
         
-        sFilter.innerHTML = '<option value="all">الكل</option>';
-        
+        const sOpts = ['<option value="all">الكل</option>'];
         if (appData && appData.stations) {
             const stationsList = Object.values(appData.stations).filter(s => s && s.name);
             // ترتيب أبجدي للمحطات
@@ -36478,10 +37116,11 @@ window.addEventListener('offline', function() {
             
             stationsList.forEach(s => {
                 if (selectedZone === 'all' || s.zone === selectedZone) {
-                    sFilter.innerHTML += `<option value="${s.name}">${s.name}</option>`;
+                    sOpts.push(`<option value="${s.name}">${s.name}</option>`);
                 }
             });
         }
+        sFilter.innerHTML = sOpts.join('');
         
         // محاولة استعادة الاختيار السابق إذا كان لا يزال متاحاً
         if (currentStation && sFilter.querySelector(`option[value="${currentStation}"]`)) {
@@ -37778,15 +38417,18 @@ window.addEventListener('offline', function() {
 
     // Initialize the performance screen when the document is ready
     document.addEventListener('DOMContentLoaded', function() {
-        const perfMonthInput = document.getElementById('perf-filter-month');
-        if (perfMonthInput) {
-            const today = new Date();
-            const yyyy = today.getFullYear();
-            const mm = String(today.getMonth() + 1).padStart(2, '0');
-            perfMonthInput.value = `${yyyy}-${mm}`;
-            // Trigger initial population
-            if (typeof updateWeekOptions === 'function') updateWeekOptions();
-        }
+        const initPerfMonth = () => {
+            const perfMonthInput = document.getElementById('perf-filter-month');
+            if (perfMonthInput) {
+                const today = new Date();
+                const yyyy = today.getFullYear();
+                const mm = String(today.getMonth() + 1).padStart(2, '0');
+                perfMonthInput.value = `${yyyy}-${mm}`;
+                if (typeof updateWeekOptions === 'function') updateWeekOptions();
+            }
+        };
+        if (window.requestIdleCallback) window.requestIdleCallback(initPerfMonth, { timeout: 1500 });
+        else setTimeout(initPerfMonth, 120);
         const openComp = document.getElementById('open-completion-screen');
         if (openComp) {
             openComp.addEventListener('click', function() {
@@ -39280,27 +39922,33 @@ window.addEventListener('offline', function() {
             toastMsg = 'تم تفعيل الوضع الليلي 🌙 (NIGHT)';
         }
 
-        // تطبيق الوضع على documentElement و body لتغطية كل الحالات والشاشات
-        if (effectiveTheme === 'dark') {
-            document.documentElement.setAttribute('data-theme', 'dark');
-            document.body.setAttribute('data-theme', 'dark');
-        } else {
-            document.documentElement.removeAttribute('data-theme');
-            document.body.removeAttribute('data-theme');
+        // تطبيق الوضع على documentElement و body فقط عند تغيّر السمة فعلياً (تجنب إعادة حساب CSS كل 30 ثانية)
+        const currentlyDark = document.documentElement.getAttribute('data-theme') === 'dark';
+        const wantDark = (effectiveTheme === 'dark');
+        if (wantDark !== currentlyDark) {
+            if (wantDark) {
+                document.documentElement.setAttribute('data-theme', 'dark');
+                if (document.body) document.body.setAttribute('data-theme', 'dark');
+            } else {
+                document.documentElement.removeAttribute('data-theme');
+                if (document.body) document.body.removeAttribute('data-theme');
+            }
         }
 
-        // تحديث محتوى الأيقونة والتأثير البصري
+        // تحديث محتوى الأيقونة والتأثير البصري فقط عند التغيّر
         if (icon) {
-            icon.textContent = iconChar;
-            icon.className = `theme-btn-icon ${iconClass}`;
+            if (icon.textContent !== iconChar) icon.textContent = iconChar;
+            const wantCls = `theme-btn-icon ${iconClass}`;
+            if (icon.className !== wantCls) icon.className = wantCls;
         }
-        if (btn) {
+        if (btn && btn.title !== titleText) {
             btn.title = titleText;
             btn.setAttribute('aria-label', titleText);
         }
 
-        // تحديث ساعة وحالة إعدادات المواعيد إن كانت شاشة الإعدادات مفتوحة
-        if (typeof updateThemeScheduleSettingsUI === 'function') {
+        // تحديث ساعة وحالة إعدادات المواعيد فقط إذا كانت شاشة الإعدادات مفتوحة أو عند التغيير اليدوي
+        const settingsScr = document.getElementById('settings-screen');
+        if (typeof updateThemeScheduleSettingsUI === 'function' && (showNotification || (settingsScr && settingsScr.classList.contains('active')))) {
             updateThemeScheduleSettingsUI();
         }
 
@@ -39313,11 +39961,20 @@ window.addEventListener('offline', function() {
     /**
      * التبديل الدائري بين الأوضاع: AUTO -> DAY -> NIGHT -> AUTO مع تأثير انيميشن الدوران
      */
+    let __themeSwitchTimer = null;
     function cycleThemeMode(e) {
         if (e && e.preventDefault) e.preventDefault();
         const now = Date.now();
         if (now - lastThemeCycleTimestamp < 250) return; // تفادي النقر المزدوج السريع
         lastThemeCycleTimestamp = now;
+
+        // تفعيل انتقال السمة السلس مؤقتاً أثناء التبديل اليدوي فقط
+        document.documentElement.classList.add('theme-switching');
+        if (__themeSwitchTimer) clearTimeout(__themeSwitchTimer);
+        __themeSwitchTimer = setTimeout(() => {
+            document.documentElement.classList.remove('theme-switching');
+            __themeSwitchTimer = null;
+        }, 350);
 
         const icon = document.getElementById('theme-btn-icon');
         if (icon) {
@@ -39338,9 +39995,10 @@ window.addEventListener('offline', function() {
         }
     }
 
-    // فحص دوري كل 30 ثانية لتحديث السمة إذا كان الوضع AUTO وتغير التوقيت
+    // فحص دوري كل 30 ثانية لتحديث السمة إذا كان الوضع AUTO وتغير التوقيت (مع التوقف في الخلفية)
     function startAutoThemeChecker() {
         setInterval(() => {
+            if (document.hidden) return;
             if (currentThemeMode === 'AUTO') {
                 applyThemeMode('AUTO', false);
             }
@@ -39442,20 +40100,43 @@ window.addEventListener('offline', function() {
             }
         }
 
-        function renderOptionsList() {
+        function syncSelectionOnly() {
+            const validValues = new Set();
+            const opts = selectEl.options;
+            for (let i = 0; i < opts.length; i++) {
+                const v = opts[i].value;
+                if (v && v !== 'all') validValues.add(v);
+            }
+            if (selectEl._multiSelectedStations.size > 0) {
+                Array.from(selectEl._multiSelectedStations).forEach(v => {
+                    if (!validValues.has(v)) selectEl._multiSelectedStations.delete(v);
+                });
+            }
+            updateLabelAndTrigger(false);
+        }
+
+        function renderOptionsList(forceDom) {
+            if (!forceDom && !panel.classList.contains('open')) {
+                syncSelectionOnly();
+                return;
+            }
             const q = (searchInp.value || '').trim().toLowerCase();
             const validValues = new Set();
             const items = [];
-            Array.from(selectEl.options).forEach(opt => {
-                if (!opt.value || opt.value === 'all') return;
+            const opts = selectEl.options;
+            for (let i = 0; i < opts.length; i++) {
+                const opt = opts[i];
+                if (!opt.value || opt.value === 'all') continue;
                 validValues.add(opt.value);
                 items.push({ value: opt.value, text: opt.textContent || opt.value });
-            });
+            }
             Array.from(selectEl._multiSelectedStations).forEach(v => {
                 if (!validValues.has(v)) selectEl._multiSelectedStations.delete(v);
             });
-            listEl.innerHTML = '';
-            items.filter(it => !q || it.text.toLowerCase().includes(q)).forEach(it => {
+            const frag = document.createDocumentFragment();
+            for (let i = 0; i < items.length; i++) {
+                const it = items[i];
+                if (q && !it.text.toLowerCase().includes(q)) continue;
                 const isChecked = selectEl._multiSelectedStations.has(it.value);
                 const lbl = document.createElement('label');
                 lbl.className = 'ms-station-item' + (isChecked ? ' checked' : '');
@@ -39476,8 +40157,10 @@ window.addEventListener('offline', function() {
                 sp.textContent = it.text;
                 lbl.appendChild(cb);
                 lbl.appendChild(sp);
-                listEl.appendChild(lbl);
-            });
+                frag.appendChild(lbl);
+            }
+            listEl.innerHTML = '';
+            listEl.appendChild(frag);
             updateLabelAndTrigger(false);
         }
 
@@ -39487,13 +40170,17 @@ window.addEventListener('offline', function() {
             document.querySelectorAll('.ms-station-panel.open').forEach(p => p.classList.remove('open'));
             document.querySelectorAll('.ms-station-btn.active').forEach(b => b.classList.remove('active'));
             if (!isOpen) {
-                renderOptionsList();
+                renderOptionsList(true);
                 panel.classList.add('open');
                 btn.classList.add('active');
             }
         };
         panel.onclick = function(e) { e.stopPropagation(); };
-        searchInp.oninput = function() { renderOptionsList(); };
+        let searchDebounce = null;
+        searchInp.oninput = function() {
+            if (searchDebounce) clearTimeout(searchDebounce);
+            searchDebounce = setTimeout(() => { searchDebounce = null; renderOptionsList(true); }, 110);
+        };
         btnAll.onclick = function() {
             const q = (searchInp.value || '').trim().toLowerCase();
             Array.from(selectEl.options).forEach(opt => {
@@ -39502,19 +40189,26 @@ window.addEventListener('offline', function() {
                     selectEl._multiSelectedStations.add(opt.value);
                 }
             });
-            renderOptionsList();
+            renderOptionsList(true);
             updateLabelAndTrigger(true);
         };
         btnClear.onclick = function() {
             selectEl._multiSelectedStations.clear();
-            renderOptionsList();
+            renderOptionsList(true);
             updateLabelAndTrigger(true);
         };
 
-        const obs = new MutationObserver(function() { renderOptionsList(); });
+        let obsRaf = 0;
+        const obs = new MutationObserver(function() {
+            if (obsRaf) return;
+            obsRaf = requestAnimationFrame(function() {
+                obsRaf = 0;
+                renderOptionsList(false);
+            });
+        });
         obs.observe(selectEl, { childList: true });
-        selectEl._syncMultiSelectUI = renderOptionsList;
-        renderOptionsList();
+        selectEl._syncMultiSelectUI = function() { renderOptionsList(false); };
+        syncSelectionOnly();
     }
 
     function initAllStationMultiSelects() {
@@ -39524,10 +40218,16 @@ window.addEventListener('offline', function() {
                 if (el) setupStationMultiSelect(el);
             });
         };
-        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', run);
-        else run();
+        const deferRun = () => {
+            if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 1200 });
+            else setTimeout(run, 100);
+        };
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', deferRun);
+        else deferRun();
         document.addEventListener('click', function() {
-            document.querySelectorAll('.ms-station-panel.open').forEach(p => p.classList.remove('open'));
+            const openPanels = document.querySelectorAll('.ms-station-panel.open');
+            if (openPanels.length === 0) return;
+            openPanels.forEach(p => p.classList.remove('open'));
             document.querySelectorAll('.ms-station-btn.active').forEach(b => b.classList.remove('active'));
         });
     }
@@ -39646,9 +40346,17 @@ window.addEventListener('offline', function() {
 
     // ---------- حالة الشهر الحالي لكل المحطات (للتنبيهات) ----------
     const status = { month: null, data: {}, loaded: false, loading: false, ok: false, cbs: [] };
-    function isDue() { return !!alertTarget(); }
+    let _cachedAlertTarget = { ts: 0, val: null };
+    function alertTargetCached() {
+        const now = Date.now();
+        if (now - _cachedAlertTarget.ts < 30000) return _cachedAlertTarget.val;
+        _cachedAlertTarget.ts = now;
+        _cachedAlertTarget.val = alertTarget();
+        return _cachedAlertTarget.val;
+    }
+    function isDue() { return !!alertTargetCached(); }
     function loadStatus(cb, force) {
-        const mk = alertTarget();
+        const mk = alertTargetCached();
         if (!mk) { status.ok = false; if (cb) cb(); return; }
         if (!force && status.loaded && status.month === mk) { if (cb) cb(); return; }
         if (cb) status.cbs.push(cb);
@@ -39673,7 +40381,38 @@ window.addEventListener('offline', function() {
     }
     function rerenderStations() {
         const scr = $('stations-screen');
-        if (scr && scr.classList.contains('active') && typeof renderStations === 'function') {
+        if (!scr || !scr.classList.contains('active')) return;
+        // V1.8: تحديث خانة تنبيه الاستهلاكات فقط على الكروت المرسومة بدلاً من هدم وإعادة بناء 282 كارت بالكامل
+        if (window.__stationCardMap && window.__stationCardMap.size > 0 && appData && appData.stations) {
+            const keysToPatch = [];
+            const seen = new Set();
+            window.__stationCardMap.forEach((card, k) => {
+                if (seen.has(card)) return;
+                seen.add(card);
+                const stKey = card.getAttribute('data-station-key') || k;
+                const s = appData.stations[stKey];
+                if (!s) return;
+                const alertHtml = window.mrCardAlertHtml ? window.mrCardAlertHtml(s) : '';
+                const bar = card.querySelector('.station-alerts-bar');
+                const slot = bar && bar.children && bar.children[3];
+                if (slot) {
+                    const wantHtml = alertHtml || '<span class="alert-icon-ghost" title="تسجيل الاستهلاك مكتمل">🔢</span>';
+                    const wantCls = alertHtml ? 'alert-slot slot-has-alert slot-pulse-purple' : 'alert-slot';
+                    if (slot.className !== wantCls) slot.className = wantCls;
+                    if (slot.innerHTML !== wantHtml) {
+                        slot.innerHTML = wantHtml;
+                        card.__renderSig = null;
+                    }
+                } else {
+                    keysToPatch.push(stKey);
+                }
+            });
+            if (keysToPatch.length > 0 && typeof window.patchStationCards === 'function') {
+                window.patchStationCards(keysToPatch);
+            }
+            return;
+        }
+        if (typeof renderStations === 'function') {
             const at = document.querySelector('.nav-tab.active');
             renderStations(at ? at.dataset.zone : 'all');
         }
@@ -39681,8 +40420,9 @@ window.addEventListener('offline', function() {
     // رمز التنبيه على كارت المحطة (من يوم 29 حتى إتمام التسجيل)
     window.mrCardAlertHtml = function (s) {
         try {
-            if (!s || !isDue()) return '';
-            if (!status.loaded || status.month !== alertTarget()) {
+            const mk = alertTargetCached();
+            if (!s || !mk) return '';
+            if (!status.loaded || status.month !== mk) {
                 if (!status.loading) loadStatus(rerenderStations);
                 return '';
             }
@@ -47121,11 +47861,15 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
 
             window.bindSerkiEvents = bindSerkiEvents;
 
+    const deferBindSerki = () => {
+        if (window.requestIdleCallback) window.requestIdleCallback(bindSerkiEvents, { timeout: 1500 });
+        else setTimeout(bindSerkiEvents, 120);
+    };
     if (document.readyState === 'loading') {
         // archive trigger disabled
-        document.addEventListener('DOMContentLoaded', bindSerkiEvents);
+        document.addEventListener('DOMContentLoaded', deferBindSerki);
     } else {
-        bindSerkiEvents();
+        deferBindSerki();
     }
 
     const origRenderSupervisor = window.renderSupervisorDashboard;
