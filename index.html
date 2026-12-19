@@ -9275,22 +9275,22 @@ html.low-end-device .station-alerts-bar .pending-approval-badge-glow {
     animation: none !important;
 }
 
-/* توافق بطاقات الأقسام والطلب العاجل على المتصفحات القديمة التي لا تدعم :has() */
-.dept-card.is-checked { border-color: #2563eb; background: #f5f9ff; }
-.dept-card.is-checked .dept-check-indicator { background: #2563eb; border-color: #2563eb; }
-.dept-card[data-dept="ميكانيكا"].is-checked { border-color: #ea580c; background: #fffaf5; }
-.dept-card[data-dept="ميكانيكا"].is-checked .dept-check-indicator { background: #ea580c; border-color: #ea580c; }
-.dept-card[data-dept="كهرباء"].is-checked { border-color: #d97706; background: #fffdf5; }
-.dept-card[data-dept="كهرباء"].is-checked .dept-check-indicator { background: #d97706; border-color: #d97706; }
-.dept-card[data-dept="I&C"].is-checked { border-color: #9333ea; background: #fbf7ff; }
-.dept-card[data-dept="I&C"].is-checked .dept-check-indicator { background: #9333ea; border-color: #9333ea; }
-.dept-card[data-dept="تكييف"].is-checked { border-color: #0d9488; background: #f5fdfb; }
-.dept-card[data-dept="تكييف"].is-checked .dept-check-indicator { background: #0d9488; border-color: #0d9488; }
-.dept-card[data-dept="تجهيزات"].is-checked { border-color: #475569; background: #f8fafc; }
-.dept-card[data-dept="تجهيزات"].is-checked .dept-check-indicator { background: #475569; border-color: #475569; }
-.urgent-order-card.is-checked .urgent-title { color: #dc2626; }
-.urgent-order-card.is-checked .urgent-switch { background: #dc2626; }
-.urgent-order-card.is-checked .urgent-switch-thumb { right: 22px; }
+/* توافق بطاقات الأقسام والطلب العاجل على المتصفحات القديمة فقط التي لا تدعم :has() */
+html.legacy-browser .dept-card.is-checked { border-color: #2563eb; background: #f5f9ff; }
+html.legacy-browser .dept-card.is-checked .dept-check-indicator { background: #2563eb; border-color: #2563eb; }
+html.legacy-browser .dept-card[data-dept="ميكانيكا"].is-checked { border-color: #ea580c; background: #fffaf5; }
+html.legacy-browser .dept-card[data-dept="ميكانيكا"].is-checked .dept-check-indicator { background: #ea580c; border-color: #ea580c; }
+html.legacy-browser .dept-card[data-dept="كهرباء"].is-checked { border-color: #d97706; background: #fffdf5; }
+html.legacy-browser .dept-card[data-dept="كهرباء"].is-checked .dept-check-indicator { background: #d97706; border-color: #d97706; }
+html.legacy-browser .dept-card[data-dept="I&C"].is-checked { border-color: #9333ea; background: #fbf7ff; }
+html.legacy-browser .dept-card[data-dept="I&C"].is-checked .dept-check-indicator { background: #9333ea; border-color: #9333ea; }
+html.legacy-browser .dept-card[data-dept="تكييف"].is-checked { border-color: #0d9488; background: #f5fdfb; }
+html.legacy-browser .dept-card[data-dept="تكييف"].is-checked .dept-check-indicator { background: #0d9488; border-color: #0d9488; }
+html.legacy-browser .dept-card[data-dept="تجهيزات"].is-checked { border-color: #475569; background: #f8fafc; }
+html.legacy-browser .dept-card[data-dept="تجهيزات"].is-checked .dept-check-indicator { background: #475569; border-color: #475569; }
+html.legacy-browser .urgent-order-card.is-checked .urgent-title { color: #dc2626; }
+html.legacy-browser .urgent-order-card.is-checked .urgent-switch { background: #dc2626; }
+html.legacy-browser .urgent-order-card.is-checked .urgent-switch-thumb { right: 22px; }
 
 @media (prefers-reduced-motion: reduce) {
     .station-alerts-bar > .alert-slot::before,
@@ -12897,15 +12897,25 @@ document.querySelectorAll('.menu-item').forEach(item => {
                 if (dbPromise) return dbPromise;
                 dbPromise = new Promise(function(resolve) {
                     if (typeof indexedDB === 'undefined') { resolve(null); return; }
+                    var settled = false;
+                    var done = function(val) {
+                        if (settled) return;
+                        settled = true;
+                        clearTimeout(timer);
+                        resolve(val);
+                    };
+                    // مهلة أمان لمنع تعليق الدخول لو كان IndexedDB محجوزاً أو بطيئاً على هاتف قديم
+                    var timer = setTimeout(function() { done(null); }, 650);
                     try {
                         var req = indexedDB.open('toshka_cache_db', 1);
                         req.onupgradeneeded = function(e) {
                             var d = e.target.result;
                             if (!d.objectStoreNames.contains('kv')) d.createObjectStore('kv');
                         };
-                        req.onsuccess = function() { resolve(req.result); };
-                        req.onerror = function() { resolve(null); };
-                    } catch (e) { resolve(null); }
+                        req.onsuccess = function() { done(req.result); };
+                        req.onerror = function() { done(null); };
+                        req.onblocked = function() { done(null); };
+                    } catch (e) { done(null); }
                 });
                 return dbPromise;
             }
@@ -12914,12 +12924,20 @@ document.querySelectorAll('.menu-item').forEach(item => {
                     return openDb().then(function(d) {
                         if (!d) return null;
                         return new Promise(function(resolve) {
+                            var settled = false;
+                            var done = function(val) {
+                                if (settled) return;
+                                settled = true;
+                                clearTimeout(timer);
+                                resolve(val);
+                            };
+                            var timer = setTimeout(function() { done(null); }, 700);
                             try {
                                 var tx = d.transaction('kv', 'readonly');
                                 var req = tx.objectStore('kv').get(key);
-                                req.onsuccess = function() { resolve(req.result === undefined ? null : req.result); };
-                                req.onerror = function() { resolve(null); };
-                            } catch (e) { resolve(null); }
+                                req.onsuccess = function() { done(req.result === undefined ? null : req.result); };
+                                req.onerror = function() { done(null); };
+                            } catch (e) { done(null); }
                         });
                     });
                 },
@@ -14377,10 +14395,14 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 return;
             }
             var cbCalled = false;
-            if (hasAppliedCache && !forceReload) {
-                appData.appConfigLoadedInSession = true;
+            var fireCb = function() {
+                if (cbCalled) return;
                 cbCalled = true;
                 if (cb) cb();
+            };
+            if (hasAppliedCache && !forceReload) {
+                appData.appConfigLoadedInSession = true;
+                fireCb();
                 // تحديث خفيف لأسماء المناطق ورقم نسخة الشعار (~13 بايت) دون إعادة تنزيل الشعار Base64 إلا إذا تغيّر فعلياً
                 Promise.all([
                     db.ref('appConfig/zones').once('value').catch(function() { return null; }),
@@ -14403,6 +14425,12 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 }).catch(function() {});
                 return;
             }
+            // عند عدم وجود forceReload، لا نُعطّل فتح شاشة المحطات انتظاراً لتنزيل الشعار Base64 من السيرفر؛
+            // المناطق الافتراضية موجودة بالفعل في appData.zones، ونحدّث الشعار والمناطق فور وصول الرد في الخلفية
+            if (!forceReload) {
+                fireCb();
+            }
+            var prevZonesSig = (appData.zones || []).join('|');
             db.ref('appConfig').once('value').then(function(snap) {
                 var c = snap.val() || {};
                 if (c && Array.isArray(c.zones) && c.zones.length > 0) {
@@ -14421,9 +14449,16 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 try {
                     localStorage.setItem('toshka_app_config_cache', JSON.stringify({ zones: appData.zones, logoUrl: appData.logoUrl, logoVersion: remoteVer }));
                 } catch (e) {}
-                if (cb && !cbCalled) cb();
+                // إذا تغيّرت قائمة المناطق عن القائمة الافتراضية وكانت شاشة المحطات مفتوحة نحدّث التبويبات تلقائياً
+                if ((appData.zones || []).join('|') !== prevZonesSig) {
+                    var stScr = document.getElementById('stations-screen');
+                    if (stScr && stScr.classList.contains('active') && typeof renderZonesTabs === 'function') {
+                        renderZonesTabs();
+                    }
+                }
+                fireCb();
             }).catch(function() {
-                if (cb && !cbCalled) cb();
+                fireCb();
             });
         }
 
@@ -14478,22 +14513,44 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             appData._stationsFetching = true;
             appData._stationsFetchCallbacks = cb ? [cb] : [];
 
+            var stSettled = false;
+            var stRestTimer = null;
+            var finishStationsFetch = function(d, ok) {
+                if (stSettled) return;
+                stSettled = true;
+                if (stRestTimer) { clearTimeout(stRestTimer); stRestTimer = null; }
+                if (ok && d && typeof d === 'object') {
+                    appData.stations = d;
+                    appData.stationsLoadedInSession = true;
+                    setStationsCache(appData.stations);
+                    forceRepairStations();
+                    refreshStationsLastUpdate();
+                }
+                var cbs = (appData._stationsFetchCallbacks || []).slice();
+                appData._stationsFetching = false;
+                appData._stationsFetchCallbacks = [];
+                cbs.forEach(function(fn) { try { fn(); } catch(e) { console.error(e); } });
+            };
+
+            var fetchStationsViaRest = function() {
+                if (stSettled || typeof fetch !== 'function' || !firebaseConfig || !firebaseConfig.databaseURL) return;
+                var restUrl = firebaseConfig.databaseURL.replace(/\/+$/, '') + '/stations.json';
+                fetch(restUrl, { cache: 'no-store' })
+                    .then(function(res) { return res.ok ? res.json() : Promise.reject(new Error('HTTP ' + res.status)); })
+                    .then(function(d) { finishStationsFetch(d || {}, true); })
+                    .catch(function() {});
+            };
+
+            if (!isFirebaseConnected && db && typeof db.goOnline === 'function') {
+                try { db.goOnline(); } catch (_) {}
+            }
+            // إذا تأخر WebSocket عند أول فتح على شبكة الموبايل، نستكمل التحميل فوراً عبر HTTPS REST دون انتظار
+            stRestTimer = setTimeout(fetchStationsViaRest, isFirebaseConnected ? 4000 : 1500);
+
             db.ref('stations').once('value').then(function(snap) {
-                var d = snap.val();
-                appData.stations = d || {};
-                appData.stationsLoadedInSession = true;
-                setStationsCache(appData.stations);
-                forceRepairStations();
-                refreshStationsLastUpdate();
-                var cbs = (appData._stationsFetchCallbacks || []).slice();
-                appData._stationsFetching = false;
-                appData._stationsFetchCallbacks = [];
-                cbs.forEach(function(fn) { try { fn(); } catch(e) { console.error(e); } });
+                finishStationsFetch(snap.val() || {}, true);
             }).catch(function(){
-                var cbs = (appData._stationsFetchCallbacks || []).slice();
-                appData._stationsFetching = false;
-                appData._stationsFetchCallbacks = [];
-                cbs.forEach(function(fn) { try { fn(); } catch(e) { console.error(e); } });
+                finishStationsFetch(null, false);
             });
         }
         function loadUserProfiles(cb, forceReload) {
@@ -14794,6 +14851,10 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                     }, 10 * 60 * 1000);
                 } else {
                     if (bgDetachTimer) { clearTimeout(bgDetachTimer); bgDetachTimer = null; }
+                    // إيقاظ اتصال Firebase فوراً عند العودة للتطبيق على الموبايل لتجنب بطء الدخول أو تعليق السوكت
+                    if (!isFirebaseConnected && navigator.onLine && db && typeof db.goOnline === 'function') {
+                        try { db.goOnline(); } catch (_) {}
+                    }
                     if (detachedByBg && appData.currentUser) {
                         detachedByBg = false;
                         if (typeof window.attachStationsLive === 'function') window.attachStationsLive();
@@ -15593,7 +15654,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 }
             }
             if(screenId === 'stations') {
-                loadAppConfig(function() { loadStations(function() { renderZonesTabs(); var at = document.querySelector('.nav-tab.active'); renderStations(at ? at.dataset.zone : 'all'); if (typeof window.syncPendingFaultReportsFromServer === 'function') window.syncPendingFaultReportsFromServer(); }); });
+                loadAppConfig(function() { loadStations(function() { renderZonesTabs(); var at = document.querySelector('.nav-tab.active'); renderStations(at ? at.dataset.zone : 'all'); if (typeof window.syncTickerAnimationSpeed === 'function') window.syncTickerAnimationSpeed(true); if (typeof window.syncPendingFaultReportsFromServer === 'function') window.syncPendingFaultReportsFromServer(); }); });
                 attachStationsLive();
             }
             if(screenId === 'users') {
@@ -15959,9 +16020,10 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             }
             }; // end proceedWithUser
 
-            // جلب بيانات هذا المستخدم فقط من Firebase (~200 بايت) بدلاً من تحميل جدول كل المستخدمين
+            // جلب بيانات هذا المستخدم فقط من Firebase (~200 بايت) مع حماية كاملة ضد بطء/تعليق اتصال WebSocket عند أول فتح
+            if (loginBtnEl && loginBtnEl.classList.contains('is-loading')) return;
             if (navigator.onLine) {
-                const origTxt = loginBtnEl ? loginBtnEl.textContent : 'دخول';
+                const origTxt = (loginBtnEl && loginBtnEl.textContent && !loginBtnEl.classList.contains('is-loading')) ? loginBtnEl.textContent : 'دخول';
                 const setLoginLoading = (loading) => {
                     if (!loginBtnEl) return;
                     if (loading) {
@@ -15971,17 +16033,96 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                     } else {
                         loginBtnEl.classList.remove('is-loading');
                         loginBtnEl.disabled = false;
-                        loginBtnEl.textContent = origTxt;
+                        loginBtnEl.textContent = origTxt || 'دخول';
                     }
                 };
                 setLoginLoading(true);
+                // إيقاظ اتصال Firebase في حال كان WebSocket معلقاً بعد نوم المتصفح على الموبايل
+                if (!isFirebaseConnected && db && typeof db.goOnline === 'function') {
+                    try { db.goOnline(); } catch (_) {}
+                }
+
+                let settled = false;
+                let sdkFailed = false;
+                let restFailed = false;
+                let restStarted = false;
+                let restDelayTimer = null;
+                let hardTimeoutTimer = null;
+                const finishLogin = (userObj, isTimeoutFallback) => {
+                    if (settled) return;
+                    settled = true;
+                    if (restDelayTimer) { clearTimeout(restDelayTimer); restDelayTimer = null; }
+                    if (hardTimeoutTimer) { clearTimeout(hardTimeoutTimer); hardTimeoutTimer = null; }
+                    setLoginLoading(false);
+                    if (isTimeoutFallback && !userObj) {
+                        alert('⚠️ تأخر الاتصال بالخادم، يرجى المحاولة مرة أخرى');
+                        return;
+                    }
+                    proceedWithUser(userObj || null);
+                };
+                const tryFailFastFallback = () => {
+                    if (settled || !sdkFailed || !restFailed) return;
+                    const cachedU = appData.users && appData.users[u];
+                    if (cachedU && cachedU.password === p && cachedU.active !== false) {
+                        finishLogin(cachedU, false);
+                    } else {
+                        finishLogin(null, true);
+                    }
+                };
+
+                const fetchUserViaRest = () => {
+                    if (settled || restStarted) return;
+                    restStarted = true;
+                    if (typeof fetch !== 'function' || !firebaseConfig || !firebaseConfig.databaseURL) {
+                        restFailed = true;
+                        tryFailFastFallback();
+                        return;
+                    }
+                    const restUrl = firebaseConfig.databaseURL.replace(/\/+$/, '') + '/users/' + encodeURIComponent(u) + '.json';
+                    let ctrl = null;
+                    let abortTimer = null;
+                    if (typeof AbortController === 'function') {
+                        ctrl = new AbortController();
+                        abortTimer = setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 4500);
+                    }
+                    fetch(restUrl, ctrl ? { cache: 'no-store', signal: ctrl.signal } : { cache: 'no-store' })
+                        .then(res => res.ok ? res.json() : Promise.reject(new Error('HTTP ' + res.status)))
+                        .then(data => {
+                            if (abortTimer) clearTimeout(abortTimer);
+                            finishLogin(data || (appData.users && appData.users[u]) || null, false);
+                        })
+                        .catch(() => {
+                            if (abortTimer) clearTimeout(abortTimer);
+                            restFailed = true;
+                            tryFailFastFallback();
+                        });
+                };
+
+                // المسار 1: Firebase SDK (فوري عندما يكون WebSocket جاهزاً)
                 db.ref('users/' + u).once('value').then(snap => {
-                    setLoginLoading(false);
-                    proceedWithUser(snap.val() || (appData.users && appData.users[u]) || null);
+                    finishLogin(snap.val() || (appData.users && appData.users[u]) || null, false);
                 }).catch(() => {
-                    setLoginLoading(false);
-                    proceedWithUser((appData.users && appData.users[u]) || null);
+                    sdkFailed = true;
+                    fetchUserViaRest();
+                    tryFailFastFallback();
                 });
+
+                // المسار 2: REST HTTPS احتياطي سريع يتجاوز تعليق WebSocket فوراً إذا لم يتصل السوكت بعد (أو بعد 800ms)
+                if (!isFirebaseConnected) {
+                    fetchUserViaRest();
+                } else {
+                    restDelayTimer = setTimeout(fetchUserViaRest, 800);
+                }
+
+                // مهلة أمان قصوى (5 ثوانٍ): لا يعلق زر الدخول للأبد أبداً؛ وإذا كان المستخدم محفوظاً محلياً بكلمة مرور صحيحة يدخل فوراً
+                hardTimeoutTimer = setTimeout(() => {
+                    const cachedU = appData.users && appData.users[u];
+                    if (cachedU && cachedU.password === p && cachedU.active !== false) {
+                        finishLogin(cachedU, false);
+                    } else {
+                        finishLogin(null, true);
+                    }
+                }, 5000);
             } else {
                 proceedWithUser((appData.users && appData.users[u]) || null);
             }
@@ -16529,6 +16670,68 @@ function __buildStationCardData(s, ctx) {
     return { cardClass, innerHTML, sig: cardClass + '\n' + innerHTML };
 }
 
+window.__tickerDurationValid = false;
+window.__tickerMeasureTimer = null;
+window.syncTickerAnimationSpeed = function(force) {
+    const stationsScreen = document.getElementById('stations-screen');
+    const tickerContainer = document.getElementById('ticker-container');
+    const tickerContent = document.getElementById('ticker-content');
+    if (!tickerContainer || !tickerContent) return;
+    if (!stationsScreen || !stationsScreen.classList.contains('active') || !tickerContainer.classList.contains('active')) {
+        // الشاشة مخفية حالياً (display:none): لا نكتب مدة خاطئة (5 ثوانٍ) ونؤجل القياس حتى العودة للشاشة الرئيسية
+        window.__tickerDurationValid = false;
+        return;
+    }
+    const measureNow = () => {
+        if (!stationsScreen.classList.contains('active') || !tickerContainer.classList.contains('active')) {
+            window.__tickerDurationValid = false;
+            return;
+        }
+        const containerWidth = tickerContainer.offsetWidth;
+        const contentWidth = tickerContent.scrollWidth;
+        if (containerWidth <= 0 || contentWidth <= 0) {
+            window.__tickerDurationValid = false;
+            return;
+        }
+        const finalDuration = Math.max((contentWidth + containerWidth) / 100, 5);
+        const curDur = parseFloat(tickerContent.style.animationDuration) || 0;
+        if (force || Math.abs(curDur - finalDuration) > 0.25) {
+            tickerContent.style.animationDuration = `${finalDuration.toFixed(2)}s`;
+        }
+        window.__tickerDurationValid = true;
+    };
+    if (window.__tickerMeasureTimer) {
+        clearTimeout(window.__tickerMeasureTimer);
+        window.__tickerMeasureTimer = null;
+    }
+    requestAnimationFrame(() => {
+        requestAnimationFrame(() => {
+            measureNow();
+            // قياس تأكيدي خفيف بعد استقرار تخطيط الشاشة بعد العودة من شاشة أخرى
+            if (!window.__tickerDurationValid) {
+                window.__tickerMeasureTimer = setTimeout(() => {
+                    window.__tickerMeasureTimer = null;
+                    measureNow();
+                }, 120);
+            }
+        });
+    });
+};
+if (!window.__tickerResizeBound) {
+    window.__tickerResizeBound = true;
+    let __tickerResizeDeb = null;
+    const onViewportChange = () => {
+        window.__tickerDurationValid = false;
+        if (__tickerResizeDeb) clearTimeout(__tickerResizeDeb);
+        __tickerResizeDeb = setTimeout(() => {
+            __tickerResizeDeb = null;
+            if (typeof window.syncTickerAnimationSpeed === 'function') window.syncTickerAnimationSpeed(true);
+        }, 180);
+    };
+    window.addEventListener('resize', onViewportChange);
+    window.addEventListener('orientationchange', onViewportChange);
+}
+
 window.updateStationsHeaderAndTicker = function(zoneFilter = 'all') {
     const stationsObj = appData.stations || {};
     const allStations = Object.values(stationsObj);
@@ -16583,14 +16786,11 @@ window.updateStationsHeaderAndTicker = function(zoneFilter = 'all') {
         if (tickerContainer && !tickerContainer.classList.contains('active')) tickerContainer.classList.add('active');
         if (tickerContent && window.__lastTickerSig !== tickerHtml) {
             window.__lastTickerSig = tickerHtml;
+            window.__tickerDurationValid = false;
             tickerContent.innerHTML = tickerHtml;
-            requestAnimationFrame(() => {
-                if (!tickerContent || !tickerContainer) return;
-                const contentWidth = tickerContent.scrollWidth;
-                const containerWidth = tickerContainer.offsetWidth;
-                const finalDuration = Math.max((contentWidth + containerWidth) / 100, 5);
-                tickerContent.style.animationDuration = `${finalDuration}s`;
-            });
+            window.syncTickerAnimationSpeed(true);
+        } else if (tickerContent && !window.__tickerDurationValid) {
+            window.syncTickerAnimationSpeed(true);
         }
         if (alarmBtn && !alarmBtn.classList.contains('flashing')) alarmBtn.classList.add('flashing');
         if (alarmCount) {
@@ -16600,6 +16800,7 @@ window.updateStationsHeaderAndTicker = function(zoneFilter = 'all') {
     } else {
         if (window.__lastTickerSig !== '') {
             window.__lastTickerSig = '';
+            window.__tickerDurationValid = false;
             if (tickerContainer) tickerContainer.classList.remove('active');
             if (alarmBtn) alarmBtn.classList.remove('flashing');
             if (alarmCount) {
@@ -21006,8 +21207,11 @@ function loadMoreFaults() {
                 }
             }
         } catch (_) {}
+        // تفعيل زر الدخول واستعادة بيانات المستخدم المحفوظة فوراً دون انتظار تحميل إعدادات الشعار من السيرفر
+        checkRememberedUser();
+        updateNetworkStatus();
+        updateOfflineBanner();
         loadAppConfig(function() {
-            checkRememberedUser();
             updateNetworkStatus();
             updateOfflineBanner();
         });
@@ -31333,6 +31537,13 @@ window.editReportDescription = function(key, currentDesc) {
     }
 };
 // Modal Handling
+window.syncDeptModalCheckedClasses = function() {
+    document.querySelectorAll('.dept-card, .urgent-order-card').forEach(card => {
+        const inp = card.querySelector('input[type="checkbox"]');
+        card.classList.toggle('is-checked', !!(inp && inp.checked));
+    });
+};
+
 window.openWorkOrderModal = function(key) {
     currentReportId = key;
     currentWorkOrderDeptEditId = null;
@@ -31346,10 +31557,11 @@ window.openWorkOrderModal = function(key) {
     if (urgentWrap) urgentWrap.style.display = 'block';
     if (confirmBtn) confirmBtn.innerHTML = 'إصدار أمر الشغل';
     document.getElementById('modal-dept-select').classList.add('show');
-    // تصفير الاختيارات
-    document.querySelectorAll('.dept-checkbox-group input').forEach(c => c.checked = false);
+    // تصفير الاختيارات ومزامنة التظليل البصري مع الحالة الفعلية
+    document.querySelectorAll('.dept-checkbox-group input').forEach(c => { c.checked = false; });
     const urgentCb = document.getElementById('urgent-work-order');
     if (urgentCb) urgentCb.checked = false;
+    window.syncDeptModalCheckedClasses();
 };
 
 window.openEditWorkOrderDepartmentsModal = function(orderId) {
@@ -31378,6 +31590,7 @@ window.openEditWorkOrderDepartmentsModal = function(orderId) {
     });
     const urgentCb = document.getElementById('urgent-work-order');
     if (urgentCb) urgentCb.checked = !!order.isUrgent;
+    window.syncDeptModalCheckedClasses();
     document.getElementById('modal-dept-select').classList.add('show');
 };
 
