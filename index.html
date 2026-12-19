@@ -36748,6 +36748,8 @@ function deleteAnnouncementImage() {
             version: announcementData.version,
             imageUrl: null
         });
+        window.__annPrefetchPromise = null;
+        window.__annPrefetchAt = 0;
         alert('✅ تم مسح صورة الإعلان القديمة من Firebase بنجاح!');
     }).catch(error => {
         alert('❌ حدث خطأ أثناء حذف الصورة من Firebase: ' + error.message);
@@ -36779,6 +36781,8 @@ async function saveAnnouncementSettings() {
         if (window.toshkaIDB) { try { await window.toshkaIDB.del('announcement_cache'); } catch (_) {} }
         await db.ref('announcementSettings').set(cleanData);
         if (window.toshkaIDB) window.toshkaIDB.set('announcement_cache', cleanData);
+        window.__annPrefetchPromise = null;
+        window.__annPrefetchAt = 0;
         alert('✅ تم مسح الصورة القديمة وحفظ إعدادات الإعلان الجديدة على Firebase بنجاح!');
     } catch (error) {
         alert('❌ حدث خطأ أثناء الحفظ: ' + error.message);
@@ -36840,9 +36844,24 @@ function showAnnouncement(duration, imageUrl) {
         const pre = new Image();
         pre.decoding = 'async';
         pre.src = imageUrl;
-        const go = () => requestAnimationFrame(reveal);
-        if (typeof pre.decode === 'function') pre.decode().then(go, go);
-        else { pre.onload = go; pre.onerror = go; }
+        let done = false;
+        let decodeTimer = null;
+        const go = () => {
+            if (done) return;
+            done = true;
+            if (decodeTimer) { clearTimeout(decodeTimer); decodeTimer = null; }
+            requestAnimationFrame(reveal);
+        };
+        // حد أقصى 250ms لفك الصورة حتى لا يتأخر ظهور الإعلان على الهواتف القديمة
+        decodeTimer = setTimeout(go, 250);
+        if (pre.complete && pre.naturalWidth > 0) {
+            go();
+        } else if (typeof pre.decode === 'function') {
+            pre.decode().then(go, go);
+        } else {
+            pre.onload = go;
+            pre.onerror = go;
+        }
     } else {
         reveal();
     }
@@ -36866,41 +36885,116 @@ function closeAnnouncement() {
     }
 }
 
-// تأجيل عرض الإعلان إلى ما بعد رسم الشاشة الرئيسية وانتهاء الأعمال الثقيلة
-function __deferAnnouncement(fn) {
-    setTimeout(() => {
-        if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(fn, { timeout: 3000 });
-        else fn();
-    }, 1500);
+// قراءة سريعة لمسار الإعلان تتجاوز طابور WebSocket/المحطات عبر REST HTTPS الاحتياطي عند الحاجة
+function __readAnnouncementFast(subPath, restDelayMs) {
+    return new Promise((resolve) => {
+        let settled = false;
+        let restTimer = null;
+        let hardTimer = null;
+        const finish = (val) => {
+            if (settled) return;
+            settled = true;
+            if (restTimer) { clearTimeout(restTimer); restTimer = null; }
+            if (hardTimer) { clearTimeout(hardTimer); hardTimer = null; }
+            resolve(val);
+        };
+        const fetchRest = () => {
+            if (settled || typeof fetch !== 'function' || !firebaseConfig || !firebaseConfig.databaseURL) return;
+            const url = firebaseConfig.databaseURL.replace(/\/+$/, '') + '/announcementSettings' + (subPath || '') + '.json';
+            fetch(url, { cache: 'no-store' })
+                .then(r => r.ok ? r.json() : Promise.reject(new Error('HTTP ' + r.status)))
+                .then(d => finish(d))
+                .catch(() => {});
+        };
+        if (typeof db !== 'undefined' && db && typeof db.ref === 'function') {
+            db.ref('announcementSettings' + (subPath || '')).once('value')
+                .then(snap => finish(snap ? snap.val() : null))
+                .catch(() => fetchRest());
+        } else {
+            fetchRest();
+        }
+        if (!isFirebaseConnected) {
+            fetchRest();
+        } else {
+            restTimer = setTimeout(fetchRest, restDelayMs || 400);
+        }
+        hardTimer = setTimeout(() => finish(undefined), 4500);
+    });
 }
 
-// عرض الإعلان تلقائياً بعد تسجيل الدخول (مع كاش IndexedDB لتجنب تنزيل صورة Base64 في كل تسجيل دخول)
-function showAnnouncementAfterLogin() {
-    // فحص خفيف لتفعيل الإعلان وإصداره أولاً (~30 بايت) قبل تحميل الصورة
-    Promise.all([
-        db.ref('announcementSettings/enabled').once('value'),
-        db.ref('announcementSettings/version').once('value'),
+// تأجيل خفيف جداً (إطار رسم واحد ~120ms) للسماح برسم الشاشة الرئيسية أولاً بدون تأخير ملحوظ
+function __deferAnnouncement(fn) {
+    setTimeout(() => {
+        requestAnimationFrame(fn);
+    }, 120);
+}
+
+// تحضير بيانات وصورة الإعلان مسبقاً في الخلفية أثناء شاشة الدخول ليظهر فوراً بمجرد الضغط على دخول
+window.__annPrefetchPromise = null;
+window.__annPrefetchAt = 0;
+function __prefetchAnnouncement(force) {
+    const now = Date.now();
+    if (!force && window.__annPrefetchPromise && (now - window.__annPrefetchAt) < 60000) {
+        return window.__annPrefetchPromise;
+    }
+    window.__annPrefetchAt = now;
+    window.__annPrefetchPromise = Promise.all([
+        __readAnnouncementFast('/enabled', 350),
+        __readAnnouncementFast('/version', 350),
         window.toshkaIDB ? window.toshkaIDB.get('announcement_cache') : Promise.resolve(null)
-    ]).then(([enabledSnap, verSnap, cached]) => {
-        if (!enabledSnap.val()) return;
-        const remoteVer = verSnap.val() || null;
+    ]).then(([enabledVal, verVal, cached]) => {
+        if (enabledVal === false || enabledVal === null) return { show: false };
+        // في حالة انقطاع مؤقت (undefined) نعتمد الكاش فقط إن كان مفعّلاً مسبقاً
+        if (enabledVal === undefined) {
+            if (cached && cached.enabled && cached.imageUrl) {
+                return { show: true, duration: cached.duration || 10, imageUrl: cached.imageUrl };
+            }
+            return { show: false };
+        }
+        const remoteVer = verVal || null;
         const legacyFresh = !remoteVer && cached && cached.version === 'legacy_v1' && cached.cachedAt && (Date.now() - cached.cachedAt) < 24 * 60 * 60 * 1000;
         if (cached && cached.imageUrl && ((remoteVer && cached.version === remoteVer) || legacyFresh)) {
-            __deferAnnouncement(() => showAnnouncement(cached.duration || 10, cached.imageUrl));
-            return;
+            if (typeof Image === 'function') {
+                try { const warm = new Image(); warm.decoding = 'async'; warm.src = cached.imageUrl; } catch (_) {}
+            }
+            return { show: true, duration: cached.duration || 10, imageUrl: cached.imageUrl };
         }
-        return db.ref('announcementSettings').once('value').then(snapshot => {
-            if (snapshot.exists()) {
-                const settings = snapshot.val();
-                if (window.toshkaIDB && settings && settings.imageUrl) {
+        return __readAnnouncementFast('', 450).then(settings => {
+            if (settings && typeof settings === 'object') {
+                if (window.toshkaIDB && settings.imageUrl) {
                     const toCache = Object.assign({}, settings, { version: settings.version || remoteVer || 'legacy_v1', cachedAt: Date.now() });
                     window.toshkaIDB.set('announcement_cache', toCache);
                 }
                 if (settings.enabled && settings.imageUrl) {
-                    __deferAnnouncement(() => showAnnouncement(settings.duration, settings.imageUrl));
+                    if (typeof Image === 'function') {
+                        try { const warm = new Image(); warm.decoding = 'async'; warm.src = settings.imageUrl; } catch (_) {}
+                    }
+                    return { show: true, duration: settings.duration || 10, imageUrl: settings.imageUrl };
                 }
             }
+            return { show: false };
         });
+    }).catch(error => {
+        console.error('خطأ في تحميل الإعلان:', error);
+        return { show: false };
+    });
+    return window.__annPrefetchPromise;
+}
+
+// تسخين الإعلان في الخلفية فور فتح صفحة الدخول ليظهر لحظياً بعد الدخول
+setTimeout(() => {
+    try {
+        if (navigator.onLine) __prefetchAnnouncement(false);
+    } catch (_) {}
+}, 200);
+
+// عرض الإعلان تلقائياً بعد تسجيل الدخول فوراً (مع كاش IndexedDB ومسار REST سريع)
+function showAnnouncementAfterLogin() {
+    __prefetchAnnouncement(false).then(res => {
+        if (!res || !res.show || !res.imageUrl) return;
+        // التأكد أن المستخدم ما زال مسجل الدخول ولم يسجل خروجاً
+        if (!appData || !appData.currentUser) return;
+        __deferAnnouncement(() => showAnnouncement(res.duration || 10, res.imageUrl));
     }).catch(error => {
         console.error('خطأ في تحميل الإعلان:', error);
     });
