@@ -6856,14 +6856,37 @@ html.theme-switching .floating-menu {
 }
 
 /* 7. سجل بلاغات وأوامر شغل المحطة (station-logs-screen) */
+#station-logs-screen .sl-actions-group {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    justify-content: center;
+    align-items: center;
+}
+#station-logs-screen .sl-status-frozen {
+    display: inline-block;
+    padding: 3px 8px;
+    border-radius: 4px;
+    background: #fef3c7;
+    color: #b45309;
+    border: 1px solid #f59e0b;
+    font-weight: bold;
+    font-size: 0.82rem;
+    white-space: nowrap;
+}
+
 [data-theme="dark"] #station-faults-body tr[style*="background-color: #fff5f5"],
 [data-theme="dark"] #station-faults-body tr[style*="background-color:#fff5f5"],
 [data-theme="dark"] #station-workorders-body tr[style*="background-color: #f0f8ff"],
 [data-theme="dark"] #station-workorders-body tr[style*="background-color:#f0f8ff"],
+[data-theme="dark"] #station-workorders-body tr[style*="background-color: #fff8e1"],
+[data-theme="dark"] #station-workorders-body tr[style*="background-color:#fff8e1"],
 [data-theme="dark"] #station-logs-screen tr[style*="background-color: #fff5f5"],
 [data-theme="dark"] #station-logs-screen tr[style*="background-color:#fff5f5"],
 [data-theme="dark"] #station-logs-screen tr[style*="background-color: #f0f8ff"],
 [data-theme="dark"] #station-logs-screen tr[style*="background-color:#f0f8ff"],
+[data-theme="dark"] #station-logs-screen tr[style*="background-color: #fff8e1"],
+[data-theme="dark"] #station-logs-screen tr[style*="background-color:#fff8e1"],
 [data-theme="dark"] tr.station-fault-row {
     background-color: var(--table-stripe) !important;
 }
@@ -6873,6 +6896,16 @@ html.theme-switching .floating-menu {
 [data-theme="dark"] #station-logs-screen tr td {
     background-color: var(--table-stripe) !important;
     color: var(--text-primary) !important;
+}
+
+[data-theme="dark"] #station-logs-screen .report-supervisor-name {
+    color: var(--text-secondary) !important;
+}
+
+[data-theme="dark"] #station-logs-screen .sl-status-frozen {
+    background: rgba(245, 158, 11, 0.22) !important;
+    color: #fcd34d !important;
+    border-color: rgba(251, 191, 36, 0.45) !important;
 }
 
 [data-theme="dark"] #no-station-faults,
@@ -11479,6 +11512,8 @@ html.legacy-browser .urgent-order-card.is-checked .urgent-switch-thumb { right: 
                             <th>المكون / العطل</th>
                             <th>وصف العطل</th>
                             <th>الحالة</th>
+                            <th>إجراءات المشرف</th>
+                            <th>إجراءات الإدارة</th>
                         </tr>
                     </thead>
                     <tbody id="station-faults-body">
@@ -31398,6 +31433,7 @@ window.confirmReport = function(key, isConfirmed) {
         }
         // تحديث الجدول تلقائياً بعد التأكيد أو الإلغاء
         renderFaultReportsTable();
+        if (typeof window.refreshStationLogsIfActive === 'function') window.refreshStationLogsIfActive();
     }).catch(err => {
         alert("حدث خطأ: " + err.message);
     });
@@ -31514,6 +31550,7 @@ window.deleteReport = function(key) {
             }
             // تحديث الجدول تلقائياً بعد الحذف
             renderFaultReportsTable();
+            if (typeof window.refreshStationLogsIfActive === 'function') window.refreshStationLogsIfActive();
         });
     }).catch(err => alert("حدث خطأ: " + err.message));
 };
@@ -31531,6 +31568,7 @@ window.editReportDescription = function(key, currentDesc) {
                 }
                 // تحديث الجدول تلقائياً بعد التعديل
                 renderFaultReportsTable();
+                if (typeof window.refreshStationLogsIfActive === 'function') window.refreshStationLogsIfActive();
                 alert("✅ تم تعديل الوصف بنجاح");
             })
             .catch(err => alert("حدث خطأ: " + err.message));
@@ -31757,6 +31795,7 @@ document.getElementById('btn-confirm-work-order').addEventListener('click', () =
         // تحديث الجداول فوراً قبل رسائل التنبيه ونافذة الواتساب
         renderFaultReportsTable();
         renderWorkOrdersTables();
+        if (typeof window.refreshStationLogsIfActive === 'function') window.refreshStationLogsIfActive();
         if (isEditMode) {
             alert("تم تحديث الأقسام المختصة بنجاح");
         } else {
@@ -34694,6 +34733,14 @@ function updateDeleteButtonVisibility() {
     }
 }
 
+// دالة مساعدة لتحديث شاشة سجل الأعطال وأوامر الشغل تلقائياً إذا كانت مفتوحة حالياً
+window.refreshStationLogsIfActive = function() {
+    const screen = document.getElementById('station-logs-screen');
+    if (screen && screen.classList.contains('active') && appData.currentStation) {
+        renderStationSpecificLogs(appData.currentStation);
+    }
+};
+
 // دالة فتح شاشة سجل الأعطال وأوامر الشغل للمحطة
 window.openStationLogs = function() {
     const sName = appData.currentStation;
@@ -34709,12 +34756,48 @@ window.openStationLogs = function() {
     window.scrollTo(0, 0);
 };
 
+// دالة تنسيق تفاصيل سبب تعليق أمر الشغل
+function formatStationLogFreezeDetails(order) {
+    const rawReason = String(order.freezeReason || '').trim();
+    let displayReason = rawReason || 'معلق';
+    let extractedNotes = '';
+
+    if (rawReason.startsWith('قطع غيار')) {
+        displayReason = 'قطع غيار';
+        extractedNotes = rawReason.replace(/^قطع غيار[\s\-–—:]*/, '').trim();
+    } else if (rawReason.startsWith('جاري الاصلاح') || rawReason.startsWith('جاري الإصلاح')) {
+        displayReason = 'جاري الاصلاح';
+        extractedNotes = rawReason.replace(/^جاري ال[إا]صلاح[\s\-–—:]*/, '').trim();
+    } else if (rawReason.includes('تحويل')) {
+        const targetDepts = ['كهرباء', 'ميكانيكا', 'I&C', 'تكييف', 'تجهيزات', 'تبريد'];
+        let matchedDept = targetDepts.find(d => rawReason.includes(d));
+        if (!matchedDept && Array.isArray(order.departments) && order.departments[0]) {
+            matchedDept = order.departments[0];
+        }
+        if (matchedDept === 'تبريد') matchedDept = 'تكييف';
+        displayReason = matchedDept ? `تحويل قسم اخر (${matchedDept})` : 'تحويل قسم اخر';
+        extractedNotes = rawReason.replace(/^تحويل\s*(قسم\s*اخر)?\s*(\([^\)]+\))?[\s\-–—:]*/, '').trim();
+    } else if (rawReason.startsWith('أخرى') || rawReason.startsWith('اخرى')) {
+        displayReason = 'أخرى';
+        extractedNotes = rawReason.replace(/^أ?خرى[\s\-–—:]*/, '').trim();
+    }
+
+    const notes = String(order.freezeNotes || '').trim() || extractedNotes;
+    return { reason: displayReason, notes: notes };
+}
+
 // دالة تعبئة بيانات السجل الموحد للمحطة
 window.renderStationSpecificLogs = function(stationId) {
     // التأكد من وجود المحطة والاسم
     if (!stationId || !appData.stations[stationId]) return;
     const stationName = appData.stations[stationId].name;
-    
+
+    // نفس صلاحيات شاشة البلاغات تماماً
+    const userType = appData.currentUser ? appData.currentUser.type : 'guest';
+    const canConfirm = ['supervisor', 'engineer', 'admin'].includes(userType);
+    const canAdminAction = ['engineer', 'admin'].includes(userType);
+    const canEditDesc = ['admin', 'engineer', 'supervisor'].includes(userType);
+
     // --- 1. معالجة بلاغات الأعطال ---
     const faultsBody = document.getElementById('station-faults-body');
     const noFaultsMsg = document.getElementById('no-station-faults');
@@ -34726,7 +34809,10 @@ window.renderStationSpecificLogs = function(stationId) {
             const val = child.val();
             // تصفية: عرض البلاغات التي لم تتم أرشفتها
             // هام: نستبعد البلاغات التي تحولت لأوامر شغل لمنع التكرار
-            if (val.status !== 'archived' && val.status !== 'work_order') {
+            if (val && val.status !== 'archived' && val.status !== 'work_order') {
+                if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
+                appData.cachedFaultReports[child.key] = Object.assign({}, val);
+
                 faults.unshift({
                     key: child.key,
                     station: val.station || stationName,
@@ -34735,7 +34821,8 @@ window.renderStationSpecificLogs = function(stationId) {
                     component: val.component || '-',
                     description: val.description || '-',
                     rawStatus: val.status,
-                    supervisorStatus: val.supervisorStatus,
+                    supervisorStatus: val.supervisorStatus || 'pending',
+                    confirmedBy: val.confirmedBy || '',
                     media: val.media || null,
                     driveFolderId: val.driveFolderId || null,
                     driveFolderUrl: val.driveFolderUrl || null
@@ -34752,9 +34839,53 @@ window.renderStationSpecificLogs = function(stationId) {
             
             const fRows = [];
             faults.forEach(item => {
+                const supStatus = item.supervisorStatus || 'pending';
                 let statusBadge = '<span class="status-inactive">انتظار</span>';
-                if(item.supervisorStatus === 'confirmed') statusBadge = '<span class="status-active">مؤكد</span>';
-                if(item.supervisorStatus === 'cancelled') statusBadge = '<span class="status-cancelled">ملغي</span>';
+                if (supStatus === 'confirmed') statusBadge = '<span class="status-active">مؤكد</span>';
+                if (supStatus === 'cancelled') statusBadge = '<span class="status-cancelled">ملغي</span>';
+
+                let descHtml = item.description || '';
+                const safeDescForEdit = encodeURIComponent(item.description || '');
+                if (canEditDesc) {
+                    descHtml += ` <span style="cursor:pointer; color:#2980b9; font-size:1.2em; margin-right:5px;" title="تعديل الوصف" onclick="editReportDescription('${item.key}', decodeURIComponent('${safeDescForEdit}'))">✎</span>`;
+                }
+
+                let supBtns = '-';
+                if (canConfirm && supStatus === 'pending') {
+                    supBtns = `
+                        <div class="sl-actions-group">
+                            <button class="btn btn-success btn-sm" onclick="confirmReport('${item.key}', true)">✅ تأكيد</button>
+                            <button class="btn btn-danger btn-sm" onclick="confirmReport('${item.key}', false)">❌ إلغاء</button>
+                        </div>
+                    `;
+                } else if (supStatus !== 'pending') {
+                    const badge = supStatus === 'confirmed'
+                        ? '<span class="badge-confirmed" style="color:#27ae60; font-weight:bold;">تم التأكيد</span>'
+                        : '<span class="badge-cancelled" style="color:#e74c3c; font-weight:bold;">تم الإلغاء</span>';
+                    const supervisorName = item.confirmedBy || 'غير مسجل';
+                    supBtns = `
+                        <div>${badge}</div>
+                        <div class="report-supervisor-name" style="font-size: 0.85rem; color: #555; margin-top: 4px;"> 👤 ${supervisorName} </div>
+                    `;
+                }
+
+                let adminBtns = '-';
+                if (canAdminAction) {
+                    if (supStatus === 'confirmed') {
+                        adminBtns = `
+                            <div class="sl-actions-group">
+                                <button class="btn btn-primary btn-sm" onclick="openWorkOrderModal('${item.key}')">🛠️ أمر شغل</button>
+                                <button class="btn btn-danger btn-sm" onclick="deleteReport('${item.key}')">🗑️ حذف</button>
+                            </div>
+                        `;
+                    } else if (supStatus === 'cancelled') {
+                        adminBtns = `
+                            <div class="sl-actions-group">
+                                <button class="btn btn-danger btn-sm" onclick="deleteReport('${item.key}')">🗑️ حذف</button>
+                            </div>
+                        `;
+                    }
+                }
                 
                 fRows.push(`
                     <tr class="station-fault-row" style="background-color: #fff5f5;">
@@ -34763,11 +34894,13 @@ window.renderStationSpecificLogs = function(stationId) {
                         <td>${item.component}</td>
                         <td>
                             <div class="wo-report-cell">
-                                <span class="wo-report-text">${item.description}</span>
+                                <span class="wo-report-text">${descHtml}</span>
                                 ${reportMediaBtn(item, false)}
                             </div>
                         </td>
                         <td>${statusBadge}</td>
+                        <td>${supBtns}</td>
+                        <td>${adminBtns}</td>
                     </tr>
                 `);
             });
@@ -34784,16 +34917,20 @@ window.renderStationSpecificLogs = function(stationId) {
         const orders = [];
         snap.forEach(child => {
             const val = child.val();
-            if (val.status === 'active') {
+            if (val && val.status === 'active') {
                 orders.unshift({
                     key: child.key,
                     station: val.station || stationName,
                     reportId: val.reportId || null,
                     displayDate: val.startDate,
                     issuer: val.issuedBy || 'غير محدد', // عرض اسم القائم بالإصدار بدلاً من رقم الأمر
+                    departments: val.departments || [],
                     component: val.component || (val.type === 'corrective' ? 'صيانة تصحيحية' : (val.type === 'preventive' ? 'صيانة وقائية' : 'صيانة طارئة')),
                     description: val.description || '-',
                     rawStatus: val.status,
+                    isFrozen: !!val.isFrozen,
+                    freezeReason: val.freezeReason || '',
+                    freezeNotes: val.freezeNotes || '',
                     media: val.media || null,
                     driveFolderId: val.driveFolderId || null,
                     driveFolderUrl: val.driveFolderUrl || null
@@ -34810,8 +34947,13 @@ window.renderStationSpecificLogs = function(stationId) {
             
             const woRows = [];
             orders.forEach(item => {
+                const rowBg = item.isFrozen ? '#fff8e1' : '#f0f8ff';
+                const statusHtml = item.isFrozen
+                    ? '<span class="sl-status-frozen">⏳ معلق</span>'
+                    : '<span class="status-active">جاري العمل</span>';
+
                 woRows.push(`
-                    <tr style="background-color: #f0f8ff;">
+                    <tr style="background-color: ${rowBg};">
                         <td>${item.displayDate}</td>
                         <td>${item.issuer}</td>
                         <td>${item.component}</td>
@@ -34820,12 +34962,8 @@ window.renderStationSpecificLogs = function(stationId) {
                                 <span class="wo-report-text">${item.description}</span>
                                 ${woMediaBtn(item, false)}
                             </div>
-                            <div class="firebase-record-id">
-                                <span class="firebase-record-id-label">ID</span>
-                                <span>${item.key}</span>
-                            </div>
                         </td>
-                        <td><span class="status-active">جاري العمل</span></td>
+                        <td>${statusHtml}</td>
                     </tr>
                 `);
             });
