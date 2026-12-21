@@ -5866,6 +5866,13 @@ html.theme-switching .floating-menu {
     transition: transform 0.2s, box-shadow 0.2s;
 }
 
+.dept-stat-card-summary {
+    grid-column: 1 / -1;
+    border: 1px solid rgba(142, 68, 173, 0.35);
+    border-right: 4px solid #8e44ad;
+    background: linear-gradient(135deg, #ffffff 0%, #faf5ff 100%);
+}
+
 .dept-stat-box.dept-box-total { background: #f8f9fa; }
 .dept-stat-box.dept-box-total .dept-box-num { color: #2c3e50; }
 .dept-stat-box.dept-box-total .dept-box-label { color: #7f8c8d; }
@@ -5891,6 +5898,12 @@ html.theme-switching .floating-menu {
     border: 1px solid #243147 !important;
     box-shadow: 0 4px 14px rgba(0, 0, 0, 0.4) !important;
     color: #f1f5f9 !important;
+}
+
+[data-theme="dark"] #department-dashboard-screen .dept-stat-card-summary {
+    background: linear-gradient(135deg, #161f30 0%, #1d1832 100%) !important;
+    border: 1px solid rgba(168, 85, 247, 0.45) !important;
+    border-right: 4px solid #a855f7 !important;
 }
 
 [data-theme="dark"] #department-dashboard-screen .dept-box-total,
@@ -11150,6 +11163,7 @@ html.legacy-browser .urgent-order-card.is-checked .urgent-switch-thumb { right: 
         <button id="wo-refresh-btn" class="btn btn-primary">تحديث القائمة 🔄</button>
         <button id="btn-go-to-archive" class="btn btn-success">📂 أرشيف الإصلاحات</button>
         <button id="btn-go-to-dashboard" class="btn btn-warning">📊 لوحة تحكم الأقسام</button>
+        <button class="btn" onclick="exportFullWorkOrdersExcel()" style="background-color: #8e44ad; color: #fff; border-color: #8e44ad;">Excel 📥</button>
         <button id="btn-delete-selected-active-wo" class="btn btn-danger" style="display: none;" onclick="deleteSelectedWorkOrders('active')">🗑️ حذف أمر شغل (<span id="selected-active-wo-count">0</span>)</button>
     </div>
 
@@ -11172,10 +11186,16 @@ html.legacy-browser .urgent-order-card.is-checked .urgent-switch-thumb { right: 
                 <option value="تكييف">تكييف</option>
                 <option value="تجهيزات">تجهيزات</option>
             </select>
+            <select id="wo-filter-status" style="padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;">
+                <option value="">كل الحالات</option>
+                <option value="urgent">🚨 طارئ</option>
+                <option value="frozen">⏳ معلّق</option>
+                <option value="no_action">📋 بدون إجراء</option>
+            </select>
             <input type="number" id="wo-filter-duration" placeholder="الحد الأدنى للمدة (يوم)" style="padding: 8px 12px; border: 1px solid #ddd; border-radius: 4px; font-size: 14px;">
             
             <button class="btn btn-primary" onclick="resetActiveLimit(); renderWorkOrdersTables()" style="grid-column: span 1;">بحث 🔍</button>
-            <button class="btn btn-excel" onclick="exportActiveWorkOrders()" style="grid-column: span 1;">Excel 📥</button>
+            <button class="btn btn-excel" onclick="exportActiveWorkOrders()" style="grid-column: span 1;">اصدار الشاشه الحالية 📥</button>
         </div>
 
         <div class="table-responsive">
@@ -33538,6 +33558,7 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
         if (fs) fs.value = '';
         if (fd) fd.value = '';
         if (fdu) fdu.value = '';
+        if (typeof window.clearWorkOrderStatusFilter === 'function') window.clearWorkOrderStatusFilter();
     }
 
     // قراءة قيم الفلاتر الجارية
@@ -33616,6 +33637,7 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                 if (fZone && fZone !== 'all' && order.zone !== fZone) match = false;
                 if (fDept && order.departments && !order.departments.includes(fDept)) match = false;
                 if (window.matchStationFilter ? !window.matchStationFilter('wo-filter-station', order.station) : (fStation && order.station !== fStation)) match = false;
+                if (window.matchWorkOrderStatusFilter && !window.matchWorkOrderStatusFilter(order)) match = false;
                 if (fDuration > 0 && diffDays < fDuration) match = false;
 
                 if (match) activeOrders.push({...order, diffDays});
@@ -34041,6 +34063,47 @@ function createDashboardSheet(dashboardData) {
             { v: chartStr, s: chartStyle }
         ]);
     });
+
+    // صف إجمالي الأقسام
+    const totals = dashboardData.reduce((acc, deptStat) => {
+        acc.total += deptStat.total || 0;
+        acc.completed += deptStat.completed || 0;
+        acc.frozen += deptStat.frozen || 0;
+        acc.remaining += deptStat.remaining || 0;
+        return acc;
+    }, { total: 0, completed: 0, frozen: 0, remaining: 0 });
+
+    const totalPercent = totals.total > 0 ? Math.round((totals.completed / totals.total) * 100) : 0;
+    const totalFilledBlocks = Math.round(totalPercent / 5);
+    const totalEmptyBlocks = 20 - totalFilledBlocks;
+    const totalChartStr = "█".repeat(totalFilledBlocks) + "░".repeat(totalEmptyBlocks);
+
+    const summaryBaseStyle = {
+        fill: { fgColor: { rgb: "e8daef" } },
+        font: { bold: true, sz: 12, color: { rgb: "2c3e50" } },
+        alignment: { horizontal: "center", vertical: "center" },
+        border: {
+            top: { style: "medium", color: { rgb: "8e44ad" } },
+            bottom: { style: "medium", color: { rgb: "8e44ad" } },
+            left: { style: "thin", color: { rgb: "bdc3c7" } },
+            right: { style: "thin", color: { rgb: "bdc3c7" } }
+        }
+    };
+
+    const summaryCompletedStyle = { ...summaryBaseStyle, font: { bold: true, sz: 12, color: { rgb: "1e8449" } } };
+    const summaryFrozenStyle = { ...summaryBaseStyle, font: { bold: true, sz: 12, color: { rgb: "d68910" } } };
+    const summaryRemainingStyle = { ...summaryBaseStyle, font: { bold: true, sz: 12, color: { rgb: "2471a3" } } };
+    const summaryChartStyle = { ...summaryBaseStyle, font: { bold: true, sz: 11, color: { rgb: "1e8449" } }, alignment: { horizontal: "left", vertical: "center" } };
+
+    fullData.push([
+        { v: "إجمالي الأقسام", s: { ...summaryBaseStyle, font: { bold: true, sz: 13, color: { rgb: "6c3483" } } } },
+        { v: totals.total, s: summaryBaseStyle },
+        { v: totals.completed, s: summaryCompletedStyle },
+        { v: totals.frozen, s: summaryFrozenStyle },
+        { v: totals.remaining, s: summaryRemainingStyle },
+        { v: totalPercent + "%", s: summaryCompletedStyle },
+        { v: totalChartStr, s: summaryChartStyle }
+    ]);
     
     // إنشاء ورقة العمل
     const ws = XLSX.utils.aoa_to_sheet(fullData);
@@ -34060,7 +34123,7 @@ function createDashboardSheet(dashboardData) {
     ];
     
     // ارتفاع الصفوف
-    ws['!rows'] = [{ hpt: 40 }, { hpt: 15 }, { hpt: 25 }];
+    ws['!rows'] = [{ hpt: 40 }, { hpt: 15 }, { hpt: 25 }, ...dashboardData.map(() => ({ hpt: 22 })), { hpt: 28 }];
     
     return ws;
 }
@@ -34142,24 +34205,12 @@ function createStyledWorksheet(data, isArchive = false) {
     return ws;
 }
 
-// --- دالة تصدير أوامر الشغل الجارية (المفلترة) مع الأرشيف ---
-function exportActiveWorkOrders() {
+// --- دالة تصدير ملف أوامر الشغل الكامل (بدون أي علاقة بالفلاتر) ---
+function exportFullWorkOrdersExcel() {
     if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
-        window.ensureXlsxLoaded(() => exportActiveWorkOrders());
+        window.ensureXlsxLoaded(() => exportFullWorkOrdersExcel());
         return;
     }
-    // نستخدم نفس منطق الفلترة للحصول على البيانات
-    const fZoneElement = document.getElementById('wo-filter-zone');
-    const fZone = fZoneElement ? fZoneElement.value : '';
-
-    const fStationElement = document.getElementById('wo-filter-station');
-    const fStation = fStationElement ? fStationElement.value : '';
-
-    const fDeptElement = document.getElementById('wo-filter-dept');
-    const fDept = fDeptElement ? fDeptElement.value : '';
-
-    const fDurationElement = document.getElementById('wo-filter-duration');
-    const fDuration = fDurationElement ? (parseInt(fDurationElement.value) || 0) : 0;
     const now = Date.now();
 
     db.ref('work_orders').once('value', (snap) => {
@@ -34172,29 +34223,20 @@ function exportActiveWorkOrders() {
             frozen: 0,
             remaining: 0
         }));
-        
-        // --- بيانات الجارية ---
+
+        // --- بيانات الجارية (كاملة) ---
         let activeData = [];
         activeData.push(["تاريخ البدء", "المنطقة", "المحطة", "الأقسام", "العطل", "الوصف", "الصادر عنه", "المدة الحالية (يوم)", "هل قيد الانتظار؟", "سبب الانتظار", "القائم بالتعليق", "طارئ؟"]);
-        
-        // --- بيانات الأرشيف ---
+
+        // --- بيانات الأرشيف (كاملة) ---
         let archiveData = [];
         archiveData.push(["تاريخ البدء", "تاريخ الإصلاح", "المدة (يوم)", "المنطقة", "المحطة", "الأقسام", "العطل", "الوصف", "وصف الإصلاح", "قطع الغيار", "القائم بالإصلاح", "طارئ؟"]);
-        
-        // قراءة قيم الفلاتر للأرشيف
-        const archiveFZoneElement = document.getElementById('archive-filter-zone');
-        const archiveFZone = archiveFZoneElement ? archiveFZoneElement.value : '';
-        
-        const archiveFStationElement = document.getElementById('archive-filter-station');
-        const archiveFStation = archiveFStationElement ? archiveFStationElement.value : '';
-        
-        const archiveFDeptElement = document.getElementById('archive-filter-dept');
-        const archiveFDept = archiveFDeptElement ? archiveFDeptElement.value : '';
-        
+
         snap.forEach(child => {
             const o = child.val();
+            if (!o) return;
             const orderDepts = o.departments || [];
-            
+
             // تحديث إحصائيات الأقسام لكل أمر
             orderDepts.forEach(dept => {
                 const deptStat = dashboardData.find(d => d.name === dept);
@@ -34209,67 +34251,116 @@ function exportActiveWorkOrders() {
                     }
                 }
             });
-            
+
             if (o.status === 'active') {
                 const diffDays = getWorkOrderActiveDurationDays(o, now);
-                let match = true;
-                if (fZone && fZone !== 'all' && o.zone !== fZone) match = false;
-                if (fDept && o.departments && !o.departments.includes(fDept)) match = false;
-                if (window.matchStationFilter ? !window.matchStationFilter('wo-filter-station', o.station) : (fStation && o.station !== fStation)) match = false;
-                if (fDuration > 0 && diffDays < fDuration) match = false;
-                
-                if (match) {
-                    const isFrozenText = o.isFrozen ? "نعم" : "لا";
-                    const freezeReason = o.isFrozen ? (o.freezeReason || "-") : "-";
-                    const frozenBy = o.isFrozen ? (o.frozenBy || "-") : "-";
-                    
-                    activeData.push([
-                        o.startDate, o.zone, o.station, 
-                        (o.departments || []).join(', '), o.component, o.description, 
-                        o.issuedBy || '-', diffDays,
-                        isFrozenText, freezeReason, frozenBy, o.isUrgent ? "نعم" : "لا"
-                    ]);
-                }
+                const isFrozenText = o.isFrozen ? "نعم" : "لا";
+                const freezeReason = o.isFrozen ? (o.freezeReason || "-") : "-";
+                const frozenBy = o.isFrozen ? (o.frozenBy || "-") : "-";
+
+                activeData.push([
+                    o.startDate, o.zone, o.station,
+                    (o.departments || []).join(', '), o.component, o.description,
+                    o.issuedBy || '-', diffDays,
+                    isFrozenText, freezeReason, frozenBy, o.isUrgent ? "نعم" : "لا"
+                ]);
             } else if (o.status === 'fixed') {
-                let match = true;
-                if (archiveFZone && archiveFZone !== '' && o.zone !== archiveFZone) match = false;
-                if (archiveFDept && o.departments && !o.departments.includes(archiveFDept)) match = false;
-                if (window.matchStationFilter ? !window.matchStationFilter('archive-filter-station', o.station) : (archiveFStation && o.station !== archiveFStation)) match = false;
-                
-                if (match) {
-                    archiveData.push([
-                        o.startDate, o.fixDate, o.durationDays, o.zone, o.station, 
-                        (o.departments || []).join(', '), o.component, o.description,
-                        o.fixDescription, o.spareParts, o.fixedBy, o.isUrgent ? "نعم" : "لا"
-                    ]);
-                }
+                archiveData.push([
+                    o.startDate, o.fixDate, o.durationDays, o.zone, o.station,
+                    (o.departments || []).join(', '), o.component, o.description,
+                    o.fixDescription, o.spareParts, o.fixedBy, o.isUrgent ? "نعم" : "لا"
+                ]);
             }
         });
-        
-        // إنشاء المصنف
+
+        // إنشاء المصنف الكامل
         const wb = XLSX.utils.book_new();
-        
+
         if (dashboardData && dashboardData.length > 0) {
             const wsDashboard = createDashboardSheet(dashboardData);
             XLSX.utils.book_append_sheet(wb, wsDashboard, "Dashboard");
         }
-        
+
         if (activeData.length > 1) {
             const wsActive = createStyledWorksheet(activeData, false);
             XLSX.utils.book_append_sheet(wb, wsActive, "Active Work Orders");
         }
-        
+
         if (archiveData.length > 1) {
             const wsArchive = createStyledWorksheet(archiveData, true);
             XLSX.utils.book_append_sheet(wb, wsArchive, "Repair Archive");
         }
-        
+
         if (wb.SheetNames.length === 0) {
+            alert('⚠️ لا توجد بيانات للتصدير');
+            return;
+        }
+
+        XLSX.writeFile(wb, `اوامر_شغل_${getStandardDateTime().date.replace(/\//g,'-')}.xlsx`);
+    });
+}
+
+// --- دالة إصدار ملف الشاشة الحالية (مرتبط بالفلاتر وبشيت Active Work Orders فقط) ---
+function exportActiveWorkOrders() {
+    if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
+        window.ensureXlsxLoaded(() => exportActiveWorkOrders());
+        return;
+    }
+    // قراءة جميع فلاتر الشاشة الحالية
+    const fZoneElement = document.getElementById('wo-filter-zone');
+    const fZone = fZoneElement ? fZoneElement.value : '';
+
+    const fStationElement = document.getElementById('wo-filter-station');
+    const fStation = fStationElement ? fStationElement.value : '';
+
+    const fDeptElement = document.getElementById('wo-filter-dept');
+    const fDept = fDeptElement ? fDeptElement.value : '';
+
+    const fDurationElement = document.getElementById('wo-filter-duration');
+    const fDuration = fDurationElement ? (parseInt(fDurationElement.value) || 0) : 0;
+    const now = Date.now();
+
+    db.ref('work_orders').once('value', (snap) => {
+        let activeData = [];
+        activeData.push(["تاريخ البدء", "المنطقة", "المحطة", "الأقسام", "العطل", "الوصف", "الصادر عنه", "المدة الحالية (يوم)", "هل قيد الانتظار؟", "سبب الانتظار", "القائم بالتعليق", "طارئ؟"]);
+
+        snap.forEach(child => {
+            const o = child.val();
+            if (!o || o.status !== 'active') return;
+
+            const diffDays = getWorkOrderActiveDurationDays(o, now);
+            let match = true;
+            if (fZone && fZone !== 'all' && o.zone !== fZone) match = false;
+            if (fDept && o.departments && !o.departments.includes(fDept)) match = false;
+            if (window.matchStationFilter ? !window.matchStationFilter('wo-filter-station', o.station) : (fStation && o.station !== fStation)) match = false;
+            if (window.matchWorkOrderStatusFilter && !window.matchWorkOrderStatusFilter(o)) match = false;
+            if (fDuration > 0 && diffDays < fDuration) match = false;
+
+            if (match) {
+                const isFrozenText = o.isFrozen ? "نعم" : "لا";
+                const freezeReason = o.isFrozen ? (o.freezeReason || "-") : "-";
+                const frozenBy = o.isFrozen ? (o.frozenBy || "-") : "-";
+
+                activeData.push([
+                    o.startDate, o.zone, o.station,
+                    (o.departments || []).join(', '), o.component, o.description,
+                    o.issuedBy || '-', diffDays,
+                    isFrozenText, freezeReason, frozenBy, o.isUrgent ? "نعم" : "لا"
+                ]);
+            }
+        });
+
+        if (activeData.length <= 1) {
             alert('⚠️ لا توجد بيانات مطابقة للتصدير');
             return;
         }
-        
-        XLSX.writeFile(wb, `اوامر_شغل_${getStandardDateTime().date.replace(/\//g,'-')}.xlsx`);
+
+        // إنشاء المصنف بشيت واحد فقط (Active Work Orders)
+        const wb = XLSX.utils.book_new();
+        const wsActive = createStyledWorksheet(activeData, false);
+        XLSX.utils.book_append_sheet(wb, wsActive, "Active Work Orders");
+
+        XLSX.writeFile(wb, `اوامر_شغل_الشاشة_الحالية_${getStandardDateTime().date.replace(/\//g,'-')}.xlsx`);
     });
 }
 function resetArchiveFilters() {
@@ -34403,6 +34494,64 @@ function renderDepartmentDashboard(forceReload = false) {
 
         // بناء واجهة عرض البيانات
         let html = '';
+
+        // حساب إحصائية إجمالي الأقسام
+        const allDeptsStats = departments.reduce((acc, dept) => {
+            acc.total += deptStats[dept].total;
+            acc.completed += deptStats[dept].completed;
+            acc.frozen += deptStats[dept].frozen;
+            acc.remaining += deptStats[dept].remaining;
+            return acc;
+        }, { total: 0, completed: 0, frozen: 0, remaining: 0 });
+
+        const allTotalDenom = allDeptsStats.total || 1;
+        const allCompletedPercent = Math.round((allDeptsStats.completed / allTotalDenom) * 100);
+        const allFrozenPercent = Math.round((allDeptsStats.frozen / allTotalDenom) * 100);
+        const allRemainingPercent = Math.round((allDeptsStats.remaining / allTotalDenom) * 100);
+
+        html += `
+            <div class="dept-stat-card dept-stat-card-summary" style="border-radius: 10px; padding: 20px; box-shadow: 0 3px 12px rgba(142,68,173,0.14);">
+                <h3 style="margin: 0 0 15px 0; color: #8e44ad; display: flex; align-items: center; gap: 8px;">
+                    📊 إجمالي الأقسام
+                </h3>
+                
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 15px;">
+                    <div class="dept-stat-box dept-box-total" style="padding: 12px; border-radius: 6px; text-align: center;">
+                        <div class="dept-box-num" style="font-size: 26px; font-weight: bold;">${allDeptsStats.total}</div>
+                        <div class="dept-box-label" style="font-size: 13px;">إجمالي الأوامر</div>
+                    </div>
+                    <div class="dept-stat-box dept-box-completed" style="padding: 12px; border-radius: 6px; text-align: center;">
+                        <div class="dept-box-num" style="font-size: 26px; font-weight: bold;">${allDeptsStats.completed}</div>
+                        <div class="dept-box-label" style="font-size: 13px;">تم انجازه</div>
+                    </div>
+                    <div class="dept-stat-box dept-box-frozen" style="padding: 12px; border-radius: 6px; text-align: center;">
+                        <div class="dept-box-num" style="font-size: 26px; font-weight: bold;">${allDeptsStats.frozen}</div>
+                        <div class="dept-box-label" style="font-size: 13px;">قيد الانتظار</div>
+                    </div>
+                    <div class="dept-stat-box dept-box-remaining" style="padding: 12px; border-radius: 6px; text-align: center;">
+                        <div class="dept-box-num" style="font-size: 26px; font-weight: bold;">${allDeptsStats.remaining}</div>
+                        <div class="dept-box-label" style="font-size: 13px;">المتبقي</div>
+                    </div>
+                </div>
+
+                <!-- شريط التقدم لإجمالي الأقسام -->
+                <div class="dept-progress-wrap" style="margin-top:10px;">
+                    <div class="dept-progress-label" style="font-size: 12px; margin-bottom: 5px;">توزيع الأوامر (إجمالي الأقسام):</div>
+                    <div class="dept-progress-bar" style="height: 24px; width: 100%; border-radius: 12px; display: flex; overflow: hidden;">
+                        <div style="width: ${allCompletedPercent}%; background: #27ae60; display: flex; align-items: center; justify-content: center; font-size: 11px; color: white; font-weight: bold;">
+                            ${allCompletedPercent > 5 ? allCompletedPercent + '%' : ''}
+                        </div>
+                        <div style="width: ${allFrozenPercent}%; background: #f39c12; display: flex; align-items: center; justify-content: center; font-size: 11px; color: white; font-weight: bold;">
+                            ${allFrozenPercent > 5 ? allFrozenPercent + '%' : ''}
+                        </div>
+                        <div style="width: ${allRemainingPercent}%; background: #3498db; display: flex; align-items: center; justify-content: center; font-size: 11px; color: white; font-weight: bold;">
+                            ${allRemainingPercent > 5 ? allRemainingPercent + '%' : ''}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        `;
+
         // أيقونات لكل قسم
         const deptIcons = {
             "ميكانيكا": "⚙️",
@@ -40656,12 +40805,174 @@ window.addEventListener('offline', function() {
         syncSelectionOnly();
     }
 
+    window.matchWorkOrderStatusFilter = function(order) {
+        const el = document.getElementById('wo-filter-status');
+        if (!el || !order) return true;
+        const selected = el._multiSelectedStatuses;
+        if (selected && selected.size > 0) {
+            if (selected.has('urgent') && order.isUrgent) return true;
+            if (selected.has('frozen') && order.isFrozen) return true;
+            if (selected.has('no_action') && !order.isFrozen) return true;
+            return false;
+        }
+        const val = el.value;
+        if (!val) return true;
+        if (val === 'urgent') return !!order.isUrgent;
+        if (val === 'frozen') return !!order.isFrozen;
+        if (val === 'no_action') return !order.isFrozen;
+        return true;
+    };
+
+    window.clearWorkOrderStatusFilter = function() {
+        const el = document.getElementById('wo-filter-status');
+        if (!el) return;
+        if (el._multiSelectedStatuses) el._multiSelectedStatuses.clear();
+        el.value = '';
+        if (typeof el._syncStatusMultiSelectUI === 'function') el._syncStatusMultiSelectUI();
+    };
+
+    function setupWorkOrderStatusMultiSelect(selectEl) {
+        if (!selectEl || selectEl._msStatusInitialized) return;
+        selectEl._msStatusInitialized = true;
+        selectEl._multiSelectedStatuses = new Set();
+        selectEl.style.display = 'none';
+
+        const statusItems = [
+            { value: 'urgent', label: '🚨 طارئ' },
+            { value: 'frozen', label: '⏳ معلّق' },
+            { value: 'no_action', label: '📋 بدون إجراء' }
+        ];
+        const labelMap = {};
+        statusItems.forEach(it => { labelMap[it.value] = it.label; });
+
+        const wrap = document.createElement('div');
+        wrap.className = 'ms-station-wrap';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'ms-station-btn';
+        btn.innerHTML = `<span class="ms-btn-content"><span class="ms-btn-label">كل الحالات</span></span><svg class="ms-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>`;
+
+        const panel = document.createElement('div');
+        panel.className = 'ms-station-panel';
+        panel.style.minWidth = '210px';
+        panel.innerHTML = `<div class="ms-station-list" style="max-height: 220px;"></div>`;
+        wrap.appendChild(btn);
+        wrap.appendChild(panel);
+        selectEl.parentNode.insertBefore(wrap, selectEl.nextSibling);
+
+        const contentEl = btn.querySelector('.ms-btn-content');
+        const listEl = panel.querySelector('.ms-station-list');
+
+        function updateLabelAndTrigger(triggerChange) {
+            const count = selectEl._multiSelectedStatuses.size;
+            if (count === 0) {
+                contentEl.innerHTML = `<span class="ms-btn-label">كل الحالات</span>`;
+                btn.title = 'كل الحالات';
+                selectEl.value = '';
+            } else if (count === 1) {
+                const onlyVal = Array.from(selectEl._multiSelectedStatuses)[0];
+                const onlyLabel = labelMap[onlyVal] || onlyVal;
+                contentEl.innerHTML = `<span class="ms-btn-label" style="color:var(--primary-color);font-weight:700;">${onlyLabel}</span><span class="ms-clear-inline" title="إلغاء التحديد">✕</span>`;
+                btn.title = onlyLabel;
+                selectEl.value = onlyVal;
+            } else {
+                const selectedArr = Array.from(selectEl._multiSelectedStatuses);
+                const selectedLabels = selectedArr.map(v => labelMap[v] || v).join(' ، ');
+                contentEl.innerHTML = `<span class="ms-count-pill">${count}</span><span class="ms-btn-label" style="font-weight:700;">حالات محددة</span><span class="ms-clear-inline" title="إلغاء التحديد">✕</span>`;
+                btn.title = selectedLabels;
+                selectEl.value = selectedArr[0];
+            }
+            const clearInline = contentEl.querySelector('.ms-clear-inline');
+            if (clearInline) {
+                clearInline.onclick = function(ev) {
+                    ev.stopPropagation();
+                    selectEl._multiSelectedStatuses.clear();
+                    renderStatusOptions();
+                    updateLabelAndTrigger(true);
+                };
+            }
+            if (triggerChange) {
+                selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+                if (typeof resetActiveLimit === 'function') resetActiveLimit();
+                if (typeof renderWorkOrdersTables === 'function') renderWorkOrdersTables();
+            }
+        }
+
+        function renderStatusOptions() {
+            const frag = document.createDocumentFragment();
+            const isAllSelected = selectEl._multiSelectedStatuses.size === 0;
+
+            // خيار كل الحالات
+            const allLbl = document.createElement('label');
+            allLbl.className = 'ms-station-item' + (isAllSelected ? ' checked' : '');
+            const allCb = document.createElement('input');
+            allCb.type = 'checkbox';
+            allCb.checked = isAllSelected;
+            allCb.onchange = function() {
+                selectEl._multiSelectedStatuses.clear();
+                renderStatusOptions();
+                updateLabelAndTrigger(true);
+            };
+            const allSp = document.createElement('span');
+            allSp.textContent = 'كل الحالات';
+            allLbl.appendChild(allCb);
+            allLbl.appendChild(allSp);
+            frag.appendChild(allLbl);
+
+            // باقي خيارات الحالة القابلة للتحديد المتعدد
+            statusItems.forEach(it => {
+                const isChecked = selectEl._multiSelectedStatuses.has(it.value);
+                const lbl = document.createElement('label');
+                lbl.className = 'ms-station-item' + (isChecked ? ' checked' : '');
+                const cb = document.createElement('input');
+                cb.type = 'checkbox';
+                cb.checked = isChecked;
+                cb.onchange = function() {
+                    if (cb.checked) {
+                        selectEl._multiSelectedStatuses.add(it.value);
+                    } else {
+                        selectEl._multiSelectedStatuses.delete(it.value);
+                    }
+                    renderStatusOptions();
+                    updateLabelAndTrigger(true);
+                };
+                const sp = document.createElement('span');
+                sp.textContent = it.label;
+                lbl.appendChild(cb);
+                lbl.appendChild(sp);
+                frag.appendChild(lbl);
+            });
+
+            listEl.innerHTML = '';
+            listEl.appendChild(frag);
+            updateLabelAndTrigger(false);
+        }
+
+        btn.onclick = function(e) {
+            e.stopPropagation();
+            const isOpen = panel.classList.contains('open');
+            document.querySelectorAll('.ms-station-panel.open').forEach(p => p.classList.remove('open'));
+            document.querySelectorAll('.ms-station-btn.active').forEach(b => b.classList.remove('active'));
+            if (!isOpen) {
+                renderStatusOptions();
+                panel.classList.add('open');
+                btn.classList.add('active');
+            }
+        };
+        panel.onclick = function(e) { e.stopPropagation(); };
+
+        selectEl._syncStatusMultiSelectUI = function() { renderStatusOptions(); };
+        renderStatusOptions();
+    }
+
     function initAllStationMultiSelects() {
         const run = () => {
             (window.STATION_FILTER_IDS || []).forEach(id => {
                 const el = document.getElementById(id);
                 if (el) setupStationMultiSelect(el);
             });
+            const woStatusEl = document.getElementById('wo-filter-status');
+            if (woStatusEl) setupWorkOrderStatusMultiSelect(woStatusEl);
         };
         const deferRun = () => {
             if (window.requestIdleCallback) window.requestIdleCallback(run, { timeout: 1200 });
