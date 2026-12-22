@@ -9351,6 +9351,110 @@ html.legacy-browser .urgent-order-card.is-checked .urgent-switch-thumb { right: 
 .announcement-content { animation: slideDown .25s ease; }
 .announcement-image { content-visibility: auto; }
 </style>
+<style id="media-viewer-perf-style">
+/* ===== تحسين سلاسة تشغيل الفيديوهات وإيقاف حمل الخلفية الرسومي أثناء المشاهدة ===== */
+#media-viewer-modal {
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+body.media-viewer-open .screen,
+body.media-viewer-open .screen *,
+body.media-viewer-open .screen *::before,
+body.media-viewer-open .screen *::after,
+body.media-viewer-open .ticker,
+body.media-viewer-open .ticker-container,
+body.media-viewer-open .alarm-btn,
+body.media-viewer-open .floating-menu,
+body.media-viewer-open .floating-menu *,
+body.media-viewer-open header * {
+    animation-play-state: paused !important;
+}
+.mv-video-wrap {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #000;
+    border-radius: 8px;
+    overflow: hidden;
+    contain: layout paint;
+}
+#media-viewer-active-vid {
+    display: block;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    object-fit: contain;
+    background: #000;
+    border-radius: 8px;
+    transform: translateZ(0);
+}
+.mv-video-buffer-badge {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(13, 17, 23, 0.84);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    color: #f1f5f9;
+    font-size: 0.82rem;
+    font-weight: 600;
+    pointer-events: none;
+    z-index: 5;
+}
+.mv-video-buffer-badge.show {
+    display: inline-flex;
+}
+.mv-buf-spin {
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.25);
+    border-top-color: #38bdf8;
+    animation: spin 0.8s linear infinite;
+    flex-shrink: 0;
+}
+.mv-video-hint-bar {
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: none;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: rgba(15, 23, 42, 0.92);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    color: #e2e8f0;
+    font-size: 0.78rem;
+    z-index: 6;
+    max-width: calc(100% - 24px);
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+}
+.mv-video-hint-bar.show {
+    display: inline-flex;
+}
+.mv-video-hint-bar button {
+    background: #0284c7;
+    color: #fff;
+    border: none;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 0.75rem;
+    font-weight: bold;
+    cursor: pointer;
+    white-space: nowrap;
+}
+</style>
 <style id="stations-sync-indicator-style">
 /* ===== مؤشر تحديث بيانات المحطات بعد الدخول / التحديث ===== */
 @keyframes ticker-sync-bg {
@@ -9509,7 +9613,8 @@ body.perf-paused .ticker-container.is-syncing,
 body.perf-paused .ticker-sync-spinner,
 body.perf-paused .ticker-sync-dots::after,
 body.perf-paused .stat-value.stat-value-syncing,
-body.perf-paused .refresh-btn .refresh-btn-svg {
+body.perf-paused .refresh-btn .refresh-btn-svg,
+body.perf-paused .stat-pump-rotor {
     animation-play-state: paused !important;
 }
 html.low-end-device .ticker-container.is-syncing {
@@ -9519,7 +9624,8 @@ html.low-end-device .ticker-container.is-syncing {
     .ticker-container.is-syncing,
     .ticker-sync-spinner,
     .stat-value.stat-value-syncing,
-    .refresh-btn .refresh-btn-svg {
+    .refresh-btn .refresh-btn-svg,
+    .stat-pump-rotor {
         animation-duration: 0.01ms !important;
         animation-iteration-count: 1 !important;
     }
@@ -9560,8 +9666,8 @@ html.low-end-device .ticker-container.is-syncing {
 #stations-screen .dashboard-stats .stat-card.stat-inactive { border-right-color: #e74c3c !important; }
 
 #stations-screen .dashboard-stats .stat-kpi-icon {
-    width: 44px;
-    height: 44px;
+    width: 46px;
+    height: 46px;
     border-radius: 11px;
     display: flex;
     align-items: center;
@@ -9572,6 +9678,19 @@ html.low-end-device .ticker-container.is-syncing {
     width: 22px;
     height: 22px;
     display: block;
+}
+#stations-screen .dashboard-stats .stat-kpi-icon svg.stat-pump-svg {
+    width: 29px;
+    height: 29px;
+    overflow: visible;
+}
+@keyframes stat-pump-spin {
+    from { transform: rotate(0deg); }
+    to   { transform: rotate(360deg); }
+}
+#stations-screen .dashboard-stats .stat-active .stat-pump-rotor {
+    transform-origin: 0px 0px;
+    animation: stat-pump-spin 2.8s linear infinite;
 }
 #stations-screen .dashboard-stats .stat-total .stat-kpi-icon    { background: rgba(46, 134, 193, 0.12); color: #1a5276; }
 #stations-screen .dashboard-stats .stat-active .stat-kpi-icon   { background: rgba(39, 174, 96, 0.13);  color: #1e8449; }
@@ -9706,8 +9825,12 @@ html.low-end-device .ticker-container.is-syncing {
         gap: 10px !important;
     }
     #stations-screen .dashboard-stats .stat-kpi-icon {
-        width: 38px;
-        height: 38px;
+        width: 40px;
+        height: 40px;
+    }
+    #stations-screen .dashboard-stats .stat-kpi-icon svg.stat-pump-svg {
+        width: 25px;
+        height: 25px;
     }
     #stations-screen .dashboard-stats .stat-value {
         font-size: 1.5rem !important;
@@ -9743,20 +9866,32 @@ html.low-end-device .ticker-container.is-syncing {
     [data-theme="dark"] #stations-screen .dashboard-stats .stat-card.stat-inactive { border-right-color: rgba(148, 163, 184, 0.18) !important; border-top-color: #f87171 !important; }
 
     #stations-screen .dashboard-stats .stat-kpi-icon {
-        display: none !important;
+        display: flex !important;
+        width: 32px;
+        height: 32px;
+        border-radius: 9px;
+        margin-bottom: 1px;
+    }
+    #stations-screen .dashboard-stats .stat-kpi-icon svg {
+        width: 17px;
+        height: 17px;
+    }
+    #stations-screen .dashboard-stats .stat-kpi-icon svg.stat-pump-svg {
+        width: 22px;
+        height: 22px;
     }
     #stations-screen .dashboard-stats .stat-kpi-body {
         align-items: center !important;
     }
     #stations-screen .dashboard-stats .stat-dot {
-        display: inline-block;
+        display: none !important;
     }
     #stations-screen .dashboard-stats .stat-label {
-        font-size: 0.76rem !important;
+        font-size: 0.74rem !important;
         margin-bottom: 1px;
     }
     #stations-screen .dashboard-stats .stat-value {
-        font-size: 1.3rem !important;
+        font-size: 1.25rem !important;
     }
 
     #stations-screen #zones-tabs.nav-tabs {
@@ -9908,7 +10043,20 @@ html.low-end-device .ticker-container.is-syncing {
                 </div>
                 <div class="stat-card stat-active">
                     <div class="stat-kpi-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                        <svg class="stat-pump-svg" viewBox="0 0 48 48" fill="none">
+                            <path d="M22 10.5 H41 V17.5 H34.8" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                            <line x1="41" y1="8.5" x2="41" y2="19.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            <circle cx="22" cy="25" r="14.2" stroke="currentColor" stroke-width="3"/>
+                            <path d="M12.5 39.5 H31.5 M16 36.8 L14 39.5 M28 36.8 L30 39.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            <g transform="translate(22 25)">
+                                <g class="stat-pump-rotor">
+                                    <circle cx="0" cy="0" r="2.4" fill="currentColor"/>
+                                    <path transform="rotate(-15)" fill="currentColor" d="M-1.8 -4.2 C-4.2 -7.0 -5.0 -9.8 -2.3 -11.3 C0.7 -12.9 4.0 -10.3 3.1 -6.5 C2.7 -5.0 1.8 -4.3 1.1 -4.0 A4.4 4.4 0 0 0 -1.8 -4.2 Z"/>
+                                    <path transform="rotate(105)" fill="currentColor" d="M-1.8 -4.2 C-4.2 -7.0 -5.0 -9.8 -2.3 -11.3 C0.7 -12.9 4.0 -10.3 3.1 -6.5 C2.7 -5.0 1.8 -4.3 1.1 -4.0 A4.4 4.4 0 0 0 -1.8 -4.2 Z"/>
+                                    <path transform="rotate(225)" fill="currentColor" d="M-1.8 -4.2 C-4.2 -7.0 -5.0 -9.8 -2.3 -11.3 C0.7 -12.9 4.0 -10.3 3.1 -6.5 C2.7 -5.0 1.8 -4.3 1.1 -4.0 A4.4 4.4 0 0 0 -1.8 -4.2 Z"/>
+                                </g>
+                            </g>
+                        </svg>
                     </div>
                     <div class="stat-kpi-body">
                         <div class="stat-label"><span class="stat-dot"></span>النشطة</div>
@@ -9917,7 +10065,18 @@ html.low-end-device .ticker-container.is-syncing {
                 </div>
                 <div class="stat-card stat-inactive">
                     <div class="stat-kpi-icon" aria-hidden="true">
-                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                        <svg class="stat-pump-svg" viewBox="0 0 48 48" fill="none">
+                            <path d="M22 10.5 H41 V17.5 H34.8" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+                            <line x1="41" y1="8.5" x2="41" y2="19.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            <circle cx="22" cy="25" r="14.2" stroke="currentColor" stroke-width="3"/>
+                            <path d="M12.5 39.5 H31.5 M16 36.8 L14 39.5 M28 36.8 L30 39.5" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                            <g transform="translate(22 25)">
+                                <circle cx="0" cy="0" r="2.4" fill="currentColor"/>
+                                <path transform="rotate(-15)" fill="currentColor" d="M-1.8 -4.2 C-4.2 -7.0 -5.0 -9.8 -2.3 -11.3 C0.7 -12.9 4.0 -10.3 3.1 -6.5 C2.7 -5.0 1.8 -4.3 1.1 -4.0 A4.4 4.4 0 0 0 -1.8 -4.2 Z"/>
+                                <path transform="rotate(105)" fill="currentColor" d="M-1.8 -4.2 C-4.2 -7.0 -5.0 -9.8 -2.3 -11.3 C0.7 -12.9 4.0 -10.3 3.1 -6.5 C2.7 -5.0 1.8 -4.3 1.1 -4.0 A4.4 4.4 0 0 0 -1.8 -4.2 Z"/>
+                                <path transform="rotate(225)" fill="currentColor" d="M-1.8 -4.2 C-4.2 -7.0 -5.0 -9.8 -2.3 -11.3 C0.7 -12.9 4.0 -10.3 3.1 -6.5 C2.7 -5.0 1.8 -4.3 1.1 -4.0 A4.4 4.4 0 0 0 -1.8 -4.2 Z"/>
+                            </g>
+                        </svg>
                     </div>
                     <div class="stat-kpi-body">
                         <div class="stat-label"><span class="stat-dot"></span>المتوقفة</div>
@@ -11506,7 +11665,7 @@ html.low-end-device .ticker-container.is-syncing {
     </div>
 </div>
     </div>
-<div id="media-viewer-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.88); z-index:100000; align-items:center; justify-content:center; padding:10px; backdrop-filter:blur(4px);" onclick="if(event.target===this) closeMediaViewer()">
+<div id="media-viewer-modal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.92); z-index:100000; align-items:center; justify-content:center; padding:10px;" onclick="if(event.target===this) closeMediaViewer()">
     <div style="background:#161b22; color:#fff; width:min(1000px,100%); height:min(92vh,780px); border-radius:14px; border:1px solid #30363d; box-shadow:0 20px 60px rgba(0,0,0,0.7); display:flex; flex-direction:column; overflow:hidden;">
         <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; padding:12px 16px; background:linear-gradient(135deg,#0d1117,#1f2937); border-bottom:1px solid #30363d;">
             <div style="display:flex; align-items:center; gap:8px; min-width:0;">
@@ -11514,6 +11673,7 @@ html.low-end-device .ticker-container.is-syncing {
                 <b id="media-viewer-title" style="font-size:1rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;"></b>
             </div>
             <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
+                <button type="button" id="media-viewer-alt-player" onclick="toggleMediaViewerAltPlayer()" style="display:none; background:#1f6feb; color:#fff; border:none; padding:5px 10px; border-radius:6px; font-size:0.78rem; font-weight:bold; cursor:pointer;" title="التبديل بين المشغل المباشر ومشغل OneDrive السحابي">⚡ مشغل بديل</button>
                 <button type="button" id="media-viewer-download" onclick="downloadCurrentMediaItem(this)" style="background:#1e8449; color:#fff; border:none; padding:5px 11px; border-radius:6px; font-size:0.8rem; font-weight:bold; cursor:pointer;">⬇️ تحميل</button>
                 <button type="button" id="media-viewer-zoom" onclick="toggleMediaViewerZoom()" style="display:none; background:#21262d; color:#e6edf3; border:1px solid #30363d; padding:5px 10px; border-radius:6px; font-size:0.8rem; cursor:pointer;">🔍 تكبير</button>
                 <button type="button" onclick="closeMediaViewer()" title="إغلاق (Esc)" style="background:#c0392b; color:#fff; border:none; width:32px; height:32px; border-radius:50%; cursor:pointer; font-size:1.05rem; font-weight:bold; display:inline-flex; align-items:center; justify-content:center;">✕</button>
@@ -11566,7 +11726,7 @@ html.low-end-device .ticker-container.is-syncing {
                     <button type="button" id="btn-clear-report-media" class="report-media-pick-btn" style="display:none; border-color:#c0392b; color:#c0392b;" onclick="clearReportMedia()">🗑️ مسح المرفقات</button>
                 </div>
                 <div style="font-size:0.78rem; color:#666; margin-top:6px;">
-                    يدعم حتى 6 ملفات (صور أو فيديو حتى 150MB) — يتم ضغط الصور والفيديوهات تلقائياً. اضغط على أي مصغرة لمعاينتها.
+                    يدعم حتى 6 ملفات (صور أو فيديو حتى 150MB) — يتم ضغط الصور تلقائياً والحفاظ على سلاسة وجودة الفيديوهات. اضغط على أي مصغرة لمعاينتها.
                 </div>
                 <div id="report-media-progress-wrap" style="display:none; margin-top:10px; background:#eaf2f8; border-radius:8px; padding:8px 10px; border:1px solid #aed6f1;">
                     <div id="report-media-progress-text" style="font-size:0.82rem; font-weight:bold; color:#1a5276; margin-bottom:5px;">جاري رفع المرفقات...</div>
@@ -27698,7 +27858,23 @@ let OD_SPA_CLIENT_ID = localStorage.getItem('toshka_od_spa_client_id') || '';
 let OD_SPA_DRIVE_ID = localStorage.getItem('toshka_od_spa_drive_id') || '';
 const REPORT_MEDIA_MAX_FILES = 6;
 const REPORT_VIDEO_MAX_MB = 150;
+// الفيديوهات العادية (<= 40MB) تُرفع بجودتها الأصلية المشفّرة عتادياً من الهاتف لضمان سلاسة 100% بدون تقطيع أو تصوير بطيء
+const REPORT_VIDEO_COMPRESS_MIN_MB = 40;
 const REPORT_CHUNK_BYTES = 1.5 * 1024 * 1024;
+
+window.__videoCompressingActive = false;
+function syncPerfPausedState() {
+    try {
+        const mvModal = document.getElementById('media-viewer-modal');
+        const mvOpen = !!(mvModal && mvModal.style.display && mvModal.style.display !== 'none');
+        const annOverlay = document.getElementById('announcement-overlay');
+        const annOpen = !!(annOverlay && annOverlay.classList.contains('show'));
+        const shouldPause = mvOpen || annOpen || !!window.__videoCompressingActive;
+        document.body.classList.toggle('perf-paused', shouldPause);
+        document.body.classList.toggle('media-viewer-open', mvOpen);
+    } catch (_) {}
+}
+window.syncPerfPausedState = syncPerfPausedState;
 
 let reportMediaFiles = [];          // [{file, kind, previewUrl}]
 window.__mediaRegistry = {};
@@ -28991,30 +29167,34 @@ async function onReportMediaSelected(input) {
         let safeFile = f;
         let finalName = f.name || (isImg ? 'photo.jpg' : 'video.mp4');
 
-        if (isVid && f.size > 3.5 * 1024 * 1024 && typeof compressReportVideo === 'function') {
+        if (isVid) {
             if (sendBtn) sendBtn.disabled = true;
             // 1) أولاً: انسخ الفيديو فوراً للذاكرة (قبل أي معالجة) لأن أندرويد يسحب صلاحية قراءة الملف بعد ثوانٍ
-            setReportUploadProgress(true, `⏳ جاري تحميل الفيديو (${formatMediaSize(f.size)})...`, 3);
+            setReportUploadProgress(true, `⏳ جاري تجهيز الفيديو (${formatMediaSize(f.size)})...`, 10);
             let memCopy = await copyFileToMemoryBlob(f, 'video/mp4');
-            const sourceForCompress = memCopy.__inMemory ? memCopy : f;
-            // 2) ثانياً: اضغط من النسخة الموجودة في الذاكرة
-            setReportUploadProgress(true, `⏳ جاري ضغط الفيديو...`, 5);
-            const cRes = await compressReportVideo(sourceForCompress, cp => {
-                setReportUploadProgress(true, `⏳ جاري ضغط الفيديو — ${Math.round(cp * 100)}%`, Math.max(5, Math.round(cp * 100)));
-            });
+            if (f.size > REPORT_VIDEO_COMPRESS_MIN_MB * 1024 * 1024 && typeof compressReportVideo === 'function') {
+                const sourceForCompress = memCopy.__inMemory ? memCopy : f;
+                // 2) ثانياً: للفيديوهات الضخمة فقط (> 40MB) جرّب الضغط الآمن مع مراقبة فورية لعدم التقطيع أو البطء
+                setReportUploadProgress(true, `⏳ جاري ضغط الفيديو الكبير...`, 15);
+                const cRes = await compressReportVideo(sourceForCompress, cp => {
+                    setReportUploadProgress(true, `⏳ جاري ضغط الفيديو الكبير — ${Math.round(cp * 100)}%`, Math.max(15, Math.round(cp * 100)));
+                });
+                if (cRes && cRes.compressed && cRes.blob) {
+                    safeFile = cRes.blob;
+                    if (cRes.ext) finalName = finalName.replace(/\.[^.]+$/, '') + cRes.ext;
+                } else {
+                    safeFile = memCopy; // حفاظاً على السلاسة: ارفع النسخة الأصلية من الذاكرة بدون ضغط
+                }
+            } else {
+                safeFile = memCopy;
+            }
             setReportUploadProgress(false, '', 0);
             if (sendBtn) sendBtn.disabled = false;
-            if (cRes && cRes.compressed && cRes.blob) {
-                safeFile = cRes.blob;
-                if (cRes.ext) finalName = finalName.replace(/\.[^.]+$/, '') + cRes.ext;
-            } else {
-                safeFile = memCopy; // فشل الضغط: ارفع النسخة الأصلية من الذاكرة بدون ضغط
-            }
             safeFile.__inMemory = !!(safeFile.__inMemory);
-            safeFile.__alreadyCompressed = true; // لا تحاول الضغط مرة ثانية وقت الإرسال
+            safeFile.__alreadyCompressed = true; // عدم إعادة الضغط وقت الإرسال للحفاظ على سلاسة الفيديو
             try { safeFile.name = finalName; } catch (_) {}
         } else {
-            safeFile = await copyFileToMemoryBlob(f, isImg ? 'image/jpeg' : 'video/mp4');
+            safeFile = await copyFileToMemoryBlob(f, 'image/jpeg');
         }
 
         if (!safeFile.__inMemory && safeFile.__readError) {
@@ -29080,8 +29260,8 @@ function renderReportMediaPreview() {
     box.innerHTML = reportMediaFiles.map((m, i) => `
         <div class="report-media-thumb-card" onclick="previewSelectedReportMedia(${i})" title="اضغط لمعاينة ${escMediaHtml(m.name)}">
             ${m.kind === 'image'
-                ? `<img src="${m.previewUrl}" style="width:100%; height:100%; object-fit:cover;">`
-                : `<video src="${m.previewUrl}" style="width:100%; height:100%; object-fit:cover;" muted playsinline></video>`}
+                ? `<img src="${m.previewUrl}" decoding="async" style="width:100%; height:100%; object-fit:cover;">`
+                : `<video src="${m.previewUrl}#t=0.1" preload="metadata" style="width:100%; height:100%; object-fit:cover; pointer-events:none;" muted playsinline></video>`}
             <span style="position:absolute; bottom:0; inset-inline:0; background:rgba(0,0,0,0.72); color:#fff; font-size:10px; padding:2px 4px; display:flex; align-items:center; justify-content:space-between; direction:ltr;">
                 <span>${m.kind === 'video' ? '🎬 فيديو' : '🖼️ صورة'}</span>
                 <span>${formatMediaSize(m.size)}</span>
@@ -29109,77 +29289,126 @@ function compressReportImage(file, maxSide = 1280, quality = 0.72) {
     });
 }
 
-// ضغط الفيديوهات (بما فيها 4K) قبل الرفع إلى دقة مناسبة (حتى 960px / 720p) مع الحفاظ على الصوت
-function compressReportVideo(file, onProgress, maxSide = 960, videoBitsPerSecond = 1400000) {
+// ضغط الفيديوهات الضخمة فقط (> 40MB مثل 4K) مع مراقبة فورية للسرعة والإطارات لمنع التقطيع أو التصوير البطيء تماماً
+function compressReportVideo(file, onProgress, maxSide = 1280, videoBitsPerSecond = 2200000) {
     return new Promise((resolve) => {
-        if (!file || typeof MediaRecorder === 'undefined') {
-            return resolve({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+        const minBytes = (typeof REPORT_VIDEO_COMPRESS_MIN_MB === 'number' ? REPORT_VIDEO_COMPRESS_MIN_MB : 40) * 1024 * 1024;
+        const origResult = { blob: file, mime: (file && file.type) || 'video/mp4', ext: null, compressed: false };
+        if (!file || file.size <= minBytes || typeof MediaRecorder === 'undefined') {
+            return resolve(origResult);
         }
         const preferredMimes = [
-            'video/mp4;codecs=avc1.42E01E,mp4a.40.2',
+            'video/mp4;codecs=avc1.4D4028,mp4a.40.2',
+            'video/mp4;codecs=avc1.640028,mp4a.40.2',
             'video/mp4;codecs=avc1,mp4a.40.2',
             'video/mp4',
-            'video/webm;codecs=vp8,opus',
+            'video/webm;codecs=h264,opus',
             'video/webm;codecs=vp9,opus',
+            'video/webm;codecs=vp8,opus',
             'video/webm'
         ];
         const chosenMime = preferredMimes.find(t => { try { return MediaRecorder.isTypeSupported(t); } catch (_) { return false; } });
         if (!chosenMime) {
-            return resolve({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+            return resolve(origResult);
         }
 
         const vid = document.createElement('video');
         vid.playsInline = true;
+        vid.setAttribute('playsinline', '');
+        vid.setAttribute('webkit-playsinline', '');
         vid.preload = 'auto';
+        vid.defaultPlaybackRate = 1.0;
+        vid.playbackRate = 1.0;
+        // إلحاق مخفي بالـ DOM حتى لا يخنق المتصفح (Chrome/Android) فك تشفير إطارات الفيديو
+        vid.style.cssText = 'position:fixed;left:-9999px;top:0;width:2px;height:2px;opacity:0.01;pointer-events:none;';
+        try { document.body.appendChild(vid); } catch (_) {}
+
+        window.__videoCompressingActive = true;
+        if (typeof syncPerfPausedState === 'function') syncPerfPausedState();
+
         const objUrl = URL.createObjectURL(file);
-        let audioCtx = null, rafId = 0, finished = false, safetyTimer = null;
+        let audioCtx = null, rafId = 0, rvfcId = 0, finished = false;
+        let safetyTimer = null, healthTimer = null;
+        let activeStreams = [];
+        let abortedForQuality = false;
 
         const finishWith = (result) => {
             if (finished) return;
             finished = true;
-            if (safetyTimer) clearTimeout(safetyTimer);
-            if (rafId) cancelAnimationFrame(rafId);
+            if (safetyTimer) { clearTimeout(safetyTimer); safetyTimer = null; }
+            if (healthTimer) { clearInterval(healthTimer); healthTimer = null; }
+            if (rafId) { try { cancelAnimationFrame(rafId); } catch (_) {} rafId = 0; }
+            if (rvfcId && typeof vid.cancelVideoFrameCallback === 'function') {
+                try { vid.cancelVideoFrameCallback(rvfcId); } catch (_) {}
+                rvfcId = 0;
+            }
+            activeStreams.forEach(s => {
+                try { s.getTracks().forEach(t => { try { t.stop(); } catch (_) {} }); } catch (_) {}
+            });
+            activeStreams = [];
             try { vid.pause(); } catch (_) {}
-            try { vid.src = ''; } catch (_) {}
+            try { vid.removeAttribute('src'); vid.load(); } catch (_) {}
+            try { if (vid.parentNode) vid.parentNode.removeChild(vid); } catch (_) {}
             try { URL.revokeObjectURL(objUrl); } catch (_) {}
             try { if (audioCtx && audioCtx.state !== 'closed') audioCtx.close(); } catch (_) {}
+            window.__videoCompressingActive = false;
+            if (typeof syncPerfPausedState === 'function') syncPerfPausedState();
             resolve(result);
         };
 
-        vid.onerror = () => finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
-        vid.onloadedmetadata = () => {
+        vid.onerror = () => finishWith(origResult);
+        vid.onloadedmetadata = async () => {
             const origW = vid.videoWidth || 0;
             const origH = vid.videoHeight || 0;
             const dur = Number(vid.duration) || 0;
-            // إذا كان المتصفح لا يفك كوديك الفيديو (videoWidth=0) أو الفيديو صغير أصلاً (< 3.5MB ودقته <= 960px) ارفعه كما هو
-            if (!origW || !origH || (file.size <= 3.5 * 1024 * 1024 && Math.max(origW, origH) <= maxSide)) {
-                return finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+            if (!origW || !origH || !isFinite(dur) || dur <= 0 || file.size <= minBytes) {
+                return finishWith(origResult);
             }
 
             const scale = Math.min(1, maxSide / Math.max(origW, origH));
-            // أبعاد زوجية مطلوبة لكوديك H.264/VP8
+            // أبعاد زوجية مطلوبة لكوديك H.264/VP9
             const w = Math.max(2, Math.round((origW * scale) / 2) * 2);
             const h = Math.max(2, Math.round((origH * scale) / 2) * 2);
 
             const canvas = document.createElement('canvas');
             canvas.width = w;
             canvas.height = h;
-            const ctx = canvas.getContext('2d');
+            const ctx = canvas.getContext('2d', { alpha: false, desynchronized: true }) || canvas.getContext('2d');
             if (!ctx || typeof canvas.captureStream !== 'function') {
-                return finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+                return finishWith(origResult);
             }
 
-            const canvasStream = canvas.captureStream(24);
-            const tracks = [...canvasStream.getVideoTracks()];
+            const useManualFramePush = typeof vid.requestVideoFrameCallback === 'function';
+            const canvasStream = useManualFramePush ? canvas.captureStream(0) : canvas.captureStream(30);
+            activeStreams.push(canvasStream);
+            const videoTrack = canvasStream.getVideoTracks()[0] || null;
+            const canRequestFrame = !!(useManualFramePush && videoTrack && typeof videoTrack.requestFrame === 'function');
+            if (useManualFramePush && !canRequestFrame) {
+                // إذا كان المتصفح لا يدعم requestFrame نعود للبث التلقائي 30fps
+                try { canvasStream.getTracks().forEach(t => t.stop()); } catch (_) {}
+                const fallbackStream = canvas.captureStream(30);
+                activeStreams.push(fallbackStream);
+                var tracks = [...fallbackStream.getVideoTracks()];
+            } else {
+                var tracks = [...canvasStream.getVideoTracks()];
+            }
 
-            // التقاط الصوت بصمت (بدون تشغيل الصوت من سماعة الموبايل أثناء الضغط)
+            // التقاط الصوت بصمت مع إبقاء ساعة AudioContext نشطة حتى لا يتباطأ الفيديو على أندرويد/كروم
             try {
                 const AC = window.AudioContext || window.webkitAudioContext;
                 if (AC) {
                     audioCtx = new AC();
+                    if (audioCtx.state === 'suspended') {
+                        try { await audioCtx.resume(); } catch (_) {}
+                    }
                     const srcNode = audioCtx.createMediaElementSource(vid);
                     const destNode = audioCtx.createMediaStreamDestination();
+                    const silentGain = audioCtx.createGain();
+                    silentGain.gain.value = 0;
                     srcNode.connect(destNode);
+                    srcNode.connect(silentGain);
+                    silentGain.connect(audioCtx.destination);
+                    activeStreams.push(destNode.stream);
                     destNode.stream.getAudioTracks().forEach(t => tracks.push(t));
                 }
             } catch (_) {
@@ -29187,66 +29416,146 @@ function compressReportVideo(file, onProgress, maxSide = 960, videoBitsPerSecond
             }
 
             const combinedStream = new MediaStream(tracks);
+            activeStreams.push(combinedStream);
             let recorder;
             try {
                 recorder = new MediaRecorder(combinedStream, {
                     mimeType: chosenMime,
                     videoBitsPerSecond: videoBitsPerSecond,
-                    audioBitsPerSecond: 96000
+                    audioBitsPerSecond: 128000
                 });
             } catch (_) {
                 try { recorder = new MediaRecorder(combinedStream); } catch (e2) {
-                    return finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+                    return finishWith(origResult);
                 }
             }
 
             const chunks = [];
+            let firstFrameWallMs = 0;
+            let firstVideoTime = 0;
+            let drawnFrames = 0;
+            let lastPushWallMs = 0;
+            let lastDrawnVideoTime = -1;
+            const minFrameGapMs = 1000 / 30; // سقف 30fps نظيف بدون إرهاق المعالج
+
+            const abortForSmoothness = (reason) => {
+                if (abortedForQuality || finished) return;
+                abortedForQuality = true;
+                console.warn('compressReportVideo aborted to prevent stutter/slow-motion:', reason);
+                try { if (recorder && recorder.state !== 'inactive') recorder.stop(); } catch (_) {}
+                finishWith(origResult);
+            };
+
+            const checkRealtimeHealth = () => {
+                if (finished || abortedForQuality || !firstFrameWallMs) return;
+                const wallElapsed = (performance.now() - firstFrameWallMs) / 1000;
+                if (wallElapsed < 2.5) return;
+                const videoElapsed = Math.max(0, (vid.currentTime || 0) - firstVideoTime);
+                // 1) اكتشاف التصوير البطيء (تباطؤ فك التشفير عن الزمن الحقيقي بأكثر من 22%)
+                if (videoElapsed <= 0.2 || wallElapsed > videoElapsed * 1.22 + 0.55) {
+                    return abortForSmoothness('slow-realtime');
+                }
+                // 2) اكتشاف التقطيع الشديد (معدل إطارات منخفض)
+                const effFps = drawnFrames / Math.max(0.5, wallElapsed);
+                if (effFps < 14) {
+                    return abortForSmoothness('low-fps:' + effFps.toFixed(1));
+                }
+                // 3) اكتشاف تساقط الإطارات في المتصفح
+                if (typeof vid.getVideoPlaybackQuality === 'function') {
+                    try {
+                        const q = vid.getVideoPlaybackQuality();
+                        if (q && q.totalVideoFrames >= 40 && (q.droppedVideoFrames / q.totalVideoFrames) > 0.30) {
+                            return abortForSmoothness('dropped-frames');
+                        }
+                    } catch (_) {}
+                }
+            };
+
             recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
-            recorder.onerror = () => finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+            recorder.onerror = () => finishWith(origResult);
             recorder.onstop = () => {
+                if (abortedForQuality || finished) return finishWith(origResult);
+                const totalWall = firstFrameWallMs ? ((performance.now() - firstFrameWallMs) / 1000) : 0;
+                const minExpectedFrames = Math.min(dur * 14, 10000);
+                // تحقق نهائي قبل اعتماد الملف المضغوط: لا بطء ولا تقطيع وتوفير حجم فعلي >= 15%
+                if (dur >= 2 && (totalWall > dur * 1.25 + 1.5 || drawnFrames < minExpectedFrames)) {
+                    return finishWith(origResult);
+                }
                 const outMime = (recorder.mimeType || chosenMime).split(';')[0] || 'video/mp4';
                 const outBlob = new Blob(chunks, { type: outMime });
-                if (outBlob.size > 1024 && (outBlob.size < file.size || file.size > 20 * 1024 * 1024)) {
+                if (outBlob.size > 1024 && outBlob.size < file.size * 0.85) {
                     outBlob.__inMemory = true;
                     const ext = outMime.includes('webm') ? '.webm' : '.mp4';
                     finishWith({ blob: outBlob, mime: outMime, ext, compressed: true });
                 } else {
-                    finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+                    finishWith(origResult);
                 }
             };
 
-            const drawLoop = () => {
-                if (finished || vid.paused || vid.ended) return;
+            const paintFrame = () => {
+                const now = performance.now();
+                if (!firstFrameWallMs) {
+                    firstFrameWallMs = now;
+                    firstVideoTime = vid.currentTime || 0;
+                }
+                if (now - lastPushWallMs < minFrameGapMs && drawnFrames > 0) return;
                 ctx.drawImage(vid, 0, 0, w, h);
+                if (canRequestFrame) {
+                    try { videoTrack.requestFrame(); } catch (_) {}
+                }
+                drawnFrames++;
+                lastPushWallMs = now;
+                lastDrawnVideoTime = vid.currentTime;
                 if (onProgress && dur > 0) onProgress(Math.min(0.99, vid.currentTime / dur));
-                rafId = requestAnimationFrame(drawLoop);
+            };
+
+            const drawLoopRaf = () => {
+                if (finished || abortedForQuality || vid.paused || vid.ended) return;
+                if (vid.currentTime !== lastDrawnVideoTime || drawnFrames === 0) {
+                    paintFrame();
+                }
+                rafId = requestAnimationFrame(drawLoopRaf);
+            };
+
+            const drawLoopRvfc = () => {
+                if (finished || abortedForQuality || vid.paused || vid.ended) return;
+                paintFrame();
+                rvfcId = vid.requestVideoFrameCallback(drawLoopRvfc);
+            };
+
+            const startDrawing = () => {
+                healthTimer = setInterval(checkRealtimeHealth, 1000);
+                if (canRequestFrame) {
+                    rvfcId = vid.requestVideoFrameCallback(drawLoopRvfc);
+                } else {
+                    drawLoopRaf();
+                }
             };
 
             vid.onended = () => {
+                if (abortedForQuality || finished) return;
                 if (onProgress) onProgress(1);
                 try { if (recorder.state !== 'inactive') recorder.stop(); } catch (_) {}
             };
 
-            // مهلة أمان قصوى حتى لا يعلّق الضغط أبداً
-            const maxWaitMs = Math.min(120000, Math.max(20000, Math.round(dur * 1600) + 15000));
+            // مهلة أمان مشددة حتى لا ينتج فيديو مبطّأ أبداً
+            const maxWaitMs = Math.min(120000, Math.max(15000, Math.round(dur * 1350) + 8000));
             safetyTimer = setTimeout(() => {
-                try { if (recorder && recorder.state !== 'inactive') recorder.stop(); } catch (_) {
-                    finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
-                }
+                abortForSmoothness('timeout');
             }, maxWaitMs);
 
             recorder.start(500);
             const p = vid.play();
             if (p && p.then) {
-                p.then(() => drawLoop()).catch(() => {
+                p.then(() => startDrawing()).catch(() => {
                     vid.muted = true;
-                    vid.play().then(() => drawLoop()).catch(() => {
+                    vid.play().then(() => startDrawing()).catch(() => {
                         try { if (recorder.state !== 'inactive') recorder.stop(); } catch (_) {}
-                        finishWith({ blob: file, mime: file.type || 'video/mp4', ext: null, compressed: false });
+                        finishWith(origResult);
                     });
                 });
             } else {
-                drawLoop();
+                startDrawing();
             }
         };
         vid.src = objUrl;
@@ -29943,10 +30252,11 @@ async function submitReportWithMedia(report) {
             folderId = folder.folderId;
             folderUrl = folder.folderUrl || (folderId ? `https://drive.google.com/drive/folders/${folderId}` : '');
 
-            // ضغط أي فيديو غير مضغوط (واحد تلو الآخر لضمان استقرار MediaRecorder)
+            // ضغط أي فيديو ضخم فقط (> 40MB) لم يُفحص بعد (واحد تلو الآخر لضمان الاستقرار ومنع البطء)
+            const compressMinBytes = (typeof REPORT_VIDEO_COMPRESS_MIN_MB === 'number' ? REPORT_VIDEO_COMPRESS_MIN_MB : 40) * 1024 * 1024;
             for (let i = 0; i < prepared.length; i++) {
                 const pItem = prepared[i];
-                if (pItem && pItem.kind === 'video' && pItem.needsCompress) {
+                if (pItem && pItem.kind === 'video' && pItem.needsCompress && pItem.blob && pItem.blob.size > compressMinBytes) {
                     const label = `(${i + 1}/${prepared.length})`;
                     const msgC = `⏳ جاري ضغط الفيديو ${label}...`;
                     if (sendBtn) sendBtn.innerHTML = `<span class="loading-spinner"></span> ${msgC}`;
@@ -30109,22 +30419,59 @@ function woMediaBtn(order, compact) {
     );
 }
 
-let __mediaViewerState = { list: [], idx: 0, folderUrl: '', zoomed: false, scale: 1, tx: 0, ty: 0, pushedHistory: false };
+let __mediaViewerState = { list: [], idx: 0, folderUrl: '', zoomed: false, scale: 1, tx: 0, ty: 0, pushedHistory: false, preferCloudPlayer: false };
+let __mediaViewerCleanupFns = [];
+let __mediaViewerOwnedBlobUrls = [];
+
+function releaseMediaViewerStage() {
+    while (__mediaViewerCleanupFns.length) {
+        const fn = __mediaViewerCleanupFns.pop();
+        try { if (typeof fn === 'function') fn(); } catch (_) {}
+    }
+    const stage = document.getElementById('media-viewer-stage');
+    if (stage) {
+        try {
+            stage.querySelectorAll('video').forEach(v => {
+                try { v.pause(); } catch (_) {}
+                try { v.removeAttribute('src'); } catch (_) {}
+                try { v.load(); } catch (_) {}
+            });
+            stage.querySelectorAll('iframe').forEach(f => {
+                try { f.src = 'about:blank'; } catch (_) {}
+            });
+        } catch (_) {}
+        stage.innerHTML = '';
+    }
+    while (__mediaViewerOwnedBlobUrls.length) {
+        const u = __mediaViewerOwnedBlobUrls.pop();
+        try { URL.revokeObjectURL(u); } catch (_) {}
+    }
+}
+
+function toggleMediaViewerAltPlayer() {
+    if (!__mediaViewerState || !__mediaViewerState.list || !__mediaViewerState.list.length) return;
+    __mediaViewerState.preferCloudPlayer = !__mediaViewerState.preferCloudPlayer;
+    renderMediaViewer();
+}
+window.toggleMediaViewerAltPlayer = toggleMediaViewerAltPlayer;
 
 function openMediaViewer(id, startIndex = 0) {
     const reg = window.__mediaRegistry[id];
     if (!reg || !reg.media || !reg.media.length) return;
     const modal = document.getElementById('media-viewer-modal');
     const wasOpen = modal && modal.style.display === 'flex';
+    if (wasOpen) releaseMediaViewerStage();
     __mediaViewerState = {
         list: reg.media,
         idx: Math.max(0, Math.min(startIndex || 0, reg.media.length - 1)),
         folderUrl: reg.folderUrl || (reg.folderId ? `https://drive.google.com/drive/folders/${encodeURIComponent(reg.folderId)}` : ''),
         zoomed: false,
-        pushedHistory: wasOpen ? __mediaViewerState.pushedHistory : true
+        pushedHistory: wasOpen ? __mediaViewerState.pushedHistory : true,
+        preferCloudPlayer: false
     };
     document.getElementById('media-viewer-title').textContent = reg.title || 'مرفقات البلاغ';
     if (modal) modal.style.display = 'flex';
+    if (typeof syncPerfPausedState === 'function') syncPerfPausedState();
     if (!wasOpen) {
         try {
             window.history.pushState({ ...(window.history.state || {}), mediaViewer: true }, null, window.location.href);
@@ -30138,10 +30485,11 @@ function openMediaViewer(id, startIndex = 0) {
 function closeMediaViewer(fromPopState = false) {
     const modal = document.getElementById('media-viewer-modal');
     const isOpen = modal && modal.style.display !== 'none';
+    releaseMediaViewerStage();
     if (modal) modal.style.display = 'none';
-    const stage = document.getElementById('media-viewer-stage');
-    if (stage) stage.innerHTML = '';
     __mediaViewerState.zoomed = false;
+    __mediaViewerState.preferCloudPlayer = false;
+    if (typeof syncPerfPausedState === 'function') syncPerfPausedState();
     if (isOpen && !fromPopState && __mediaViewerState.pushedHistory) {
         __mediaViewerState.pushedHistory = false;
         if (window.history.state && window.history.state.mediaViewer) {
@@ -30157,6 +30505,7 @@ function mediaViewerGo(i) {
     if (!__mediaViewerState.list.length) return;
     __mediaViewerState.idx = (i + __mediaViewerState.list.length) % __mediaViewerState.list.length;
     __mediaViewerState.zoomed = false;
+    __mediaViewerState.preferCloudPlayer = false;
     renderMediaViewer();
 }
 
@@ -30470,14 +30819,18 @@ function onDriveImageError(imgEl, fileId) {
 function renderMediaViewer() {
     const { list, idx } = __mediaViewerState;
     if (!list || !list.length) return;
+    releaseMediaViewerStage();
     const cur = list[idx];
     const stage = document.getElementById('media-viewer-stage');
     const typeBadge = document.getElementById('media-viewer-type-badge');
     const zoomBtn = document.getElementById('media-viewer-zoom');
+    const altBtn = document.getElementById('media-viewer-alt-player');
     const prevBtn = document.getElementById('media-viewer-prev');
     const nextBtn = document.getElementById('media-viewer-next');
 
     const isVideo = cur.kind === 'video';
+    const localSrc = cur.dataUrl || cur.previewUrl || '';
+    const isOdVideo = !!(isVideo && !localSrc && cur.id && isOneDriveItemId(cur.id) && hasCloudDriveReady());
     if (typeBadge) {
         typeBadge.textContent = isVideo ? '🎬 فيديو' : '🖼️ صورة';
         typeBadge.style.background = isVideo ? '#8e44ad' : '#2e86c1';
@@ -30488,13 +30841,21 @@ function renderMediaViewer() {
         zoomBtn.style.display = isVideo ? 'none' : 'inline-block';
         zoomBtn.textContent = '🔍 تكبير';
     }
+    if (altBtn) {
+        altBtn.style.display = isOdVideo ? 'inline-block' : 'none';
+        altBtn.textContent = __mediaViewerState.preferCloudPlayer ? '🎬 المشغل المباشر' : '⚡ مشغل سحابي';
+    }
 
     const openOneDrivePreviewIframe = (targetId, fallbackReason) => {
         if (!targetId) { __renderMediaBlockedFallback(cur, true, fallbackReason || ''); return; }
+        stage.style.overflow = 'hidden';
+        stage.innerHTML = '<div style="color:#cbd5e1;font-size:1rem;padding:24px;text-align:center;">⏳ جاري تشغيل المشغل السحابي من OneDrive...</div>';
         driveCall({ action: 'getPreviewUrl', fileId: targetId }, { timeoutMs: 15000 }).then(pRes => {
             const activeCur = __mediaViewerState && __mediaViewerState.list && __mediaViewerState.list[__mediaViewerState.idx];
             if (!activeCur || activeCur.id !== targetId) return;
             if (pRes && pRes.previewUrl) {
+                if (altBtn) altBtn.textContent = '🎬 المشغل المباشر';
+                __mediaViewerState.preferCloudPlayer = true;
                 stage.innerHTML = `<iframe src="${escMediaHtml(pRes.previewUrl)}" allow="autoplay; fullscreen" allowfullscreen style="width:100%;height:100%;border:0;border-radius:8px;background:#000;"></iframe>`;
             } else {
                 __renderMediaBlockedFallback(cur, true, fallbackReason || 'PreviewUrlEmpty');
@@ -30507,53 +30868,220 @@ function renderMediaViewer() {
         });
     };
 
-    const renderOneDriveVideoPlayer = (vidSrc) => {
-        const targetId = cur.id;
+    const renderOneDriveVideoPlayer = (vidSrc, opts) => {
+        const isOneDriveSource = !(opts && opts.localOnly);
+        const targetId = isOneDriveSource ? cur.id : null;
         let triedBlob = false;
         let triedPreview = false;
+        let disposed = false;
+        let bufDelayTimer = null;
+        let stallHangTimer = null;
+        let blackCodecTimer = null;
+        let qualityInterval = null;
+        let activeFetchCtrl = null;
+        let hasStartedPlaying = false;
+        let stallCount = 0;
+        let badQualityStrikes = 0;
+        let lastQTotal = 0;
+        let lastQDropped = 0;
+
+        __mediaViewerCleanupFns.push(() => {
+            disposed = true;
+            if (bufDelayTimer) { clearTimeout(bufDelayTimer); bufDelayTimer = null; }
+            if (stallHangTimer) { clearTimeout(stallHangTimer); stallHangTimer = null; }
+            if (blackCodecTimer) { clearTimeout(blackCodecTimer); blackCodecTimer = null; }
+            if (qualityInterval) { clearInterval(qualityInterval); qualityInterval = null; }
+            if (activeFetchCtrl) { try { activeFetchCtrl.abort(); } catch (_) {} activeFetchCtrl = null; }
+        });
+
         const switchToPreviewIframe = (fallbackReason) => {
+            if (disposed) return;
+            if (!isOneDriveSource || !targetId) return;
             if (triedPreview) {
+                releaseMediaViewerStage();
                 __renderMediaBlockedFallback(cur, true, fallbackReason || '');
                 return;
             }
             triedPreview = true;
+            releaseMediaViewerStage();
             openOneDrivePreviewIframe(targetId, fallbackReason);
         };
 
-        stage.innerHTML = `<video id="media-viewer-active-vid" src="${escMediaHtml(vidSrc)}" controls autoplay playsinline preload="metadata" style="max-width:100%; max-height:100%; border-radius:8px; background:#000;"></video>`;
+        stage.style.overflow = 'hidden';
+        stage.style.touchAction = 'auto';
+        stage.onwheel = null; stage.ontouchstart = null; stage.ontouchmove = null; stage.ontouchend = null;
+        stage.innerHTML = `<div class="mv-video-wrap">
+            <video id="media-viewer-active-vid" src="${escMediaHtml(vidSrc)}" controls autoplay playsinline webkit-playsinline preload="auto"></video>
+            <div id="mv-video-buffer-badge" class="mv-video-buffer-badge"><span class="mv-buf-spin"></span><span id="mv-video-buffer-text">جاري تحميل الفيديو...</span></div>
+            <div id="mv-video-hint-bar" class="mv-video-hint-bar"><span id="mv-video-hint-text"></span><button type="button" id="mv-video-hint-btn">⚡ مشغل سحابي سلس</button></div>
+        </div>`;
+
         const vidEl = document.getElementById('media-viewer-active-vid');
-        if (vidEl) {
-            vidEl.addEventListener('error', async () => {
-                if (document.getElementById('media-viewer-active-vid') !== vidEl) return;
-                const mediaErrCode = (vidEl.error && vidEl.error.code) ? ('MediaError ' + vidEl.error.code) : 'VideoPlaybackError';
-                // 1) بديل Blob fetch (يتجاوز مشاكل بث Range/الكوكيز على كروم الكمبيوتر)
-                if (!triedBlob && /^https?:\/\//i.test(vidSrc)) {
-                    triedBlob = true;
-                    try {
-                        const r = await fetch(vidSrc);
-                        if (r.ok && document.getElementById('media-viewer-active-vid') === vidEl) {
-                            const blob = await r.blob();
-                            if (document.getElementById('media-viewer-active-vid') === vidEl) {
-                                vidEl.src = URL.createObjectURL(blob);
-                                return;
+        const bufBadge = document.getElementById('mv-video-buffer-badge');
+        const bufText = document.getElementById('mv-video-buffer-text');
+        const hintBar = document.getElementById('mv-video-hint-bar');
+        const hintText = document.getElementById('mv-video-hint-text');
+        const hintBtn = document.getElementById('mv-video-hint-btn');
+        if (!vidEl) return;
+
+        // فرض سرعة تشغيل طبيعية 1.0x دائماً
+        try {
+            vidEl.defaultPlaybackRate = 1.0;
+            vidEl.playbackRate = 1.0;
+        } catch (_) {}
+
+        const isStillActive = () => !disposed && document.getElementById('media-viewer-active-vid') === vidEl;
+
+        const showBuffering = (msg, immediate) => {
+            if (!bufBadge || !isStillActive()) return;
+            if (bufText && msg) bufText.textContent = msg;
+            if (bufDelayTimer) { clearTimeout(bufDelayTimer); bufDelayTimer = null; }
+            if (immediate) {
+                bufBadge.classList.add('show');
+            } else {
+                bufDelayTimer = setTimeout(() => {
+                    if (isStillActive() && bufBadge) bufBadge.classList.add('show');
+                }, 350);
+            }
+        };
+        const hideBuffering = () => {
+            if (bufDelayTimer) { clearTimeout(bufDelayTimer); bufDelayTimer = null; }
+            if (stallHangTimer) { clearTimeout(stallHangTimer); stallHangTimer = null; }
+            if (bufBadge) bufBadge.classList.remove('show');
+        };
+
+        const switchToBufferedBlob = async (isErrorFallback) => {
+            if (triedBlob || !isStillActive() || !/^https?:\/\//i.test(vidSrc)) return false;
+            triedBlob = true;
+            showBuffering('جاري تحميل الفيديو بالكامل لتشغيل سلس...', true);
+            activeFetchCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+            try {
+                const r = await fetch(vidSrc, activeFetchCtrl ? { signal: activeFetchCtrl.signal } : undefined);
+                if (!r.ok || !isStillActive()) { hideBuffering(); return false; }
+                // حماية ذاكرة الموبايل: لا نخزن فيديوهات أكبر من 60MB كاملة في الذاكرة
+                const cl = Number(r.headers && r.headers.get('content-length') || 0);
+                if (cl > 60 * 1024 * 1024) {
+                    hideBuffering();
+                    if (!isErrorFallback && isOneDriveSource && hintBar && hintText) {
+                        hintText.textContent = 'الشبكة بطيئة على هذا الفيديو';
+                        hintBar.classList.add('show');
+                    }
+                    return false;
+                }
+                const blob = await r.blob();
+                if (!isStillActive() || !blob || blob.size === 0) { hideBuffering(); return false; }
+                const resumeTime = (!isErrorFallback && isFinite(vidEl.currentTime) && vidEl.currentTime > 0.2) ? vidEl.currentTime : 0;
+                const blobUrl = URL.createObjectURL(blob);
+                __mediaViewerOwnedBlobUrls.push(blobUrl);
+                vidEl.src = blobUrl;
+                vidEl.defaultPlaybackRate = 1.0;
+                vidEl.playbackRate = 1.0;
+                if (resumeTime > 0) {
+                    vidEl.addEventListener('loadedmetadata', () => {
+                        if (!isStillActive()) return;
+                        try {
+                            if (isFinite(vidEl.duration) && resumeTime < vidEl.duration - 0.5) {
+                                vidEl.currentTime = resumeTime;
                             }
+                        } catch (_) {}
+                    }, { once: true });
+                }
+                vidEl.play().catch(() => {});
+                hideBuffering();
+                return true;
+            } catch (_) {
+                hideBuffering();
+                return false;
+            } finally {
+                activeFetchCtrl = null;
+            }
+        };
+
+        if (hintBtn) {
+            hintBtn.onclick = () => switchToPreviewIframe('UserSwitchedToCloudPlayer');
+        }
+
+        vidEl.addEventListener('playing', () => {
+            hasStartedPlaying = true;
+            hideBuffering();
+        });
+        vidEl.addEventListener('canplay', hideBuffering);
+        vidEl.addEventListener('seeked', hideBuffering);
+        vidEl.addEventListener('pause', hideBuffering);
+        vidEl.addEventListener('ended', hideBuffering);
+
+        const onNetworkWait = () => {
+            if (!isStillActive() || vidEl.paused || vidEl.ended) return;
+            showBuffering('جاري تحميل الفيديو...', false);
+            if (hasStartedPlaying) stallCount++;
+            if (isOneDriveSource && !triedBlob && /^https?:\/\//i.test(vidSrc)) {
+                if (stallCount >= 3) {
+                    switchToBufferedBlob(false);
+                    return;
+                }
+                if (stallHangTimer) clearTimeout(stallHangTimer);
+                stallHangTimer = setTimeout(() => {
+                    if (isStillActive() && !vidEl.paused && !vidEl.ended && vidEl.readyState < 3 && !triedBlob) {
+                        switchToBufferedBlob(false);
+                    }
+                }, 5000);
+            }
+        };
+        vidEl.addEventListener('waiting', onNetworkWait);
+        vidEl.addEventListener('stalled', onNetworkWait);
+
+        vidEl.addEventListener('error', async () => {
+            if (!isStillActive()) return;
+            hideBuffering();
+            const mediaErrCode = (vidEl.error && vidEl.error.code) ? ('MediaError ' + vidEl.error.code) : 'VideoPlaybackError';
+            // 1) بديل Blob fetch (يتجاوز مشاكل بث Range/الكوكيز على كروم الكمبيوتر والموبايل)
+            if (isOneDriveSource && !triedBlob && /^https?:\/\//i.test(vidSrc)) {
+                const ok = await switchToBufferedBlob(true);
+                if (ok) return;
+            }
+            // 2) بديل مشغل العرض المدمج لملفات الموبايل (HEVC/H.265 غير المدعوم على كروم الكمبيوتر)
+            if (isOneDriveSource) switchToPreviewIframe(mediaErrCode);
+        });
+
+        // فحص الكوديك غير المدعوم بعد loadeddata فقط (مع مهلة قصيرة لمنع التحويل الخاطئ لملفات MP4 السليمة)
+        vidEl.addEventListener('loadeddata', () => {
+            if (!isStillActive() || !isOneDriveSource) return;
+            if (vidEl.videoWidth === 0) {
+                if (blackCodecTimer) clearTimeout(blackCodecTimer);
+                blackCodecTimer = setTimeout(() => {
+                    if (isStillActive() && vidEl.readyState >= 2 && vidEl.videoWidth === 0) {
+                        switchToPreviewIframe('UnsupportedVideoCodec');
+                    }
+                }, 250);
+            }
+        });
+
+        // مراقب جودة الإطارات أثناء التشغيل: إذا تكرّر تساقط الإطارات نقترح المشغل السحابي بضغطة واحدة
+        if (isOneDriveSource && typeof vidEl.getVideoPlaybackQuality === 'function') {
+            qualityInterval = setInterval(() => {
+                if (!isStillActive() || vidEl.paused || vidEl.ended || vidEl.readyState < 3) return;
+                try {
+                    const q = vidEl.getVideoPlaybackQuality();
+                    const dTotal = (q.totalVideoFrames || 0) - lastQTotal;
+                    const dDrop = (q.droppedVideoFrames || 0) - lastQDropped;
+                    lastQTotal = q.totalVideoFrames || 0;
+                    lastQDropped = q.droppedVideoFrames || 0;
+                    if (dTotal >= 30 && (dDrop / dTotal) >= 0.45) {
+                        badQualityStrikes++;
+                        if (badQualityStrikes >= 2 && hintBar && hintText) {
+                            hintText.textContent = 'تقطيع في العرض؟ جرّب المشغل السحابي';
+                            hintBar.classList.add('show');
+                            clearInterval(qualityInterval);
+                            qualityInterval = null;
                         }
-                    } catch (_) {}
-                }
-                // 2) بديل مشغل العرض المدمج لملفات الموبايل (HEVC/H.265 غير المدعوم على كروم الكمبيوتر)
-                switchToPreviewIframe(mediaErrCode);
-            });
-            const checkBlackCodec = () => {
-                if (vidEl.videoWidth === 0) {
-                    switchToPreviewIframe('UnsupportedVideoCodec');
-                }
-            };
-            vidEl.addEventListener('loadedmetadata', checkBlackCodec);
-            vidEl.addEventListener('loadeddata', checkBlackCodec);
+                    } else if (dTotal >= 30) {
+                        badQualityStrikes = 0;
+                    }
+                } catch (_) {}
+            }, 2500);
         }
     };
 
-    const localSrc = cur.dataUrl || cur.previewUrl || '';
     const isGasOd = !!(cur.id && isOneDriveItemId(cur.id) && (isDirectOneDriveConnected() || (typeof DRIVE_UPLOAD_URL !== 'undefined' && DRIVE_UPLOAD_URL && isAppsScriptUrl(DRIVE_UPLOAD_URL))));
 
     // جلب روابط جميع مرفقات البلاغ دفعة واحدة في طلب $batch واحد لتسريع التصفح والتنقل بين الصور
@@ -30578,22 +31106,22 @@ function renderMediaViewer() {
 
     if (localSrc) {
         if (isVideo) {
-            stage.style.overflow = 'auto';
-            stage.style.touchAction = 'auto';
-            stage.onwheel = null; stage.ontouchstart = null; stage.ontouchmove = null; stage.ontouchend = null;
-            stage.innerHTML = `<video src="${localSrc}" controls autoplay playsinline style="max-width:100%; max-height:100%; border-radius:8px; background:#000;"></video>`;
+            renderOneDriveVideoPlayer(localSrc, { localOnly: true });
         } else {
+            stage.style.overflow = 'auto';
             stage.innerHTML = `<img id="media-viewer-active-img" src="${localSrc}" alt="${escMediaHtml(cur.name)}" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
             attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
         }
     } else if (cur.id) {
         const fileSrc = cloudFileSrc(cur.id);
         if (isVideo) {
-            stage.style.overflow = 'auto';
+            stage.style.overflow = 'hidden';
             stage.style.touchAction = 'auto';
             stage.onwheel = null; stage.ontouchstart = null; stage.ontouchmove = null; stage.ontouchend = null;
             if (isOneDriveItemId(cur.id) && hasCloudDriveReady()) {
-                if (isGasOd) {
+                if (__mediaViewerState.preferCloudPlayer) {
+                    openOneDrivePreviewIframe(cur.id, '');
+                } else if (isGasOd) {
                     const targetId = cur.id;
                     const cachedVidUrl = (typeof window.__odGetCachedDlUrl === 'function') ? window.__odGetCachedDlUrl(targetId) : '';
                     if (cachedVidUrl) {
@@ -30633,6 +31161,7 @@ function renderMediaViewer() {
             }
         } else if (isGasOd && fileSrc.indexOf('#od-gas-') === 0) {
             const targetId = cur.id;
+            stage.style.overflow = 'auto';
             stage.innerHTML = '<div style="color:#cbd5e1;font-size:1rem;padding:24px;text-align:center;">⏳ جاري تحميل الصورة من OneDrive...</div>';
             // المسار السريع: رابط SharePoint CDN المباشر أولاً (بدون Base64)، مع بديل تلقائي عبر onDriveImageError -> getFileBase64
             window.fetchOneDriveDownloadUrlCached(targetId).then(async dlUrl => {
@@ -30659,6 +31188,7 @@ function renderMediaViewer() {
                 if (activeCur && activeCur.id === targetId) __renderMediaBlockedFallback(cur, false);
             });
         } else {
+            stage.style.overflow = 'auto';
             const initStep = (isGasOd && /^https?:\/\//i.test(fileSrc)) ? ' data-fallback-step="1"' : '';
             stage.innerHTML = `<img id="media-viewer-active-img"${initStep} src="${escMediaHtml(fileSrc)}" alt="${escMediaHtml(cur.name)}" onerror="onDriveImageError(this, '${escMediaHtml(cur.id)}')" style="max-width:100%; max-height:100%; object-fit:contain; border-radius:6px; cursor:zoom-in; user-select:none; -webkit-user-drag:none; transform-origin:center center;">`;
             attachMediaViewerPanZoom(document.getElementById('media-viewer-active-img'));
@@ -30678,7 +31208,7 @@ function renderMediaViewer() {
         <div onclick="mediaViewerGo(${i})" style="flex:0 0 auto; width:66px; height:66px; border:2px solid ${i === idx ? '#38bdf8' : '#30363d'}; border-radius:8px; overflow:hidden; cursor:pointer; background:#161b22; display:flex; align-items:center; justify-content:center; color:#fff; font-size:1.5rem; position:relative; opacity:${i === idx ? '1' : '0.68'}; transition:all 0.15s;">
             ${m.kind === 'video'
                 ? '🎬'
-                : `<img data-od-thumb="1"${thumbStepAttr} src="${thumbSrc}" onerror="${thumbErr}" style="width:100%; height:100%; object-fit:cover;">`}
+                : `<img data-od-thumb="1"${thumbStepAttr} decoding="async" src="${thumbSrc}" onerror="${thumbErr}" style="width:100%; height:100%; object-fit:cover;">`}
         </div>`;
     }).join('');
     document.getElementById('media-viewer-counter').textContent = `المرفق ${idx + 1} من ${list.length}` + (cur.name ? ` — ${cur.name}` : '');
@@ -36890,7 +37420,11 @@ function showAnnouncement(duration, imageUrl) {
 function closeAnnouncement() {
     const overlay = document.getElementById('announcement-overlay');
     overlay.classList.remove('show');
-    document.body.classList.remove('perf-paused');
+    if (typeof syncPerfPausedState === 'function') {
+        syncPerfPausedState();
+    } else {
+        document.body.classList.remove('perf-paused');
+    }
     
     // إيقاف المؤقتات
     if (announcementTimer) {
