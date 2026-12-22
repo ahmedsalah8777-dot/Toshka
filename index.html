@@ -9850,10 +9850,10 @@ html.low-end-device .ticker-container.is-syncing {
     #stations-screen .dashboard-stats .stat-card {
         flex-direction: row !important;
         align-items: center !important;
-        justify-content: center !important;
-        text-align: right !important;
+        justify-content: flex-start !important;
+        text-align: center !important;
         gap: 6px !important;
-        padding: 7px 6px !important;
+        padding: 9px 7px !important;
         border-radius: 10px !important;
         border-right-width: 1px !important;
         border-top-width: 3px !important;
@@ -9867,34 +9867,35 @@ html.low-end-device .ticker-container.is-syncing {
 
     #stations-screen .dashboard-stats .stat-kpi-icon {
         display: flex !important;
-        width: 28px;
-        height: 28px;
-        border-radius: 8px;
+        width: 36px;
+        height: 36px;
+        border-radius: 9px;
         margin-bottom: 0;
     }
     #stations-screen .dashboard-stats .stat-kpi-icon svg {
-        width: 16px;
-        height: 16px;
-    }
-    #stations-screen .dashboard-stats .stat-kpi-icon svg.stat-pump-svg {
         width: 20px;
         height: 20px;
     }
+    #stations-screen .dashboard-stats .stat-kpi-icon svg.stat-pump-svg {
+        width: 25px;
+        height: 25px;
+    }
     #stations-screen .dashboard-stats .stat-kpi-body {
-        align-items: flex-start !important;
-        flex: 0 1 auto !important;
-        line-height: 1.1;
+        align-items: center !important;
+        text-align: center !important;
+        flex: 1 1 auto !important;
+        line-height: 1.15;
     }
     #stations-screen .dashboard-stats .stat-dot {
         display: none !important;
     }
     #stations-screen .dashboard-stats .stat-label {
-        font-size: 0.7rem !important;
-        line-height: 1.1;
+        font-size: 0.8rem !important;
+        line-height: 1.15;
         margin-bottom: 2px;
     }
     #stations-screen .dashboard-stats .stat-value {
-        font-size: 1.1rem !important;
+        font-size: 1.32rem !important;
         line-height: 1.05 !important;
     }
 
@@ -9918,32 +9919,32 @@ html.low-end-device .ticker-container.is-syncing {
         font-size: 0.82rem !important;
     }
 }
-@media (max-width: 370px) {
+@media (max-width: 380px) {
     #stations-screen .dashboard-stats {
-        gap: 4px !important;
+        gap: 5px !important;
     }
     #stations-screen .dashboard-stats .stat-card {
-        gap: 4px !important;
-        padding: 6px 4px !important;
+        gap: 7px !important;
+        padding: 8px 5px !important;
     }
     #stations-screen .dashboard-stats .stat-kpi-icon {
-        width: 24px;
-        height: 24px;
-        border-radius: 7px;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
     }
     #stations-screen .dashboard-stats .stat-kpi-icon svg {
-        width: 14px;
-        height: 14px;
-    }
-    #stations-screen .dashboard-stats .stat-kpi-icon svg.stat-pump-svg {
         width: 18px;
         height: 18px;
     }
+    #stations-screen .dashboard-stats .stat-kpi-icon svg.stat-pump-svg {
+        width: 22px;
+        height: 22px;
+    }
     #stations-screen .dashboard-stats .stat-label {
-        font-size: 0.64rem !important;
+        font-size: 0.72rem !important;
     }
     #stations-screen .dashboard-stats .stat-value {
-        font-size: 1rem !important;
+        font-size: 1.18rem !important;
     }
 }
 </style>
