@@ -16253,6 +16253,8 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
         };
         window.syncPendingFaultReportsFromServer = function(force = false) {
             if (!appData.currentUser) return;
+            // للمشغل: لا ننزّل آخر 300 بلاغ تلقائياً عند الدخول؛ أيقونة 📢 تقرأ مباشرة من station.pendingReports المحدثة عبر stations_sync
+            if (appData.currentUser.type === 'operator') return;
             // V1.7: لا استعلام منفصل؛ نفس الاشتراك اللحظي المقيّد الخاص بالبلاغات يغذّي أيقونات 📢 وجدول البلاغات (تنزيل واحد فقط)
             if (force && typeof window.detachFaultReportsLive === 'function') window.detachFaultReportsLive();
             if (typeof window.attachFaultReportsLive === 'function') window.attachFaultReportsLive();
@@ -16470,7 +16472,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             if (screenId === 'station-logs') {
                 loadStations(function() {
                     if (appData.currentStation && typeof renderStationSpecificLogs === 'function') {
-                        renderStationSpecificLogs(appData.currentStation);
+                        renderStationSpecificLogs(appData.currentStation, true);
                     }
                     finishRefresh();
                 }, { forceReload: true });
@@ -17021,6 +17023,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             appData.stationsNeedsLoginSync = false;
             appData._stationsFetching = false;
             appData._stationsFetchCallbacks = [];
+            window.__stationLogsCache = {};
             if (typeof __cancelSilentStationsRetry === 'function') __cancelSilentStationsRetry();
             if (typeof setStationsSyncingState === 'function') setStationsSyncingState(false);
             
@@ -36090,21 +36093,27 @@ function updateDeleteButtonVisibility() {
     }
 }
 
-// دالة مساعدة لتحديث شاشة سجل الأعطال وأوامر الشغل تلقائياً إذا كانت مفتوحة حالياً
+// دالة مساعدة لتحديث شاشة سجل الأعطال وأوامر الشغل تلقائياً إذا كانت مفتوحة حالياً (بدون تنزيل إضافي عند توفر الكاش اللحظي)
 window.refreshStationLogsIfActive = function() {
     const screen = document.getElementById('station-logs-screen');
     if (screen && screen.classList.contains('active') && appData.currentStation) {
-        renderStationSpecificLogs(appData.currentStation);
+        const sName = appData.stations && appData.stations[appData.currentStation] ? appData.stations[appData.currentStation].name : appData.currentStation;
+        if (window.__stationLogsCache && sName) delete window.__stationLogsCache[sName];
+        renderStationSpecificLogs(appData.currentStation, false);
     }
 };
+
+window.__stationLogsRenderGen = 0;
+window.__stationLogsCache = {};
 
 // دالة فتح شاشة سجل الأعطال وأوامر الشغل للمحطة
 window.openStationLogs = function() {
     const sName = appData.currentStation;
-    if (!sName) return;
+    if (!sName || !appData.stations || !appData.stations[sName]) return;
     
     document.getElementById('station-logs-title').textContent = `📂 سجل الأعطال وأوامر الشغل - محطة ${appData.stations[sName].name}`;
-    renderStationSpecificLogs(sName);
+    // تهيئة ومسح جدول المحطة السابقة فوراً قبل إظهار الشاشة لمنع أي فلاش لحظي
+    renderStationSpecificLogs(sName, false);
     
     // إخفاء جميع الشاشات
     document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
@@ -36143,11 +36152,12 @@ function formatStationLogFreezeDetails(order) {
     return { reason: displayReason, notes: notes };
 }
 
-// دالة تعبئة بيانات السجل الموحد للمحطة
-window.renderStationSpecificLogs = function(stationId) {
+// دالة تعبئة بيانات السجل الموحد للمحطة (عرض فوري بدون فلاش المحطة السابقة وبأقل استهلاك للبيانات)
+window.renderStationSpecificLogs = function(stationId, forceReload = false) {
     // التأكد من وجود المحطة والاسم
-    if (!stationId || !appData.stations[stationId]) return;
+    if (!stationId || !appData.stations || !appData.stations[stationId]) return;
     const stationName = appData.stations[stationId].name;
+    const renderGen = ++window.__stationLogsRenderGen;
 
     // نفس صلاحيات شاشة البلاغات تماماً
     const userType = appData.currentUser ? appData.currentUser.type : 'guest';
@@ -36155,25 +36165,146 @@ window.renderStationSpecificLogs = function(stationId) {
     const canAdminAction = ['engineer', 'admin'].includes(userType);
     const canEditDesc = ['admin', 'engineer', 'supervisor'].includes(userType);
 
-    // --- 1. معالجة بلاغات الأعطال ---
     const faultsBody = document.getElementById('station-faults-body');
     const noFaultsMsg = document.getElementById('no-station-faults');
-    
-    db.ref('fault_reports').orderByChild('station').equalTo(stationName).once('value', (snap) => {
-        faultsBody.innerHTML = '';
-        const faults = [];
-        snap.forEach(child => {
-            const val = child.val();
-            // تصفية: عرض البلاغات التي لم تتم أرشفتها
-            // هام: نستبعد البلاغات التي تحولت لأوامر شغل لمنع التكرار
-            if (val && val.status !== 'archived' && val.status !== 'work_order') {
-                if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
-                appData.cachedFaultReports[child.key] = Object.assign({}, val);
+    const woBody = document.getElementById('station-workorders-body');
+    const noWoMsg = document.getElementById('no-station-workorders');
 
-                faults.unshift({
-                    key: child.key,
+    const showLoadingState = (tbody, emptyEl, cols, text) => {
+        if (!tbody) return;
+        if (tbody.parentElement) tbody.parentElement.style.display = 'table';
+        if (emptyEl) emptyEl.style.display = 'none';
+        tbody.innerHTML = `<tr><td colspan="${cols}" style="text-align:center; padding:22px; color:#64748b; font-weight:600;">⏳ ${text}</td></tr>`;
+    };
+
+    const renderFaultsRows = (faults) => {
+        if (renderGen !== window.__stationLogsRenderGen || !faultsBody) return;
+        if (!faults || faults.length === 0) {
+            faultsBody.innerHTML = '';
+            if (faultsBody.parentElement) faultsBody.parentElement.style.display = 'none';
+            if (noFaultsMsg) noFaultsMsg.style.display = 'block';
+            return;
+        }
+        if (faultsBody.parentElement) faultsBody.parentElement.style.display = 'table';
+        if (noFaultsMsg) noFaultsMsg.style.display = 'none';
+
+        const fRows = [];
+        faults.forEach(item => {
+            const supStatus = item.supervisorStatus || 'pending';
+            let statusBadge = '<span class="status-inactive">انتظار</span>';
+            if (supStatus === 'confirmed') statusBadge = '<span class="status-active">مؤكد</span>';
+            if (supStatus === 'cancelled') statusBadge = '<span class="status-cancelled">ملغي</span>';
+
+            let descHtml = item.description || '';
+            const safeDescForEdit = encodeURIComponent(item.description || '');
+            if (canEditDesc) {
+                descHtml += ` <span style="cursor:pointer; color:#2980b9; font-size:1.2em; margin-right:5px;" title="تعديل الوصف" onclick="editReportDescription('${item.key}', decodeURIComponent('${safeDescForEdit}'))">✎</span>`;
+            }
+
+            let supBtns = '-';
+            if (canConfirm && supStatus === 'pending') {
+                supBtns = `
+                    <div class="sl-actions-group">
+                        <button class="btn btn-success btn-sm" onclick="confirmReport('${item.key}', true)">✅ تأكيد</button>
+                        <button class="btn btn-danger btn-sm" onclick="confirmReport('${item.key}', false)">❌ إلغاء</button>
+                    </div>
+                `;
+            } else if (supStatus !== 'pending') {
+                const badge = supStatus === 'confirmed'
+                    ? '<span class="badge-confirmed" style="color:#27ae60; font-weight:bold;">تم التأكيد</span>'
+                    : '<span class="badge-cancelled" style="color:#e74c3c; font-weight:bold;">تم الإلغاء</span>';
+                const supervisorName = item.confirmedBy || 'غير مسجل';
+                supBtns = `
+                    <div>${badge}</div>
+                    <div class="report-supervisor-name" style="font-size: 0.85rem; color: #555; margin-top: 4px;"> 👤 ${supervisorName} </div>
+                `;
+            }
+
+            let adminBtns = '-';
+            if (canAdminAction) {
+                if (supStatus === 'confirmed') {
+                    adminBtns = `
+                        <div class="sl-actions-group">
+                            <button class="btn btn-primary btn-sm" onclick="openWorkOrderModal('${item.key}')">🛠️ أمر شغل</button>
+                            <button class="btn btn-danger btn-sm" onclick="deleteReport('${item.key}')">🗑️ حذف</button>
+                        </div>
+                    `;
+                } else if (supStatus === 'cancelled') {
+                    adminBtns = `
+                        <div class="sl-actions-group">
+                            <button class="btn btn-danger btn-sm" onclick="deleteReport('${item.key}')">🗑️ حذف</button>
+                        </div>
+                    `;
+                }
+            }
+
+            fRows.push(`
+                <tr class="station-fault-row" style="background-color: #fff5f5;">
+                    <td>${item.displayDate}</td>
+                    <td>${item.reporter}</td>
+                    <td>${item.component}</td>
+                    <td>
+                        <div class="wo-report-cell">
+                            <span class="wo-report-text">${descHtml}</span>
+                            ${reportMediaBtn(item, false)}
+                        </div>
+                    </td>
+                    <td>${statusBadge}</td>
+                    <td>${supBtns}</td>
+                    <td>${adminBtns}</td>
+                </tr>
+            `);
+        });
+        faultsBody.innerHTML = fRows.join('');
+    };
+
+    const renderWorkOrdersRows = (orders) => {
+        if (renderGen !== window.__stationLogsRenderGen || !woBody) return;
+        if (!orders || orders.length === 0) {
+            woBody.innerHTML = '';
+            if (woBody.parentElement) woBody.parentElement.style.display = 'none';
+            if (noWoMsg) noWoMsg.style.display = 'block';
+            return;
+        }
+        if (woBody.parentElement) woBody.parentElement.style.display = 'table';
+        if (noWoMsg) noWoMsg.style.display = 'none';
+
+        const woRows = [];
+        orders.forEach(item => {
+            const rowBg = item.isFrozen ? '#fff8e1' : '#f0f8ff';
+            const statusHtml = item.isFrozen
+                ? '<span class="sl-status-frozen">⏳ معلق</span>'
+                : '<span class="status-active">جاري العمل</span>';
+
+            woRows.push(`
+                <tr style="background-color: ${rowBg};">
+                    <td>${item.displayDate}</td>
+                    <td>${item.issuer}</td>
+                    <td>${item.component}</td>
+                    <td>
+                        <div class="wo-report-cell">
+                            <span class="wo-report-text">${item.description}</span>
+                            ${woMediaBtn(item, false)}
+                        </div>
+                    </td>
+                    <td>${statusHtml}</td>
+                </tr>
+            `);
+        });
+        woBody.innerHTML = woRows.join('');
+    };
+
+    const mapFaultEntries = (rawObj) => {
+        const list = [];
+        Object.keys(rawObj || {}).sort().forEach(k => {
+            const val = rawObj[k];
+            if (val && val.station === stationName && val.status !== 'archived' && val.status !== 'work_order') {
+                if (!appData.cachedFaultReports) appData.cachedFaultReports = {};
+                appData.cachedFaultReports[k] = Object.assign({}, val);
+                list.unshift({
+                    key: k,
                     station: val.station || stationName,
-                    displayDate: `${val.date}<br>${val.time}`,
+                    displayDate: `${val.date || ''}<br>${val.time || ''}`,
                     reporter: val.reporter || '-',
                     component: val.component || '-',
                     description: val.description || '-',
@@ -36186,101 +36317,20 @@ window.renderStationSpecificLogs = function(stationId) {
                 });
             }
         });
-        
-        if (faults.length === 0) {
-            faultsBody.parentElement.style.display = 'none';
-            noFaultsMsg.style.display = 'block';
-        } else {
-            faultsBody.parentElement.style.display = 'table';
-            noFaultsMsg.style.display = 'none';
-            
-            const fRows = [];
-            faults.forEach(item => {
-                const supStatus = item.supervisorStatus || 'pending';
-                let statusBadge = '<span class="status-inactive">انتظار</span>';
-                if (supStatus === 'confirmed') statusBadge = '<span class="status-active">مؤكد</span>';
-                if (supStatus === 'cancelled') statusBadge = '<span class="status-cancelled">ملغي</span>';
+        return list;
+    };
 
-                let descHtml = item.description || '';
-                const safeDescForEdit = encodeURIComponent(item.description || '');
-                if (canEditDesc) {
-                    descHtml += ` <span style="cursor:pointer; color:#2980b9; font-size:1.2em; margin-right:5px;" title="تعديل الوصف" onclick="editReportDescription('${item.key}', decodeURIComponent('${safeDescForEdit}'))">✎</span>`;
-                }
-
-                let supBtns = '-';
-                if (canConfirm && supStatus === 'pending') {
-                    supBtns = `
-                        <div class="sl-actions-group">
-                            <button class="btn btn-success btn-sm" onclick="confirmReport('${item.key}', true)">✅ تأكيد</button>
-                            <button class="btn btn-danger btn-sm" onclick="confirmReport('${item.key}', false)">❌ إلغاء</button>
-                        </div>
-                    `;
-                } else if (supStatus !== 'pending') {
-                    const badge = supStatus === 'confirmed'
-                        ? '<span class="badge-confirmed" style="color:#27ae60; font-weight:bold;">تم التأكيد</span>'
-                        : '<span class="badge-cancelled" style="color:#e74c3c; font-weight:bold;">تم الإلغاء</span>';
-                    const supervisorName = item.confirmedBy || 'غير مسجل';
-                    supBtns = `
-                        <div>${badge}</div>
-                        <div class="report-supervisor-name" style="font-size: 0.85rem; color: #555; margin-top: 4px;"> 👤 ${supervisorName} </div>
-                    `;
-                }
-
-                let adminBtns = '-';
-                if (canAdminAction) {
-                    if (supStatus === 'confirmed') {
-                        adminBtns = `
-                            <div class="sl-actions-group">
-                                <button class="btn btn-primary btn-sm" onclick="openWorkOrderModal('${item.key}')">🛠️ أمر شغل</button>
-                                <button class="btn btn-danger btn-sm" onclick="deleteReport('${item.key}')">🗑️ حذف</button>
-                            </div>
-                        `;
-                    } else if (supStatus === 'cancelled') {
-                        adminBtns = `
-                            <div class="sl-actions-group">
-                                <button class="btn btn-danger btn-sm" onclick="deleteReport('${item.key}')">🗑️ حذف</button>
-                            </div>
-                        `;
-                    }
-                }
-                
-                fRows.push(`
-                    <tr class="station-fault-row" style="background-color: #fff5f5;">
-                        <td>${item.displayDate}</td>
-                        <td>${item.reporter}</td>
-                        <td>${item.component}</td>
-                        <td>
-                            <div class="wo-report-cell">
-                                <span class="wo-report-text">${descHtml}</span>
-                                ${reportMediaBtn(item, false)}
-                            </div>
-                        </td>
-                        <td>${statusBadge}</td>
-                        <td>${supBtns}</td>
-                        <td>${adminBtns}</td>
-                    </tr>
-                `);
-            });
-            faultsBody.innerHTML = fRows.join('');
-        }
-    });
-
-    // --- 2. معالجة أوامر الشغل ---
-    const woBody = document.getElementById('station-workorders-body');
-    const noWoMsg = document.getElementById('no-station-workorders');
-    
-    db.ref('work_orders').orderByChild('station').equalTo(stationName).once('value', (snap) => {
-        woBody.innerHTML = '';
-        const orders = [];
-        snap.forEach(child => {
-            const val = child.val();
-            if (val && val.status === 'active') {
-                orders.unshift({
-                    key: child.key,
+    const mapOrderEntries = (rawObj) => {
+        const list = [];
+        Object.keys(rawObj || {}).sort().forEach(k => {
+            const val = rawObj[k];
+            if (val && val.station === stationName && val.status === 'active') {
+                list.unshift({
+                    key: k,
                     station: val.station || stationName,
                     reportId: val.reportId || null,
-                    displayDate: val.startDate,
-                    issuer: val.issuedBy || 'غير محدد', // عرض اسم القائم بالإصدار بدلاً من رقم الأمر
+                    displayDate: val.startDate || '-',
+                    issuer: val.issuedBy || 'غير محدد',
                     departments: val.departments || [],
                     component: val.component || (val.type === 'corrective' ? 'صيانة تصحيحية' : (val.type === 'preventive' ? 'صيانة وقائية' : 'صيانة طارئة')),
                     description: val.description || '-',
@@ -36294,39 +36344,59 @@ window.renderStationSpecificLogs = function(stationId) {
                 });
             }
         });
-        
-        if (orders.length === 0) {
-            woBody.parentElement.style.display = 'none';
-            noWoMsg.style.display = 'block';
-        } else {
-            woBody.parentElement.style.display = 'table';
-            noWoMsg.style.display = 'none';
-            
-            const woRows = [];
-            orders.forEach(item => {
-                const rowBg = item.isFrozen ? '#fff8e1' : '#f0f8ff';
-                const statusHtml = item.isFrozen
-                    ? '<span class="sl-status-frozen">⏳ معلق</span>'
-                    : '<span class="status-active">جاري العمل</span>';
+        return list;
+    };
 
-                woRows.push(`
-                    <tr style="background-color: ${rowBg};">
-                        <td>${item.displayDate}</td>
-                        <td>${item.issuer}</td>
-                        <td>${item.component}</td>
-                        <td>
-                            <div class="wo-report-cell">
-                                <span class="wo-report-text">${item.description}</span>
-                                ${woMediaBtn(item, false)}
-                            </div>
-                        </td>
-                        <td>${statusHtml}</td>
-                    </tr>
-                `);
-            });
-            woBody.innerHTML = woRows.join('');
-        }
-    });
+    // مسح محتوى المحطة السابقة فوراً قبل أي جلب من الشبكة لمنع الفلاش اللحظي تماماً
+    if (!window.__stationLogsCache) window.__stationLogsCache = {};
+    const stCache = window.__stationLogsCache[stationName] || {};
+    const nowMs = Date.now();
+
+    // --- 1. معالجة بلاغات الأعطال (0 بايت إضافية عند توفر الكاش اللحظي أو الكاش الحديث للمحطة) ---
+    const hasLiveFaultReports = !!(appData._faultReportsAllLoaded && appData.cachedFaultReports);
+    const hasFreshFaultCache = !forceReload && Array.isArray(stCache.faults) && (nowMs - (stCache.faultsTs || 0)) < 120000;
+    if (!forceReload && hasLiveFaultReports) {
+        const instantFaults = mapFaultEntries(appData.cachedFaultReports);
+        window.__stationLogsCache[stationName] = Object.assign({}, stCache, { faults: instantFaults, faultsTs: nowMs });
+        renderFaultsRows(instantFaults);
+    } else if (hasFreshFaultCache) {
+        renderFaultsRows(stCache.faults);
+    } else {
+        showLoadingState(faultsBody, noFaultsMsg, 7, 'جاري تحميل بلاغات الأعطال...');
+        db.ref('fault_reports').orderByChild('station').equalTo(stationName).once('value').then((snap) => {
+            if (renderGen !== window.__stationLogsRenderGen) return;
+            const raw = snap.val() || {};
+            const faults = mapFaultEntries(raw);
+            window.__stationLogsCache[stationName] = Object.assign({}, window.__stationLogsCache[stationName] || {}, { faults: faults, faultsTs: Date.now() });
+            renderFaultsRows(faults);
+        }).catch(() => {
+            if (renderGen !== window.__stationLogsRenderGen) return;
+            renderFaultsRows([]);
+        });
+    }
+
+    // --- 2. معالجة أوامر الشغل (0 بايت إضافية عند توفر الكاش اللحظي أو الكاش الحديث للمحطة) ---
+    const hasLiveWorkOrders = !!(appData._workOrdersLiveLoaded && appData.workOrders);
+    const hasFreshWoCache = !forceReload && Array.isArray(stCache.orders) && (nowMs - (stCache.ordersTs || 0)) < 120000;
+    if (!forceReload && hasLiveWorkOrders) {
+        const instantOrders = mapOrderEntries(appData.workOrders);
+        window.__stationLogsCache[stationName] = Object.assign({}, window.__stationLogsCache[stationName] || {}, { orders: instantOrders, ordersTs: nowMs });
+        renderWorkOrdersRows(instantOrders);
+    } else if (hasFreshWoCache) {
+        renderWorkOrdersRows(stCache.orders);
+    } else {
+        showLoadingState(woBody, noWoMsg, 5, 'جاري تحميل أوامر الشغل...');
+        db.ref('work_orders').orderByChild('station').equalTo(stationName).once('value').then((snap) => {
+            if (renderGen !== window.__stationLogsRenderGen) return;
+            const raw = snap.val() || {};
+            const orders = mapOrderEntries(raw);
+            window.__stationLogsCache[stationName] = Object.assign({}, window.__stationLogsCache[stationName] || {}, { orders: orders, ordersTs: Date.now() });
+            renderWorkOrdersRows(orders);
+        }).catch(() => {
+            if (renderGen !== window.__stationLogsRenderGen) return;
+            renderWorkOrdersRows([]);
+        });
+    }
 };
 
 // ==========================================
@@ -42329,7 +42399,8 @@ window.addEventListener('offline', function() {
     const imgUrl = (rec, w) => rec && rec.fileId ? (typeof cloudFileSrc === 'function' ? cloudFileSrc(rec.fileId) : ('https://lh3.googleusercontent.com/d/' + encodeURIComponent(rec.fileId) + '=w' + (w || 800))) : '';
 
     // ---------- حالة الشهر الحالي لكل المحطات (للتنبيهات) ----------
-    const status = { month: null, data: {}, loaded: false, loading: false, ok: false, cbs: [] };
+    const status = { month: null, data: {}, loaded: false, loading: false, ok: false, cbs: [], singleLoaded: {} };
+    const isOperatorUser = () => !!(typeof appData !== 'undefined' && appData && appData.currentUser && appData.currentUser.type === 'operator');
     let _cachedAlertTarget = { ts: 0, val: null };
     function alertTargetCached() {
         const now = Date.now();
@@ -42354,7 +42425,34 @@ window.addEventListener('offline', function() {
                 cbs.forEach(f => { try { f(); } catch (e) { console.warn(e); } });
             });
     }
+    // تحميل حالة قراءات العدادات لمحطة واحدة فقط (~1KB بدلاً من تنزيل كل الـ 285 محطة!)
+    function loadSingleStationStatus(sName, cb, force) {
+        const mk = alertTargetCached();
+        if (!mk || !sName) { if (cb) cb(false); return; }
+        const k = mrKey(sName);
+        const cacheTag = mk + '::' + k;
+        if (!force && ((status.loaded && status.month === mk) || status.singleLoaded[cacheTag])) {
+            if (cb) cb(true);
+            return;
+        }
+        db.ref(recPath(mk, sName)).once('value').then(snap => {
+            if (status.month !== mk) {
+                status.month = mk;
+                status.data = {};
+                status.singleLoaded = {};
+            }
+            status.data[k] = snap.val() || null;
+            status.singleLoaded[cacheTag] = true;
+            status.ok = true;
+            if (cb) cb(true);
+        }).catch(e => {
+            console.warn('single station meter status load failed', e);
+            if (cb) cb(false);
+        });
+    }
     function isComplete(s) {
+        const mk = alertTargetCached();
+        if (s && mk && s.meterCompleteMonth && String(s.meterCompleteMonth) >= String(mk)) return true;
         const rec = status.data[mrKey(s.name)];
         if (!rec || !rec.items) return false;
         return itemsFor(s).every(it => {
@@ -42404,12 +42502,21 @@ window.addEventListener('offline', function() {
     }
     // رمز التنبيه على كارت المحطة (من يوم 29 حتى إتمام التسجيل)
     window.mrPreloadStatus = function (force) {
+        // للمشغل: لا ننزّل قراءات كل الـ 285 محطة عند الدخول؛ يتم التحميل للمحطة فقط عند فتح شاشة المشغل أو الاستهلاكات
+        if (isOperatorUser()) return;
         try { loadStatus(rerenderStations, !!force); } catch (e) {}
     };
     window.mrCardAlertHtml = function (s) {
         try {
             const mk = alertTargetCached();
             if (!s || !mk) return '';
+            if (s.meterCompleteMonth && String(s.meterCompleteMonth) >= String(mk)) return '';
+            if (isOperatorUser()) {
+                const cacheTag = mk + '::' + mrKey(s.name);
+                if (!status.loaded && !status.singleLoaded[cacheTag]) return '';
+                if (!status.ok || isComplete(s)) return '';
+                return '<span class="missed-update-icon alert-glow-purple" title="مطلوب تسجيل قراءات العدادات (المحولات / الفلوميتر / المضخات) لهذا الشهر">🔢</span>';
+            }
             if (!status.loaded || status.month !== mk) {
                 if (!status.loading) loadStatus(rerenderStations);
                 return '';
@@ -42418,7 +42525,7 @@ window.addEventListener('offline', function() {
             return '<span class="missed-update-icon alert-glow-purple" title="مطلوب تسجيل قراءات العدادات (المحولات / الفلوميتر / المضخات) لهذا الشهر">🔢</span>';
         } catch (e) { return ''; }
     };
-    // رسالة التنبيه عند فتح شاشة المشغل
+    // رسالة التنبيه عند فتح شاشة المشغل (تحميل المحطة الحالية فقط ~1KB بدلاً من كل المحطات)
     function updateOperatorBanner() {
         const el = $('operator-meter-alert'), btnTxt = $('operator-meter-btn-text');
         if (!el) return;
@@ -42426,13 +42533,16 @@ window.addEventListener('offline', function() {
         if (btnTxt) btnTxt.textContent = 'تسجيل الاستهلاك';
         const s = appData.stations && appData.stations[appData.currentStation];
         if (!s || !isDue()) return;
-        loadStatus(() => {
-            if (!status.ok || isComplete(s)) return;
+        const mk = alertTargetCached();
+        if (s.meterCompleteMonth && String(s.meterCompleteMonth) >= String(mk)) return;
+        loadSingleStationStatus(s.name, (ok) => {
+            if (!ok || isComplete(s)) return;
+            if (!appData.stations || appData.currentStation !== s.name && (appData.stations[appData.currentStation] && appData.stations[appData.currentStation].name !== s.name)) return;
             el.innerHTML = `<div style="background:#fff3cd; border:2px solid #f39c12; color:#7d5a00; padding:12px; border-radius:8px; margin-bottom:12px; display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
                 <div style="font-weight:bold;">🔢 تنبيه: يجب تسجيل قراءات العدادات (المحولات / الفلوميتر / ساعات المضخات) لشهر ${esc(monthLabel(alertTarget() || curMonthKey()))} ورفع صورها.</div>
                 <button type="button" class="btn" style="background:#d35400; color:#fff; font-weight:bold;" onclick="openMeterReadings()">تسجيل الآن</button></div>`;
             el.style.display = 'block';
-        }, true);
+        }, false);
     }
     const editBtn = $('edit-station-btn');
     if (editBtn) editBtn.addEventListener('click', () => setTimeout(updateOperatorBanner, 0));
@@ -42810,7 +42920,19 @@ window.addEventListener('offline', function() {
             st.pending = {};
             if (st.month === alertTarget()) {
                 status.data[mrKey(st.station)] = { items };
-                status.month = st.month; status.loaded = true; status.ok = true;
+                status.singleLoaded[st.month + '::' + mrKey(st.station)] = true;
+                status.month = st.month; status.ok = true;
+            }
+            const isAllMeterItemsDone = itemsFor(s).every(it => {
+                const r = items[it.key];
+                if (!r || r.reading === '' || r.reading == null) return false;
+                return it.noPhoto ? true : !!r.fileId;
+            });
+            if (isAllMeterItemsDone && (!s.meterCompleteMonth || String(st.month) >= String(s.meterCompleteMonth))) {
+                s.meterCompleteMonth = st.month;
+                db.ref('stations/' + st.station + '/meterCompleteMonth').set(st.month).then(() => {
+                    if (typeof touchStationSync === 'function') touchStationSync(st.station);
+                }).catch(() => {});
             }
             setStatusMsg('');
             alert('✅ تم حفظ القراءات' + (pendKeys.length ? ' ورفع الصور بنجاح' : ''));
