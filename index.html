@@ -13689,20 +13689,6 @@ document.querySelectorAll('.menu-item').forEach(item => {
             el.title = fullText;
             el.setAttribute('data-full', fullText);
         }
-        function computeLatestStationsUpdate() {
-            var list = Object.values(appData.stations || {});
-            var latestDate = null;
-            var latestText = '';
-            list.forEach(function(s) {
-                var t = s && s.lastUpdate ? s.lastUpdate : '';
-                var d = parseCustomDate(t);
-                if (d && (!latestDate || d > latestDate)) {
-                    latestDate = d;
-                    latestText = t;
-                }
-            });
-            return latestText;
-        }
         function refreshStationsLastUpdate() {
             var nowStd = getStandardDateTime();
             appData.lastStationsUpdate = nowStd.full;
@@ -15778,15 +15764,6 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 rf.forEach(function(resF) { db.ref('faults_log').push(resF); });
             });
         }
-        function loadConsumptionLogs(cb, customLimit) {
-            // تقليل الحد الافتراضي من 250,000 إلى 15,000 سجل حديث لحماية باقة الإنترنت (مع إمكانية التوسيع عند الحاجة)
-            var lim = customLimit || 15000;
-            db.ref('consumption_logs').orderByKey().limitToLast(lim).once('value').then(function(snap) {
-                var v = snap.val();
-                appData.consumptionLog = v ? Object.values(v) : [];
-                if (cb) cb();
-            }).catch(function(){ if (cb) cb(); });
-        }
         function startAutoRefresh(screenId) {
             if (appData.refreshTimer) { clearInterval(appData.refreshTimer); appData.refreshTimer = null; }
             var t = appData.currentUser && appData.currentUser.type;
@@ -16063,9 +16040,6 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             if (rep.supervisorStatus === 'pending') return 'supervisor';
             if (rep.supervisorStatus === 'confirmed') return 'management';
             return null;
-        };
-        window.isReportPendingSupervisorAction = function(rep) {
-            return window.getReportPendingAlertState(rep) === 'supervisor';
         };
         function __normalizePendingAlertState(val) {
             if (val === true || val === 'supervisor') return 'supervisor';
@@ -17462,26 +17436,6 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 return lastUpdate < shiftStart;
             }
         }
-        function computeShiftStatus(lastUpdateStr) {
-            if (!lastUpdateStr) return { status: 'missed', delayH: null };
-            const lastUpdate = parseCustomDate(lastUpdateStr);
-            if (!lastUpdate || isNaN(lastUpdate.getTime())) return { status: 'missed', delayH: null };
-            const now = new Date();
-            const currentHour = now.getHours();
-            let shiftStart = new Date(now);
-            shiftStart.setMinutes(0); shiftStart.setSeconds(0); shiftStart.setMilliseconds(0);
-            if (currentHour >= 6 && currentHour < 18) {
-                shiftStart.setHours(6);
-            } else {
-                if (currentHour >= 18) { shiftStart.setHours(18); }
-                else { shiftStart.setDate(shiftStart.getDate() - 1); shiftStart.setHours(18); }
-            }
-            if (lastUpdate < shiftStart) return { status: 'missed', delayH: null };
-            const delayMs = lastUpdate.getTime() - shiftStart.getTime();
-            const delayH = delayMs / 3600000;
-            if (delayH >= 2) return { status: 'late', delayH };
-            return { status: 'onTime', delayH };
-        }
 
         // دوال حساب أسبوع الفحص (يبدأ يوم السبت 00:00 وينتهي يوم الجمعة 23:59:59)
         function getInspectionWeekBounds(refDate) {
@@ -17541,25 +17495,6 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
         }
 
         // دالة التحقق من تحديث الفحص (يبدأ الإنذار من يوم الاثنين الساعة 6:00 صباحاً لحين إتمام الفحص الأسبوعي، مع ثبات الإنذار إذا لم يتم فحص الأسبوع الماضي)
-        function checkInspectionAdherence(lastInspectionUpdateStr) {
-            const { now, weekStart, alarmStart } = getInspectionWeekBounds(new Date());
-
-            if (!lastInspectionUpdateStr) return true; // لم يتم التحديث أبداً -> إظهار الإنذار فوراً
-            const lastUpdate = parseCustomDate(lastInspectionUpdateStr);
-            if (!lastUpdate || isNaN(lastUpdate.getTime())) return true; // تاريخ غير صالح -> إظهار الإنذار
-
-            // تحديد بداية أسبوع الفحص السابق (السبت قبل الماضي 00:00)
-            const previousWeekStart = new Date(weekStart.getFullYear(), weekStart.getMonth(), weekStart.getDate() - 7, 0, 0, 0, 0);
-
-            // فترة السماح (من يوم السبت الساعة 00:00 حتى يوم الاثنين قبل الساعة 6:00 صباحاً):
-            // يظل الإنذار ثابتاً إذا لم يتم عمل فحص الأسبوع الماضي (أقدم من بداية الأسبوع السابق)
-            if (now < alarmStart) {
-                return lastUpdate < previousWeekStart;
-            }
-
-            // ابتداءً من يوم الاثنين الساعة 6:00 صباحاً: يظهر الإنذار لحين إتمام الفحص الأسبوعي في الأسبوع الحالي
-            return lastUpdate < weekStart;
-        }
 
         // --- DASHBOARD RENDERER ---
         let __lastZonesTabsSig = '';
@@ -18969,9 +18904,6 @@ function saveDataInternal(options = {}) {
         window.shareStationDataViaWhatsApp = shareStationDataViaWhatsApp;
         window.closeWhatsAppShareModal = closeWhatsAppShareModal;
 
-        function performOfflineSave(sName, updates, log, consumptionLogData, newFaultEntries, resolvedFaultEntries) {
-             // DEPRECATED: Offline save functionality removed.
-        }
 
         function cleanHistoricalData() {
             if (appData.operationHistory && appData.operationHistory.length > 0) {
@@ -19761,17 +19693,6 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             });
         }
 
-        window.toggleApprovalBtn = (checkbox) => {
-            const btnLabel = document.getElementById('approval-btn-label');
-            if (!btnLabel) return;
-            if (checkbox.checked) {
-                btnLabel.classList.add('active');
-                btnLabel.innerHTML = '✅ تم اعتماد الفحص';
-            } else {
-                btnLabel.classList.remove('active');
-                btnLabel.innerHTML = 'اعتماد الفحص';
-            }
-        };
         
         // دالة جديدة لإنشاء كارت العرض
         function createInspectionViewCard(itemKey, label, dataObj) {
@@ -21701,282 +21622,6 @@ window.updateConsStationFilter = function() {
     }
 };
 
-window.renderConsumptionsTable = function() {
-    const tbody = document.getElementById('consumptions-table-body');
-    if (!tbody) return;
-
-    // 1. جلب قيم الفلاتر
-    const zoneFilter = document.getElementById('cons-filter-zone').value;
-    const stationFilter = document.getElementById('cons-filter-station').value;
-    const dateFrom = document.getElementById('cons-filter-date-from').value;
-    const dateTo = document.getElementById('cons-filter-date-to').value;
-    
-    if (!dateFrom || !dateTo) {
-        alert('يرجى اختيار تاريخ البداية والنهاية');
-        return;
-    }
-
-    // 2. التحقق من وجود البيانات أو الحاجة لتحميلها
-    // إذا كانت البيانات فارغة أو إذا طلب المستخدم تحديثاً (عن طريق مسح البيانات محلياً)
-    if (!appData.consumptionLog || appData.consumptionLog.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; padding:30px;">
-            <div class="syncing" style="font-size: 2rem; margin-bottom: 10px;">🔄</div>
-            <div>جاري جلب البيانات من السيرفر (حد أقصى 250,000 سجل)...</div>
-            <div style="font-size: 0.8rem; color: #888; margin-top: 5px;">قد يستغرق هذا بضع ثوانٍ نظراً لحجم البيانات المطلوب</div>
-        </td></tr>`;
-        
-        loadConsumptionLogs(function() { 
-            window.renderConsumptionsTable(); 
-        });
-        return;
-    }
-    
-    tbody.innerHTML = '';
-    
-    let targetConsumptions = appData.consumptionLog || [];
-    
-    // 1. تصفية حسب المنطقة
-    if (zoneFilter !== 'all') {
-        targetConsumptions = targetConsumptions.filter(c => {
-            const sData = appData.stations[c.station];
-            return sData && sData.zone === zoneFilter;
-        });
-    }
-
-    // 2. تصفية حسب المحطة
-    if (stationFilter !== 'all') {
-        targetConsumptions = targetConsumptions.filter(c => window.matchStationFilter ? window.matchStationFilter('cons-filter-station', c.station) : c.station === stationFilter);
-    }
-    
-    if (targetConsumptions.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:20px;">لا توجد بيانات للمحطات المحددة</td></tr>';
-        return;
-    }
-    
-    // 3. تجميع البيانات حسب المحطة
-    const stationsData = {};
-    targetConsumptions.forEach(log => {
-        if (!stationsData[log.station]) {
-            stationsData[log.station] = [];
-        }
-        stationsData[log.station].push(log);
-    });
-
-    const fromDateEnd = new Date(dateFrom + 'T00:00:00');
-    fromDateEnd.setHours(23, 59, 59, 999);
-    
-    const toDateEnd = new Date(dateTo + 'T00:00:00');
-    toDateEnd.setHours(23, 59, 59, 999);
-
-    let rowsAdded = 0;
-
-    // 4. معالجة كل محطة وعرضها
-    Object.keys(stationsData).forEach(stationName => {
-        const stationLogs = stationsData[stationName];
-        
-        // ترتيب البيانات حسب التاريخ والوقت تصاعدياً
-        stationLogs.sort((a, b) => {
-            const dateA = parseCustomDate(`${a.date} ${a.time || '00:00:00'}`);
-            const dateB = parseCustomDate(`${b.date} ${b.time || '00:00:00'}`);
-            return dateA - dateB;
-        });
-        
-        let fromReading = null;
-        let toReading = null;
-
-        // البحث عن قراءة النهاية (آخر قراءة في أو قبل toDate)
-        for (let i = stationLogs.length - 1; i >= 0; i--) {
-            const logDate = parseCustomDate(`${stationLogs[i].date} ${stationLogs[i].time || '00:00:00'}`);
-            if (logDate && logDate <= toDateEnd) {
-                toReading = stationLogs[i];
-                break;
-            }
-        }
-
-        // البحث عن قراءة البداية (آخر قراءة في أو قبل fromDate)
-        for (let i = stationLogs.length - 1; i >= 0; i--) {
-            const logDate = parseCustomDate(`${stationLogs[i].date} ${stationLogs[i].time || '00:00:00'}`);
-            if (logDate && logDate <= fromDateEnd) {
-                fromReading = stationLogs[i];
-                break;
-            }
-        }
-
-        if (!fromReading && stationLogs.length > 0) {
-            fromReading = stationLogs[0];
-        }
-
-        if (!fromReading || !toReading) return;
-        
-        rowsAdded++;
-        
-        // حساب الاستهلاك (الأخير - الأول)
-        const consumptionT1 = (parseFloat(toReading.t1) || 0) - (parseFloat(fromReading.t1) || 0);
-        const consumptionT2 = (parseFloat(toReading.t2) || 0) - (parseFloat(fromReading.t2) || 0);
-        const consumptionM3 = (parseFloat(toReading.m3) || 0) - (parseFloat(fromReading.m3) || 0);
-
-        // تنسيق تواريخ القراءات للعرض
-        const fromDateFormatted = fromReading.date;
-        const fromTimeFormatted = fromReading.time ? fromReading.time.substring(0, 5) : '-';
-        const toDateFormatted = toReading.date;
-        const toTimeFormatted = toReading.time ? toReading.time.substring(0, 5) : '-';
-        
-        // إنشاء صف جديد
-        const row = document.createElement('tr');
-        row.innerHTML = `
-            <td>${stationName}</td>
-            <td class="cons-cell">
-                <div class="cons-sub-item">
-                    <span class="cons-label">سابق:</span>
-                    <span>${parseFloat(fromReading.t1) || 0}</span>
-                </div>
-                <div class="cons-sub-item">
-                    <span class="cons-label">حالي:</span>
-                    <span>${parseFloat(toReading.t1) || 0}</span>
-                </div>
-                <div class="cons-result">${consumptionT1.toFixed(2)}</div>
-                <div class="cons-date-small">
-                    ${fromDateFormatted} ${fromTimeFormatted} → ${toDateFormatted} ${toTimeFormatted}
-                </div>
-            </td>
-            <td class="cons-cell">
-                <div class="cons-sub-item">
-                    <span class="cons-label">سابق:</span>
-                    <span>${parseFloat(fromReading.t2) || 0}</span>
-                </div>
-                <div class="cons-sub-item">
-                    <span class="cons-label">حالي:</span>
-                    <span>${parseFloat(toReading.t2) || 0}</span>
-                </div>
-                <div class="cons-result">${consumptionT2.toFixed(2)}</div>
-                <div class="cons-date-small">
-                    ${fromDateFormatted} ${fromTimeFormatted} → ${toDateFormatted} ${toTimeFormatted}
-                </div>
-            </td>
-            <td class="cons-cell">
-                <div class="cons-sub-item">
-                    <span class="cons-label">سابق:</span>
-                    <span>${parseFloat(fromReading.m3) || 0}</span>
-                </div>
-                <div class="cons-sub-item">
-                    <span class="cons-label">حالي:</span>
-                    <span>${parseFloat(toReading.m3) || 0}</span>
-                </div>
-                <div class="cons-result">${consumptionM3.toFixed(2)}</div>
-                <div class="cons-date-small">
-                    ${fromDateFormatted} ${fromTimeFormatted} → ${toDateFormatted} ${toTimeFormatted}
-                </div>
-            </td>
-        `;
-        
-        tbody.appendChild(row);
-    });
-};
-window.exportConsumptionsToExcel = function() {
-    if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
-        window.ensureXlsxLoaded(() => window.exportConsumptionsToExcel());
-        return;
-    }
-    const zoneFilter = document.getElementById('cons-filter-zone').value;
-    const stationFilter = document.getElementById('cons-filter-station').value;
-    const dateFrom = document.getElementById('cons-filter-date-from').value;
-    const dateTo = document.getElementById('cons-filter-date-to').value;
-    
-    if (!dateFrom || !dateTo) { alert('يرجى اختيار التواريخ'); return; }
-
-    // التحقق من وجود البيانات
-    if (!appData.consumptionLog || appData.consumptionLog.length === 0) {
-        alert('جاري جلب البيانات، يرجى الانتظار ثانية ثم المحاولة مرة أخرى...');
-        loadConsumptionLogs();
-        return;
-    }
-
-    let targetConsumptions = appData.consumptionLog || [];
-
-    // 1. تصفية حسب المنطقة والمحطة
-    targetConsumptions = targetConsumptions.filter(c => {
-        const sData = appData.stations[c.station];
-        const sZone = sData ? sData.zone : '';
-        if (zoneFilter !== 'all' && sZone !== zoneFilter) return false;
-        if (window.matchStationFilter ? !window.matchStationFilter('cons-filter-station', c.station) : (stationFilter !== 'all' && c.station !== stationFilter)) return false;
-        return true;
-    });
-
-    if (targetConsumptions.length === 0) { alert('لا توجد بيانات مطابقة للفلاتر للتصدير'); return; }
-
-    const dataRows = [];
-    dataRows.push(["تقرير استهلاكات محطات المياه - توشكى"]);
-    dataRows.push([`الفترة من: ${dateFrom} إلى: ${dateTo}`]);
-    dataRows.push([]); // صف فارغ
-    dataRows.push(["المنطقة", "المحطة", "نوع البيان", "القراءة السابقة", "تاريخ السابق", "القراءة الحالية", "تاريخ الحالي", "قيمة الاستهلاك", "الوحدة"]);
-
-    const stationsData = {};
-    targetConsumptions.forEach(log => {
-        if (!stationsData[log.station]) stationsData[log.station] = [];
-        stationsData[log.station].push(log);
-    });
-
-    const fromDateEnd = new Date(dateFrom + 'T00:00:00');
-    fromDateEnd.setHours(23, 59, 59, 999);
-    
-    const toDateEnd = new Date(dateTo + 'T00:00:00');
-    toDateEnd.setHours(23, 59, 59, 999);
-
-    let hasDataToExport = false;
-
-    Object.keys(stationsData).forEach(stName => {
-        const logs = stationsData[stName];
-        logs.sort((a, b) => parseCustomDate(`${a.date} ${a.time || '00:00:00'}`) - parseCustomDate(`${b.date} ${b.time || '00:00:00'}`));
-        
-        let first = null;
-        let last = null;
-
-        for (let i = logs.length - 1; i >= 0; i--) {
-            const logDate = parseCustomDate(`${logs[i].date} ${logs[i].time || '00:00:00'}`);
-            if (logDate && logDate <= toDateEnd) {
-                last = logs[i];
-                break;
-            }
-        }
-
-        for (let i = logs.length - 1; i >= 0; i--) {
-            const logDate = parseCustomDate(`${logs[i].date} ${logs[i].time || '00:00:00'}`);
-            if (logDate && logDate <= fromDateEnd) {
-                first = logs[i];
-                break;
-            }
-        }
-
-        if (!first && logs.length > 0) first = logs[0];
-        if (!first || !last) return;
-        
-        hasDataToExport = true;
-        const zone = appData.stations[stName]?.zone || 'غير محدد';
-
-        const t1 = (parseFloat(last.t1)||0) - (parseFloat(first.t1)||0);
-        const t2 = (parseFloat(last.t2)||0) - (parseFloat(first.t2)||0);
-        const m3 = (parseFloat(last.m3)||0) - (parseFloat(first.m3)||0);
-
-        dataRows.push([zone, stName, "محول 1", parseFloat(first.t1), first.date, parseFloat(last.t1), last.date, t1.toFixed(2), "KW"]);
-        dataRows.push([zone, stName, "محول 2", parseFloat(first.t2), first.date, parseFloat(last.t2), last.date, t2.toFixed(2), "KW"]);
-        dataRows.push([zone, stName, "مياه (M3)", parseFloat(first.m3), first.date, parseFloat(last.m3), last.date, m3.toFixed(2), "M3"]);
-        dataRows.push([]); 
-    });
-
-    if (!hasDataToExport) {
-        alert('لا توجد بيانات ضمن التواريخ المحددة للتصدير');
-        return;
-    }
-
-    const ws = XLSX.utils.aoa_to_sheet(dataRows);
-    ws['!cols'] = [
-        { wch: 15 }, { wch: 20 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 15 }, { wch: 10 }
-    ];
-
-    const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "تقرير الاستهلاكات");
-    XLSX.writeFile(wb, `Consumptions_Report_${dateFrom}_to_${dateTo}.xlsx`);
-};
         // --- FAULTS & HISTORY LOGIC ---
         function renderHistoryTable(applyFilters = false, resetLimit = false) {
             const tbody = document.getElementById('history-table-body');
@@ -22207,13 +21852,6 @@ function calculateFaultDuration(startTimeStr) {
     return result.trim();
 }
         
-function formatDateForInput(d) {
-    if (!d || isNaN(d.getTime())) return '';
-    var y = d.getFullYear();
-    var m = String(d.getMonth() + 1).padStart(2, '0');
-    var day = String(d.getDate()).padStart(2, '0');
-    return y + '-' + m + '-' + day;
-}
 function normalizeDate(d) {
     if (!d || isNaN(d.getTime())) return null;
     return new Date(d.getFullYear(), d.getMonth(), d.getDate());
@@ -22866,12 +22504,6 @@ function exportHistoryLog(forceLoaded) {
     }
 }
 // --- إدارة التزامن (Offline Queue) ---
-function addToOfflineQueue(actionType, data) {
-    let queue = JSON.parse(localStorage.getItem('toshka_offline_queue') || '[]');
-    queue.push({ action: actionType, data: data, timestamp: Date.now() });
-    localStorage.setItem('toshka_offline_queue', JSON.stringify(queue));
-    updateOfflineBanner();
-}
 
 function updateOfflineBanner() {
     const queue = JSON.parse(localStorage.getItem('toshka_offline_queue') || '[]');
@@ -22976,12 +22608,6 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         loadStations(function() {
             appData.performanceStationsLoaded = true;
             initPerformanceFilters();
-            loadHistory(function() {
-                appData.performanceHistoryLoaded = true;
-                const activeTab = document.querySelector('.eval-tab.active');
-                const tabName = activeTab ? activeTab.dataset.tab : 'day-shift';
-                switchPerformanceTab(tabName);
-            });
         });
     };
 
@@ -23058,60 +22684,9 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         appData.performanceFilterStation = stationSel.value;
     };
     
-    window.refreshPerformanceTab = function() {
-        const zoneSel = document.getElementById('perf-filter-zone');
-        const stationSel = document.getElementById('perf-filter-station');
-        if (zoneSel) appData.performanceFilterZone = zoneSel.value;
-        if (stationSel) appData.performanceFilterStation = stationSel.value;
-        const activeTab = document.querySelector('.eval-tab.active');
-        const tabName = activeTab ? activeTab.dataset.tab : 'day-shift';
-        switchPerformanceTab(tabName);
-    };
     
     // Tab Switching
-    document.querySelectorAll('.eval-tab').forEach(tab => {
-        tab.addEventListener('click', function() {
-            const target = this.dataset.tab;
-            switchPerformanceTab(target);
-        });
-    });
 
-    function switchPerformanceTab(tabName) {
-        if ((!appData.performanceStationsLoaded) && (!appData.stations || Object.keys(appData.stations).length === 0)) {
-            loadStations(function() { appData.performanceStationsLoaded = true; switchPerformanceTab(tabName); });
-            return;
-        }
-        if ((!appData.performanceHistoryLoaded) && (!appData.operationHistory || appData.operationHistory.length === 0)) {
-            loadHistory(function() { appData.performanceHistoryLoaded = true; switchPerformanceTab(tabName); });
-            return;
-        }
-        const nowEval = new Date();
-        const nowMonthKey = getMonthKey(nowEval.getFullYear(), nowEval.getMonth());
-        if (!appData.evalAggLoadedMonths || !appData.evalAggLoadedMonths[nowMonthKey]) {
-            loadEvaluationAggregates(nowMonthKey).then(() => switchPerformanceTab(tabName));
-            return;
-        }
-        // Update Tabs UI
-        document.querySelectorAll('.eval-tab').forEach(t => t.classList.remove('active'));
-        document.querySelector(`.eval-tab[data-tab="${tabName}"]`).classList.add('active');
-
-        // Hide all content
-        document.querySelectorAll('.eval-content').forEach(c => c.style.display = 'none');
-        
-        // Show target content
-        document.getElementById(`tab-${tabName}`).style.display = 'block';
-
-        // Calculate & Render based on tab
-        if (tabName === 'day-shift') {
-            calculateAndRenderShiftPerformance('day');
-        } else if (tabName === 'night-shift') {
-            calculateAndRenderShiftPerformance('night');
-        } else if (tabName === 'inspection-adherence') {
-            calculateAndRenderInspectionPerformance();
-        } else if (tabName === 'top-results') {
-            renderTopResults();
-        }
-    }
 
     function parseDateSimple(str) {
         if(!str) return null;
@@ -23232,88 +22807,6 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         return { eligible: true, done: false, onTime: false, delayed: false, credit: 0, status: 'pending', firstDt: null };
     };
 
-    function calculateShiftPerformanceData(shiftType, targetYear, targetMonthIndex, stations, daysInMonth, eligibleDayLimit, applyCutoff) {
-        const stationShiftDays = {};
-        stations.forEach(s => { stationShiftDays[s.name] = new Set(); });
-        const allowedStations = new Set(stations.map(s => s.name));
-        const monthKey = getMonthKey(targetYear, targetMonthIndex);
-        const evalAgg = appData.evaluationAggregates && appData.evaluationAggregates[monthKey];
-        if (evalAgg) {
-            stations.forEach(s => {
-                const stAgg = evalAgg[s.name] || evalAgg[safeKey(s.name)] || {};
-                const obj = shiftType === 'day' ? (stAgg.day || {}) : (stAgg.night || {});
-                Object.keys(obj).forEach(k => {
-                    const n = parseInt(k);
-                    if (!isNaN(n) && n >= 1 && n <= daysInMonth && obj[k]) stationShiftDays[s.name].add(n);
-                });
-            });
-        }
-        const history = appData.operationHistory || [];
-        history.forEach(log => {
-            try {
-                if (!log || !allowedStations.has(log.station)) return;
-                if (!window.isOperatorShiftAttendanceLog(log)) return;
-                if (!log.date || !log.time) return;
-                const d = parseDateSimple(log.date);
-                if (!d) return;
-                const timeStr = toEnglishDigits(log.time);
-                const timeParts = timeStr.split(':');
-                if (timeParts.length < 2) return;
-                const hour = parseInt(timeParts[0]);
-                const min = parseInt(timeParts[1]);
-                const sec = timeParts[2] ? parseInt(timeParts[2]) : 0;
-                if (isNaN(hour) || isNaN(min) || isNaN(sec)) return;
-                const dt = new Date(d.getFullYear(), d.getMonth(), d.getDate(), hour, min, sec);
-                let shiftDayDate = null;
-                if (shiftType === 'day') {
-                    if (dt.getHours() >= 6 && dt.getHours() < 18) shiftDayDate = dt;
-                } else {
-                    if (dt.getHours() >= 18) {
-                        shiftDayDate = dt;
-                    } else if (dt.getHours() < 6) {
-                        shiftDayDate = new Date(dt);
-                        shiftDayDate.setDate(shiftDayDate.getDate() - 1);
-                    }
-                }
-                if (!shiftDayDate) return;
-                if (shiftDayDate.getFullYear() !== targetYear || shiftDayDate.getMonth() !== targetMonthIndex) return;
-                if (applyCutoff && shiftDayDate.getTime() < getSupervisorEvaluationCutoffMs()) return;
-                const ts = shiftDayDate.getTime();
-                if (appData.evalAssignmentPeriods && appData.evalAssignmentPeriods.length) {
-                    if (!isWithinActiveAssignmentForStation(ts, log.station)) return;
-                }
-                if (isWithinAnyVacation(ts)) return;
-                const dayNum = shiftDayDate.getDate();
-                if (dayNum < 1 || dayNum > daysInMonth) return;
-                // Set يضمن احتساب تمام واحد فقط (نهاري أو ليلي) لكل يوم من أيام الشهر
-                stationShiftDays[log.station].add(dayNum);
-            } catch (e) {}
-        });
-        
-        return stations.map(s => {
-            const daysSet = stationShiftDays[s.name] || new Set();
-            let eligibleCredits = 0;
-            let successfulUpdates = 0;
-            daysSet.forEach(dayNum => {
-                if (dayNum <= eligibleDayLimit) {
-                    let credit = 1;
-                    const first = getFirstUpdateTimeForShift(s.name, shiftType, targetYear, targetMonthIndex, dayNum);
-                    if (first) {
-                        let shiftStart;
-                        if (shiftType === 'day') shiftStart = new Date(targetYear, targetMonthIndex, dayNum, 6, 0, 0, 0);
-                        else shiftStart = new Date(targetYear, targetMonthIndex, dayNum, 18, 0, 0, 0);
-                        const delayH = (first.getTime() - shiftStart.getTime()) / 3600000;
-                        if (delayH >= 2) credit = 0.5;
-                    }
-                    eligibleCredits += credit;
-                    successfulUpdates++;
-                }
-            });
-            const totalShifts = daysInMonth;
-            const score = eligibleDayLimit > 0 ? Math.round((eligibleCredits / eligibleDayLimit) * 100) : 0;
-            return { name: s.name, zone: s.zone, totalShifts, successfulUpdates, score };
-        }).sort((a, b) => b.score - a.score);
-    }
 
     function isInspectionOnTimeDayOfWeek(dayOfWeek, hour) {
         if (dayOfWeek === 6 || dayOfWeek === 0) return true;
@@ -23321,395 +22814,15 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         return false;
     }
 
-    function calculateInspectionPerformanceData(targetYear, targetMonthIndex, stations, applyCutoff) {
-        const stationBuckets = {};
-        stations.forEach(s => { stationBuckets[s.name] = { 1: {has:false,onTime:false}, 2: {has:false,onTime:false}, 3: {has:false,onTime:false}, 4: {has:false,onTime:false} }; });
-        const allowedStations = new Set(stations.map(s => s.name));
-        const monthKey = getMonthKey(targetYear, targetMonthIndex);
-        const evalAgg = appData.evaluationAggregates && appData.evaluationAggregates[monthKey];
-        if (evalAgg) {
-            stations.forEach(s => {
-                const stAgg = evalAgg[s.name] || {};
-                const insp = stAgg.inspection || {};
-                Object.keys(insp).forEach(k => {
-                    const b = parseInt(k);
-                    if (!isNaN(b) && b >= 1 && b <= 4) {
-                        const v = insp[k] || {};
-                        stationBuckets[s.name][b].has = !!v.has;
-                        stationBuckets[s.name][b].onTime = stationBuckets[s.name][b].onTime || !!v.onTime;
-                    }
-                });
-            });
-        } else {
-            const history = appData.operationHistory || [];
-            history.forEach(log => {
-                try {
-                    if (!log || !allowedStations.has(log.station)) return;
-                    if (!log.date) return;
-                    if (!log.details || !log.details.includes('تحديث سجل الفحص')) return;
-                    const d = parseDateSimple(log.date);
-                    if (!d) return;
-                    if (d.getFullYear() !== targetYear || d.getMonth() !== targetMonthIndex) return;
-                    if (applyCutoff && d.getTime() < getSupervisorEvaluationCutoffMs()) return;
-                    const ts = d.getTime();
-                    if (appData.evalAssignmentPeriods && appData.evalAssignmentPeriods.length) {
-                        if (!isWithinActiveAssignmentForStation(ts, log.station)) return;
-                    }
-                    if (isWithinAnyVacation(ts)) return;
-                    const bucket = Math.min(4, Math.ceil(d.getDate() / 7));
-                    let logHour = 0;
-                    if (log.time) {
-                        const tp = toEnglishDigits(String(log.time)).split(':');
-                        if (tp.length >= 1) logHour = parseInt(tp[0], 10) || 0;
-                    }
-                    stationBuckets[log.station][bucket].has = true;
-                    stationBuckets[log.station][bucket].onTime = stationBuckets[log.station][bucket].onTime || isInspectionOnTimeDayOfWeek(d.getDay(), logHour);
-                } catch (e) {}
-            });
-        }
 
-        return stations.map(s => {
-            const buckets = stationBuckets[s.name] || {};
-            let onTimeCount = 0;
-            let lateCount = 0;
-            for (let b = 1; b <= 4; b++) {
-                const st = buckets[b] || {has:false,onTime:false};
-                if (st.has) {
-                    if (st.onTime) onTimeCount++;
-                    else lateCount++;
-                }
-            }
-            const rawScore = (onTimeCount * 25) + (lateCount * 12.5);
-            const score = Math.round(rawScore * 10) / 10;
-            let details = `على الموعد: ${onTimeCount}/4`;
-            if (lateCount > 0) details += ` | متأخر: ${lateCount}/4`;
-            const ins = s.inspectionData;
-            if (ins && ins.lastUpdate) {
-                const updateDate = parseDateSimple(ins.lastUpdate);
-                if (updateDate && updateDate.getMonth() === targetMonthIndex && updateDate.getFullYear() === targetYear) {
-                    if (isInspectionApprovedForWeek(ins, updateDate)) details += ' | ✅ معتمد';
-                    else details += ' | ⚠️ انتظار';
-                }
-            }
-            return { name: s.name, zone: s.zone, score, details };
-        }).sort((a, b) => b.score - a.score);
-    }
 
-    function calculateAndRenderShiftPerformance(shiftType) {
-        const listId = shiftType === 'day' ? 'day-shift-list' : 'night-shift-list';
-        const container = document.getElementById(listId);
-        if(!container) return;
-        container.innerHTML = '<div style="text-align:center; padding:20px;">جاري الحساب...</div>';
 
-        try {
-            const now = new Date();
-            const currentMonth = now.getMonth(); 
-            const currentYear = now.getFullYear();
-            const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate(); 
-
-            const stations = getPerformanceStations();
-            if (stations.length === 0) {
-                container.innerHTML = '<div style="text-align:center; padding:20px; color:#666;">لا توجد محطات مطابقة للفلتر</div>';
-                return;
-            }
-            
-            let eligibleDayLimit = daysInMonth;
-            if (shiftType === 'day') {
-                eligibleDayLimit = now.getHours() >= 6 ? now.getDate() : (now.getDate() - 1);
-            } else {
-                eligibleDayLimit = now.getHours() >= 18 ? now.getDate() : (now.getDate() - 1);
-            }
-            eligibleDayLimit = Math.max(0, Math.min(daysInMonth, eligibleDayLimit));
-
-            const rankedStations = calculateShiftPerformanceData(shiftType, currentYear, currentMonth, stations, daysInMonth, eligibleDayLimit);
-
-            let html = '';
-            rankedStations.forEach((s, index) => {
-                const rankClass = index < 3 ? `top-${index + 1}` : '';
-                html += `
-                    <li class="rank-item ${rankClass}">
-                        <div class="rank-number">${index + 1}</div>
-                        <div class="rank-info">
-                            <div class="rank-name">${s.name}</div>
-                            <div class="rank-details">${s.zone} | التزام: ${s.successfulUpdates}/${s.totalShifts}</div>
-                        </div>
-                        <div class="rank-score">${s.score}%</div>
-                    </li>
-                `;
-            });
-            if(html === '') html = '<div style="text-align:center; padding:20px; color:#666;">لا توجد بيانات لهذا الشهر</div>';
-            container.innerHTML = html;
-        } catch(e) {
-            console.error("Error calculating shift performance:", e);
-            container.innerHTML = '<div style="text-align:center; padding:20px; color:red;">حدث خطأ في الحساب</div>';
-        }
-    }
-
-    function calculateAndRenderInspectionPerformance() {
-        const container = document.getElementById('inspection-rank-list');
-        if(!container) return;
-        container.innerHTML = '<div style="text-align:center; padding:20px;">جاري الحساب...</div>';
-
-        try {
-            const now = new Date();
-            const currentMonth = now.getMonth();
-            const currentYear = now.getFullYear();
-            
-            const stations = getPerformanceStations();
-            if (stations.length === 0) {
-                container.innerHTML = '<div style="text-align:center; padding:20px; color:#666;">لا توجد محطات مطابقة للفلتر</div>';
-                return;
-            }
-            const rankedStations = calculateInspectionPerformanceData(currentYear, currentMonth, stations);
-
-            let html = '';
-            rankedStations.forEach((s, index) => {
-                const rankClass = index < 3 ? `top-${index + 1}` : '';
-                html += `
-                    <li class="rank-item ${rankClass}">
-                        <div class="rank-number">${index + 1}</div>
-                        <div class="rank-info">
-                            <div class="rank-name">${s.name}</div>
-                            <div class="rank-details">${s.zone} | ${s.details}</div>
-                        </div>
-                        <div class="rank-score">${s.score}%</div>
-                    </li>
-                `;
-            });
-            if(html === '') html = '<div style="text-align:center; padding:20px; color:#666;">لا توجد بيانات</div>';
-            container.innerHTML = html;
-        } catch(e) {
-            console.error("Error calculating inspection performance:", e);
-            container.innerHTML = '<div style="text-align:center; padding:20px; color:red;">حدث خطأ في الحساب</div>';
-        }
-    }
-
-    function renderTopResults() {
-        const monthInput = document.getElementById('perf-top-month');
-        let selectedYear, selectedMonthIndex, monthKey;
-        if (monthInput && monthInput.value && monthInput.value.includes('-')) {
-            const parts = monthInput.value.split('-');
-            selectedYear = parseInt(parts[0]);
-            selectedMonthIndex = parseInt(parts[1]) - 1;
-        } else {
-            const now = new Date();
-            selectedYear = now.getFullYear();
-            selectedMonthIndex = now.getMonth();
-        }
-        monthKey = `${selectedYear}-${String(selectedMonthIndex + 1).padStart(2, '0')}`;
-        const proceed = () => {
-            const dayTop = calculateAndRenderShiftPerformanceToTarget('day', 'top20-day-list', 20, selectedYear, selectedMonthIndex);
-            const nightTop = calculateAndRenderShiftPerformanceToTarget('night', 'top20-night-list', 20, selectedYear, selectedMonthIndex);
-            const inspTop = calculateAndRenderInspectionPerformanceToTarget('top20-inspection-list', 20, selectedYear, selectedMonthIndex);
-            saveTop20Results(monthKey, dayTop, nightTop, inspTop);
-        };
-        if (!appData.evalAggLoadedMonths || !appData.evalAggLoadedMonths[monthKey]) {
-            loadEvaluationAggregates(monthKey).then(proceed);
-        } else {
-            proceed();
-        }
-    }
     
-    function saveTop20Results(monthKey, dayTop, nightTop, inspTop) {
-        const statusEl = document.getElementById('top-results-save-status');
-        if (!dayTop || !nightTop || !inspTop) {
-            if (statusEl) statusEl.textContent = '';
-            return;
-        }
-        
-        const zoneSel = document.getElementById('perf-filter-zone');
-        const stationSel = document.getElementById('perf-filter-station');
-        const zone = (zoneSel ? zoneSel.value : (appData.performanceFilterZone || 'all')) || 'all';
-        const station = (stationSel ? stationSel.value : (appData.performanceFilterStation || 'all')) || 'all';
-        
-        const signature = `${monthKey}|${zone}|${station}`;
-        if (appData.lastTop20SavedSignature === signature) {
-            if (statusEl) statusEl.textContent = 'تم حفظ النتائج';
-            return;
-        }
-        
-        if (typeof db === 'undefined' || !navigator.onLine) {
-            if (statusEl) statusEl.textContent = 'غير متصل - لم يتم الحفظ';
-            return;
-        }
-        
-        const safeKey = (v) => String(v || 'all').replace(/[.#$\[\]]/g, '_');
-        const nowStd = typeof getStandardDateTime === 'function' ? getStandardDateTime() : null;
-        
-        const payload = {
-            month: monthKey,
-            zoneFilter: zone,
-            stationFilter: station,
-            savedAt: nowStd ? nowStd.full : new Date().toISOString(),
-            day: dayTop,
-            night: nightTop,
-            inspection: inspTop
-        };
-        
-        if (statusEl) statusEl.textContent = 'جاري حفظ النتائج...';
-        db.ref('performance_top20').child(safeKey(monthKey)).child(safeKey(zone)).child(safeKey(station)).set(payload).then(() => {
-            appData.lastTop20SavedSignature = signature;
-            if (statusEl) statusEl.textContent = 'تم حفظ النتائج';
-        }).catch((e) => {
-            if (statusEl) statusEl.textContent = 'فشل حفظ النتائج';
-            console.warn('saveTop20Results failed:', e && e.message ? e.message : e);
-        });
-    }
 
-    function calculateAndRenderShiftPerformanceToTarget(shiftType, targetId, limit, selectedYear, selectedMonthIndex) {
-        const container = document.getElementById(targetId);
-        if(!container) return;
-        container.innerHTML = '<div style="text-align:center; padding:10px;">جاري الحساب...</div>';
-        
-        try {
-            const stations = getPerformanceStations();
-            if (stations.length === 0) {
-                container.innerHTML = '<div style="text-align:center; padding:20px; color:#666;">لا توجد محطات مطابقة للفلتر</div>';
-                return;
-            }
-            
-            const targetYear = typeof selectedYear === 'number' ? selectedYear : new Date().getFullYear();
-            const targetMonth = typeof selectedMonthIndex === 'number' ? selectedMonthIndex : new Date().getMonth();
-            const daysInMonth = new Date(targetYear, targetMonth + 1, 0).getDate();
-            
-            const now = new Date();
-            let eligibleDayLimit = daysInMonth;
-            const isFuture = (targetYear > now.getFullYear()) || (targetYear === now.getFullYear() && targetMonth > now.getMonth());
-            const isCurrent = (targetYear === now.getFullYear() && targetMonth === now.getMonth());
-            if (isFuture) {
-                eligibleDayLimit = 0;
-            } else if (isCurrent) {
-                if (shiftType === 'day') {
-                    eligibleDayLimit = now.getHours() >= 6 ? now.getDate() : (now.getDate() - 1);
-                } else {
-                    eligibleDayLimit = now.getHours() >= 18 ? now.getDate() : (now.getDate() - 1);
-                }
-                eligibleDayLimit = Math.max(0, Math.min(daysInMonth, eligibleDayLimit));
-            }
-
-            const rankedStations = calculateShiftPerformanceData(shiftType, targetYear, targetMonth, stations, daysInMonth, eligibleDayLimit).slice(0, limit);
-
-            let html = '';
-            rankedStations.forEach((s, index) => {
-                const rankClass = index < 3 ? `top-${index + 1}` : '';
-                html += `
-                    <li class="rank-item ${rankClass}">
-                        <div class="rank-number">${index + 1}</div>
-                        <div class="rank-info">
-                            <div class="rank-name">${s.name}</div>
-                            <div class="rank-details">${s.zone}</div>
-                        </div>
-                        <div class="rank-score">${s.score}%</div>
-                    </li>
-                `;
-            });
-            if(html === '') html = '<div style="text-align:center; padding:20px; color:#666;">لا توجد بيانات</div>';
-            container.innerHTML = html;
-            return rankedStations;
-        } catch(e) {
-            console.error("Error calculating top shift performance:", e);
-            container.innerHTML = '<div style="text-align:center; padding:10px; color:red;">خطأ في الحساب</div>';
-            return null;
-        }
-    }
     
-    function calculateAndRenderInspectionPerformanceToTarget(targetId, limit, selectedYear, selectedMonthIndex) {
-        const container = document.getElementById(targetId);
-        if(!container) return;
-        container.innerHTML = '<div style="text-align:center; padding:10px;">جاري الحساب...</div>';
-        
-        try {
-            const currentYear = typeof selectedYear === 'number' ? selectedYear : new Date().getFullYear();
-            const currentMonth = typeof selectedMonthIndex === 'number' ? selectedMonthIndex : new Date().getMonth();
-            
-            const stations = getPerformanceStations();
-            if (stations.length === 0) {
-                container.innerHTML = '<div style="text-align:center; padding:20px; color:#666;">لا توجد محطات مطابقة للفلتر</div>';
-                return;
-            }
-            const rankedStations = calculateInspectionPerformanceData(currentYear, currentMonth, stations);
-            const topRanked = rankedStations.slice(0, limit);
 
-            let html = '';
-            topRanked.forEach((s, index) => {
-                const rankClass = index < 3 ? `top-${index + 1}` : '';
-                html += `
-                    <li class="rank-item ${rankClass}">
-                        <div class="rank-number">${index + 1}</div>
-                        <div class="rank-info">
-                            <div class="rank-name">${s.name}</div>
-                            <div class="rank-details">${s.details}</div>
-                        </div>
-                        <div class="rank-score">${s.score}%</div>
-                    </li>
-                `;
-            });
-            if(html === '') html = '<div style="text-align:center; padding:20px; color:#666;">لا توجد بيانات</div>';
-            container.innerHTML = html;
-            return topRanked;
-        } catch(e) {
-            console.error("Error calculating top inspection performance:", e);
-            container.innerHTML = '<div style="text-align:center; padding:10px; color:red;">خطأ في الحساب</div>';
-            return null;
-        }
-    }
 
-    function getEligibleDayLimitForMonth(shiftType, targetYear, targetMonthIndex) {
-        const daysInMonth = new Date(targetYear, targetMonthIndex + 1, 0).getDate();
-        const now = new Date();
-        const isFuture = (targetYear > now.getFullYear()) || (targetYear === now.getFullYear() && targetMonthIndex > now.getMonth());
-        const isCurrent = (targetYear === now.getFullYear() && targetMonthIndex === now.getMonth());
-        if (isFuture) return 0;
-        if (!isCurrent) return daysInMonth;
-        let limit = daysInMonth;
-        if (shiftType === 'day') limit = now.getHours() >= 6 ? now.getDate() : (now.getDate() - 1);
-        else limit = now.getHours() >= 18 ? now.getDate() : (now.getDate() - 1);
-        return Math.max(0, Math.min(daysInMonth, limit));
-    }
 
-    function computeStationEfficiencyScore(station) {
-        const ins = station ? station.inspectionData : null;
-        if (!ins) return null;
-        let earned = 0;
-        let total = 0;
-        const scoreFor = (v) => {
-            if (v === 'efficient') return 1;
-            if (v === 'fault') return 0.5;
-            if (v === 'broken') return 0;
-            return null;
-        };
-        Object.keys(ins).forEach(k => {
-            if (k === 'approval' || k === 'lastUpdate' || k === 'modifiedBy' || k === 'weeklyInspectionAt' || k === 'photos' || k === 'photosFolderId' || k === 'photosFolderPath' || k === 'statusChangeLog' || k === 'headerStatus') return;
-            const bucket = ins[k];
-            if (!bucket || typeof bucket !== 'object') return;
-            Object.keys(bucket).forEach(idx => {
-                const item = bucket[idx];
-                const v = item && item.status ? item.status : null;
-                const sc = scoreFor(v);
-                if (sc === null) return;
-                total += 1;
-                earned += sc;
-            });
-        });
-        if (total === 0) return null;
-        return Math.round((earned / total) * 1000) / 10;
-    }
-
-    function loadSupervisorStations(username) {
-        if (!username) return Promise.resolve([]);
-        if (!appData.supervisorStationsCache) appData.supervisorStationsCache = {};
-        if (typeof db === 'undefined' || !navigator.onLine) {
-            return Promise.resolve(appData.supervisorStationsCache[username] || []);
-        }
-        return db.ref('supervisorStations/' + username).once('value').then(snap => {
-            const v = snap.val() || {};
-            const list = Array.isArray(v) ? v : Object.keys(v).filter(k => v[k]);
-            appData.supervisorStationsCache[username] = list;
-            return list;
-        }).catch(() => {
-            return appData.supervisorStationsCache[username] || [];
-        });
-    }
 
     function saveSupervisorStations(username, stationNames) {
         if (!username) return Promise.reject(new Error('MissingUsername'));
@@ -23765,40 +22878,6 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         return Array.from(supSet).sort((a, b) => a.localeCompare(b, 'ar'));
     }
 
-    function calculateApprovalPerformanceData(targetYear, targetMonthIndex, stations, applyCutoff) {
-        const result = [];
-        stations.forEach(s => {
-            const ins = s.inspectionData;
-            let score = 0;
-            let details = 'غير معتمد';
-            if (ins && ins.lastUpdate) {
-                const lastDt = (typeof parseCustomDate === 'function' ? parseCustomDate(ins.lastUpdate) : null) || parseDateSimple(ins.lastUpdate);
-                if (lastDt && lastDt.getFullYear() === targetYear && lastDt.getMonth() === targetMonthIndex) {
-                    if (ins.approval && ins.approval.date && isInspectionApprovedForWeek(ins, lastDt)) {
-                        const apprDt = (typeof parseCustomDate === 'function' ? parseCustomDate(ins.approval.approvedAt || ins.approval.date) : null) || parseCustomDate(ins.approval.date + '');
-                        const baseDt = getWeeklyInspectionBaselineDate(ins, lastDt) || lastDt;
-                        if (apprDt) {
-                            if (applyCutoff && (baseDt.getTime() < getSupervisorEvaluationCutoffMs() || apprDt.getTime() < getSupervisorEvaluationCutoffMs())) {
-                                result.push({ name: s.name, zone: s.zone, score: 0, details: 'قبل بداية التقييم' });
-                                return;
-                            }
-                            let diffHrs = (apprDt.getTime() - baseDt.getTime()) / 3600000;
-                            if (!isFinite(diffHrs) || diffHrs < 0) diffHrs = 0;
-                            if (diffHrs <= 12) score = 100;
-                            else if (diffHrs <= 24) score = 90;
-                            else if (diffHrs <= 48) score = 75;
-                            else if (diffHrs <= 72) score = 60;
-                            else score = 40;
-                            details = `خلال ${Math.round(diffHrs)} ساعة`;
-                        }
-                    }
-                }
-            }
-            result.push({ name: s.name, zone: s.zone, score, details });
-        });
-        result.sort((a, b) => b.score - a.score);
-        return result;
-    }
 
     function getMonthKey(year, monthIndex) {
         return `${year}-${String(monthIndex + 1).padStart(2, '0')}`;
@@ -23958,46 +23037,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         } catch (_) {}
     }
 
-    function loadSupervisorAssignmentsHistory(username) {
-        if (!username) return Promise.resolve([]);
-        if (!appData.supervisorStationsHistoryCache) appData.supervisorStationsHistoryCache = {};
-        if (typeof db === 'undefined' || !navigator.onLine) {
-            return Promise.resolve(appData.supervisorStationsHistoryCache[username] || []);
-        }
-        return db.ref('supervisorStationsHistory/' + username).once('value').then(snap => {
-            const items = [];
-            snap.forEach(child => {
-                const v = child.val() || {};
-                const startTs = Number(v.startTs || 0);
-                const endTs = (v.endTs === null || typeof v.endTs === 'undefined') ? null : Number(v.endTs);
-                const stations = Array.isArray(v.stations) ? v.stations : [];
-                items.push({ startTs, endTs, stations });
-            });
-            items.sort((a, b) => (a.startTs || 0) - (b.startTs || 0));
-            appData.supervisorStationsHistoryCache[username] = items;
-            return items;
-        }).catch(() => appData.supervisorStationsHistoryCache[username] || []);
-    }
 
-    function loadSupervisorVacations(username) {
-        if (!username) return Promise.resolve([]);
-        if (!appData.supervisorVacationsCache) appData.supervisorVacationsCache = {};
-        if (typeof db === 'undefined' || !navigator.onLine) {
-            return Promise.resolve(appData.supervisorVacationsCache[username] || []);
-        }
-        return db.ref('supervisorVacations/' + username).once('value').then(snap => {
-            const items = [];
-            snap.forEach(child => {
-                const v = child.val() || {};
-                const startTs = Number(v.startTs || 0);
-                const endTs = Number(v.endTs || 0);
-                items.push({ startTs, endTs });
-            });
-            items.sort((a, b) => (a.startTs || 0) - (b.startTs || 0));
-            appData.supervisorVacationsCache[username] = items;
-            return items;
-        }).catch(() => appData.supervisorVacationsCache[username] || []);
-    }
 
     function isWithinAnyVacation(ts) {
         const vacations = appData.evalVacationPeriods || [];
@@ -24008,80 +23048,9 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         return false;
     }
 
-    function isWithinActiveAssignmentForStation(ts, stationName) {
-        const periods = appData.evalAssignmentPeriods || [];
-        for (let i = 0; i < periods.length; i++) {
-            const p = periods[i];
-            const st = p.stations || [];
-            if (!st.includes(stationName)) continue;
-            const startTs = isFinite(p.startTs) ? p.startTs : 0;
-            const endTs = (p.endTs === null || typeof p.endTs === 'undefined') ? Number.POSITIVE_INFINITY : Number(p.endTs);
-            if (ts >= startTs && ts <= endTs) return true;
-        }
-        return false;
-    }
 
-    function loadSupervisorAdminEvaluation(username, monthKey) {
-        if (!username || !monthKey) return Promise.resolve(null);
-        if (!appData.supervisorAdminEvalCache) appData.supervisorAdminEvalCache = {};
-        const cacheKey = `${username}__${monthKey}`;
-        if (typeof db === 'undefined' || !navigator.onLine) {
-            return Promise.resolve((cacheKey in appData.supervisorAdminEvalCache) ? appData.supervisorAdminEvalCache[cacheKey] : null);
-        }
-        return db.ref(`supervisorAdminEvaluation/${username}/${monthKey}`).once('value').then(snap => {
-            const v = snap.val();
-            const n = (v === null || typeof v === 'undefined') ? null : Number(v);
-            const val = (n !== null && isFinite(n)) ? Math.max(0, Math.min(100, n)) : null;
-            appData.supervisorAdminEvalCache[cacheKey] = val;
-            return val;
-        }).catch(() => {
-            return (cacheKey in appData.supervisorAdminEvalCache) ? appData.supervisorAdminEvalCache[cacheKey] : null;
-        });
-    }
 
-    function saveSupervisorAdminEvaluation(username, monthKey, value0to100) {
-        if (!username || !monthKey) return Promise.reject(new Error('MissingParams'));
-        const n = Number(value0to100);
-        const val = isFinite(n) ? Math.max(0, Math.min(100, n)) : 0;
-        if (!appData.supervisorAdminEvalCache) appData.supervisorAdminEvalCache = {};
-        const cacheKey = `${username}__${monthKey}`;
-        appData.supervisorAdminEvalCache[cacheKey] = val;
-        if (typeof db === 'undefined' || !navigator.onLine) return Promise.reject(new Error('Offline'));
-        return db.ref(`supervisorAdminEvaluation/${username}/${monthKey}`).set(val);
-    }
 
-    function calculateApprovalByFridayPoints(targetYear, targetMonthIndex, stations, applyCutoff) {
-        const total = stations.length;
-        if (!total) return { points: 0, approved: 0, total: 0, onTimeMap: {} };
-        let approved = 0;
-        const onTimeMap = {};
-        stations.forEach(s => {
-            const ins = s.inspectionData || {};
-            const lastStr = ins.lastUpdate;
-            const apprStr = ins.approval && ins.approval.date ? ins.approval.date : '';
-            onTimeMap[s.name] = false;
-            if (!lastStr || !apprStr) return;
-            const lastDt = (typeof parseCustomDate === 'function' ? parseCustomDate(lastStr) : null) || parseDateSimple(lastStr);
-            const apprDt = (typeof parseCustomDate === 'function' ? parseCustomDate(apprStr) : null) || parseDateSimple(apprStr);
-            if (!lastDt || !apprDt) return;
-            if (lastDt.getFullYear() !== targetYear || lastDt.getMonth() !== targetMonthIndex) return;
-            if (applyCutoff && (lastDt.getTime() < getSupervisorEvaluationCutoffMs() || apprDt.getTime() < getSupervisorEvaluationCutoffMs())) return;
-            const lastMs = lastDt.getTime();
-            const apprMs = apprDt.getTime();
-            if (appData.evalAssignmentPeriods && appData.evalAssignmentPeriods.length) {
-                if (!isWithinActiveAssignmentForStation(lastMs, s.name) || !isWithinActiveAssignmentForStation(apprMs, s.name)) return;
-            }
-            if (isWithinAnyVacation(lastMs) || isWithinAnyVacation(apprMs)) return;
-            const { weekStart, weekEnd } = getInspectionWeekBounds(lastDt);
-            const apprDateOnly = new Date(apprDt.getFullYear(), apprDt.getMonth(), apprDt.getDate());
-            if (apprDateOnly.getTime() >= weekStart.getTime() && apprDateOnly.getTime() <= weekEnd.getTime()) {
-                approved++;
-                onTimeMap[s.name] = true;
-            }
-        });
-        const points = Math.round(((approved * 20) / total) * 10) / 10;
-        return { points, approved, total, onTimeMap };
-    }
 
     // ==================== نظام إدارة مناطق الإشراف وتقييم الأسابيع والمحطات ====================
     function getSupervisorDisplayName(username) {
@@ -24322,15 +23291,7 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         return `منطقة إشراف ${n}`;
     }
 
-    function getZonesOwnedByUser(user) {
-        if (!user) return [];
-        return getSupervisionZonesList().filter(z => z && z.id !== 'zone_all_stations' && typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, user));
-    }
 
-    function getZonesAccessibleBySupervisor(user) {
-        if (!user) return [];
-        return getSupervisionZonesList().filter(z => z && z.id !== 'zone_all_stations' && (isZoneUnassigned(z) || (typeof isZoneOwnedByUser === 'function' && isZoneOwnedByUser(z, user))));
-    }
 
     function syncSupervisorStationsFromAllZones(supervisorUsername) {
         const supKey = String(supervisorUsername || '').trim();
@@ -24899,17 +23860,6 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
         }
     }
 
-    function countSupEvalDataEvidence(ed) {
-        if (!ed || ed.empty || !Array.isArray(ed.monthlyStations)) return 0;
-        let pts = 0;
-        ed.monthlyStations.forEach(s => {
-            pts += (Number(s.shiftDoneTotal) || 0) * 2;
-            pts += (Number(s.inspWeeksCount) || 0) * 5;
-            pts += (Number(s.apprWeeksCount) || 0) * 5;
-            pts += (Number(s.totalScore) || 0);
-        });
-        return Math.round(pts * 10) / 10;
-    }
 
     async function fetchSupEvalBackupFromDriveFile(fileId) {
         if (!fileId || typeof driveCall !== 'function' || !navigator.onLine) return null;
@@ -25530,66 +24480,6 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
             weeks: combinedWeeks,
             monthlyStations
         };
-    }
-
-    function renderSupervisorOverallBanner(evalData, monthLbl) {
-        const bannerEl = document.getElementById('supervisor-zone-info-banner');
-        if (!bannerEl) return;
-        const supDisp = (evalData && evalData.supervisorName) || 'المشرف';
-        const bds = (evalData && Array.isArray(evalData.zoneBreakdowns)) ? evalData.zoneBreakdowns : [];
-        const assignedCount = bds.filter(b => !b.isUnassigned).length;
-        const unassignedCount = bds.filter(b => b.isUnassigned).length;
-        const totalSt = (evalData && evalData.totalStations) || 0;
-
-        const rowsHtml = bds.length ? `
-            <div style="margin-top:10px; overflow-x:auto;">
-                <table style="width:100%; border-collapse:collapse; font-size:0.84rem; background:rgba(255,255,255,0.85); border-radius:8px; overflow:hidden;">
-                    <thead>
-                        <tr style="background:#e2e8f0; color:#1e293b;">
-                            <th style="padding:6px 8px; text-align:right;">منطقة الإشراف</th>
-                            <th style="padding:6px 8px; text-align:center;">الحالة</th>
-                            <th style="padding:6px 8px; text-align:center;">المحطات (الوزن)</th>
-                            <th style="padding:6px 8px; text-align:center;">الأسابيع المحتسبة</th>
-                            <th style="padding:6px 8px; text-align:center;">التقييم</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        ${bds.map(b => `
-                            <tr style="border-top:1px solid #e2e8f0;">
-                                <td style="padding:6px 8px; font-weight:800;">🛡️ ${b.zoneName}</td>
-                                <td style="padding:6px 8px; text-align:center;">
-                                    ${b.isUnassigned
-                                        ? '<span style="background:#fef3c7; color:#92400e; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">غير مسندة (مشتركة)</span>'
-                                        : (b.isPartialUnassigned
-                                            ? '<span style="background:#e0f2fe; color:#0369a1; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">مسندة جزئياً</span>'
-                                            : '<span style="background:#dcfce7; color:#15803d; padding:2px 8px; border-radius:999px; font-size:0.75rem; font-weight:700;">مسندة للمشرف</span>')}
-                                </td>
-                                <td style="padding:6px 8px; text-align:center; font-weight:700;">${b.stationCount} محطة</td>
-                                <td style="padding:6px 8px; text-align:center;">${b.matchedWeeksCount} / ${b.totalWeeksCount}</td>
-                                <td style="padding:6px 8px; text-align:center; font-weight:900; color:${getScoreColorHex(b.score)};" dir="ltr">${b.score}%</td>
-                            </tr>
-                        `).join('')}
-                    </tbody>
-                </table>
-            </div>
-        ` : `<div style="margin-top:8px; color:#b45309; font-weight:700; font-size:0.88rem;">⚠️ لا توجد مناطق إشراف مسندة أو مشتركة لهذا المشرف في شهر ${monthLbl}.</div>`;
-
-        bannerEl.innerHTML = `
-            <div class="sup-zone-banner-top">
-                <div class="sup-zone-title-wrap">
-                    <div class="sup-zone-main-title">
-                        <span>🧑‍💼 التقييم الإجمالي للمشرف: ${supDisp}</span>
-                    </div>
-                    <div class="sup-zone-meta-pills">
-                        <span class="sup-meta-pill">🗂️ المناطق المسندة: ${assignedCount}</span>
-                        ${unassignedCount > 0 ? `<span class="sup-meta-pill" style="background:#fef3c7; color:#92400e; border:1px solid #fde68a;">⚠️ مناطق غير مسندة (مشتركة): ${unassignedCount}</span>` : ''}
-                        <span class="sup-meta-pill stations-cnt">🏭 إجمالي المحطات: ${totalSt} محطة (التقييم مرجّح بعدد المحطات)</span>
-                        <span class="sup-meta-pill">📅 ${monthLbl}</span>
-                    </div>
-                </div>
-            </div>
-            ${rowsHtml}
-        `;
     }
 
     function getRatingBadgeInfo(score) {
@@ -27721,117 +26611,6 @@ if(btnPerfBack) btnPerfBack.addEventListener('click', () => goToStationsRoot());
     }
 
     // رفع وحفظ ملف PDF + نسخة احتياطية (Backup JSON) لنتائج المنطقة في OneDrive داخل المسار: نتائج / السنة / الشهر
-    async function uploadSupZoneResultPdfToDrive(zone, monthKey, evalData, blob, isAuto, filterStationName) {
-        const driveOk = await ensureSupDriveReady();
-        if (!driveOk) {
-            throw new Error('لم يتم إعداد رابط OneDrive في الإعدادات');
-        }
-        const parts = getSupMonthParts(monthKey);
-        const yearFolder = String(parts.year);
-        const monthFolder = getSupDriveMonthFolderName(monthKey);
-        const monthLbl = getSupMonthLabelAr(monthKey);
-        const supName = getZoneSupervisorForMonth(zone, parts.year, parts.monthIndex);
-
-        // التقسيمة المطلوبة: ملف نتائج -> بداخله ملف السنة -> بداخله ملف الشهر -> بداخله مستندات PDF المناطق + نسخة احتياطية للتقييم
-        const folderRes = await driveCall({
-            action: 'ensurePath',
-            path: [SUP_RESULTS_ROOT_FOLDER, yearFolder, monthFolder]
-        });
-        const folderId = folderRes.folderId;
-        const folderUrl = folderRes.folderUrl || (folderId ? `https://drive.google.com/drive/folders/${folderId}` : '');
-
-        const fileName = filterStationName
-            ? `نتائج محطة - ${cleanSupDriveSeg(filterStationName, 'محطة')} - ${cleanSupDriveSeg(zone.name, 'منطقة')} - ${monthLbl}.pdf`
-            : `نتائج - ${cleanSupDriveSeg(zone.name, 'منطقة إشراف ' + supName)} - ${monthLbl}.pdf`;
-
-        // حذف النسخة السابقة من نفس الملف في Drive إن وجدت لمنع التكرار
-        let oldFileId = null;
-        let oldBackupFileId = null;
-        if (!filterStationName && typeof db !== 'undefined') {
-            try {
-                const oldSnap = await db.ref(`supervisor_monthly_results/${monthKey}/${zone.id}`).once('value');
-                const oldVal = oldSnap.val();
-                if (oldVal && oldVal.driveFileId) oldFileId = oldVal.driveFileId;
-                if (oldVal && oldVal.backupDriveFileId) oldBackupFileId = oldVal.backupDriveFileId;
-            } catch (_) {}
-        }
-
-        const uploaded = await uploadFileToDrive(blob, fileName, 'application/pdf', folderId);
-        const fileId = uploaded.id || '';
-        const fileUrl = uploaded.url || (fileId ? `https://drive.google.com/file/d/${fileId}/view` : '');
-
-        if (oldFileId && oldFileId !== fileId) {
-            driveCall({ action: 'deleteReportData', folderId: '', fileIds: [oldFileId], key: '' }).catch(() => {});
-        }
-
-        // رفع نسخة احتياطية كاملة (Backup JSON) لتقييم المنطقة في نفس مجلد الشهر على OneDrive لحمايتها عند مسح السجل العام
-        let backupFileId = oldBackupFileId || '';
-        let backupFileUrl = '';
-        let backupFileName = `نسخة_احتياطية_تقييم_${cleanSupDriveSeg(zone.name, 'منطقة إشراف ' + supName)}_${monthLbl}.json`;
-        const serializedEval = serializeSupEvalData(evalData);
-        if (!filterStationName && serializedEval) {
-            try {
-                const lsKey = `toshka_sup_eval_backup_${monthKey}_${zone.id}`;
-                try { localStorage.setItem(lsKey, JSON.stringify(serializedEval)); } catch (_) {}
-                const backupPayload = {
-                    backupVersion: '1.6',
-                    zoneId: zone.id,
-                    zoneName: zone.name || ('منطقة إشراف ' + supName),
-                    supervisor: zone.supervisor || '',
-                    supervisorName: supName,
-                    monthKey: monthKey,
-                    monthLabel: monthLbl,
-                    backedUpAt: getStandardDateTime().full,
-                    evalSnapshot: serializedEval
-                };
-                const jsonBlob = new Blob([JSON.stringify(backupPayload)], { type: 'application/json' });
-                const upBackup = await uploadFileToDrive(jsonBlob, backupFileName, 'application/json', folderId);
-                if (upBackup && upBackup.id) {
-                    backupFileId = upBackup.id;
-                    backupFileUrl = upBackup.url || `https://drive.google.com/file/d/${backupFileId}/view`;
-                    if (oldBackupFileId && oldBackupFileId !== backupFileId) {
-                        driveCall({ action: 'deleteReportData', folderId: '', fileIds: [oldBackupFileId], key: '' }).catch(() => {});
-                    }
-                }
-            } catch (bErr) {
-                console.warn('Backup JSON upload warning:', bErr);
-            }
-        }
-
-        if (!filterStationName && typeof db !== 'undefined') {
-            const archiveRec = {
-                zoneId: zone.id,
-                zoneName: zone.name || ('منطقة إشراف ' + supName),
-                supervisor: zone.supervisor || '',
-                supervisorName: supName,
-                monthKey: monthKey,
-                year: yearFolder,
-                monthFolder: monthFolder,
-                monthLabel: monthLbl,
-                stationsCount: evalData.totalStations || (zone.stations || []).length,
-                overallScore: evalData.overall ? evalData.overall.score : null,
-                overall: evalData.overall || null,
-                evalSnapshot: serializedEval || null,
-                driveFileId: fileId,
-                driveFileUrl: fileUrl,
-                backupDriveFileId: backupFileId || '',
-                backupDriveFileUrl: backupFileUrl || '',
-                backupFileName: backupFileName,
-                driveFolderId: folderId,
-                driveFolderUrl: folderUrl,
-                fileName: fileName,
-                autoGenerated: !!isAuto,
-                generatedAt: getStandardDateTime().full,
-                generatedBy: isAuto ? 'تلقائي (يوم 2)' : (appData.currentUser ? (appData.currentUser.name || appData.currentUser.username) : 'مستخدم')
-            };
-            await db.ref(`supervisor_monthly_results/${monthKey}/${zone.id}`).set(archiveRec);
-            if (!appData.supMonthlyResultsArchive) appData.supMonthlyResultsArchive = {};
-            if (!appData.supMonthlyResultsArchive[monthKey]) appData.supMonthlyResultsArchive[monthKey] = {};
-            appData.supMonthlyResultsArchive[monthKey][zone.id] = archiveRec;
-        }
-
-        return { fileId, fileUrl, backupFileId, backupFileUrl, folderId, folderUrl, fileName };
-    }
 
     function triggerLocalPdfDownload(blob, fileName) {
         const url = URL.createObjectURL(blob);
@@ -29295,16 +28074,6 @@ async function __odGraphLookupPath(path) {
         throw new Error('GraphError (' + res.status + '): ' + msg);
     }
     return data;
-}
-async function __odGraphListChildren(folderId) {
-    const items = [];
-    let nextUrl = '/items/' + encodeURIComponent(folderId) + '/children?$top=200';
-    while (nextUrl) {
-        const data = await __odGraphJson(nextUrl);
-        if (data && Array.isArray(data.value)) items.push.apply(items, data.value);
-        nextUrl = (data && data['@odata.nextLink']) || null;
-    }
-    return items;
 }
 async function __odGraphGetOrCreateSub(parentId, name, force) {
     const safeName = __odDirectSanitize(name);
@@ -32705,66 +31474,6 @@ function parseReportActionAtMs(item) {
     return null;
 }
 
-function calculateFaultReportsSupervisorScore(targetYear, targetMonthIndex, stationNames, supervisorUsername, applyCutoff) {
-    if (!stationNames || stationNames.length === 0 || !supervisorUsername) return Promise.resolve({ score: null, details: 'لا توجد محطات', total: 0, late: 0, onTime: 0 });
-    if (typeof db === 'undefined' || !navigator.onLine) return Promise.resolve({ score: null, details: 'غير متصل', total: 0, late: 0, onTime: 0 });
-    
-    const stationsSet = new Set(stationNames);
-    const { start, end } = getMonthTimestampRange(targetYear, targetMonthIndex);
-    const nowMs = Date.now();
-    const deadlineMs = 2 * 24 * 60 * 60 * 1000;
-    const cutoffStartMs = getSupervisorEvaluationCutoffMs();
-    const queryStart = applyCutoff ? Math.max(start, cutoffStartMs) : start;
-    if (applyCutoff && end < cutoffStartMs) {
-        return Promise.resolve({ score: 100, details: 'لا توجد بلاغات', total: 0, late: 0, onTime: 0 });
-    }
-    
-    return db.ref('fault_reports').orderByChild('timestamp').startAt(queryStart).endAt(end).once('value').then(snap => {
-        let total = 0;
-        let late = 0;
-        
-        snap.forEach(child => {
-            const item = child.val() || {};
-            if (!stationsSet.has(item.station)) return;
-            
-            const createdAt = parseReportCreatedAtMs(item);
-            if (!createdAt) return;
-            if (applyCutoff && createdAt < cutoffStartMs) return;
-            if (appData.evalAssignmentPeriods && appData.evalAssignmentPeriods.length) {
-                if (!isWithinActiveAssignmentForStation(createdAt, item.station)) return;
-            }
-            if (isWithinAnyVacation(createdAt)) return;
-            total++;
-            
-            const status = item.supervisorStatus || 'pending';
-            if (status === 'pending') {
-                const age = nowMs - createdAt;
-                if (age > deadlineMs) late++;
-                return;
-            }
-            
-            const actionAt = parseReportActionAtMs(item);
-            if (!actionAt) {
-                const age = nowMs - createdAt;
-                if (age > deadlineMs) late++;
-                return;
-            }
-            const diff = actionAt - createdAt;
-            if (diff > deadlineMs) late++;
-        });
-        
-        if (total === 0) {
-            return { score: 100, details: 'لا توجد بلاغات', total: 0, late: 0, onTime: 0 };
-        }
-        const onTime = Math.max(0, total - late);
-        const score = Math.round((onTime / total) * 1000) / 10;
-        const latePct = Math.round((late / total) * 1000) / 10;
-        const details = `الإجمالي: ${total} | المتأخر: ${late} (${latePct}%)`;
-        return { score, details, total, late, onTime };
-    }).catch(() => {
-        return { score: null, details: 'فشل التحميل', total: 0, late: 0, onTime: 0 };
-    });
-}
 window.deleteReport = function(key) {
     if(!confirm("هل أنت متأكد من حذف هذا البلاغ نهائياً من السجل؟")) return;
     const cachedStation = (appData.cachedFaultReports && appData.cachedFaultReports[key] && appData.cachedFaultReports[key].station) || '';
@@ -33506,10 +32215,6 @@ window.shareWorkOrderViaWhatsApp = shareWorkOrderViaWhatsApp;
 
 
 // ===== أمر الشغل كملف PDF (تفاصيل + صور + روابط الفيديو + رابط الويب اب) =====
-function __woAppUrl() {
-    try { return location.origin && location.origin !== 'null' ? location.origin + location.pathname : location.href.split('#')[0].split('?')[0]; }
-    catch (e) { return location.href; }
-}
 async function buildWorkOrderPdfPage(order) {
     const S = 2, W = 800, P = 28;
     const media = __woMediaList(order);
@@ -33774,30 +32479,6 @@ function __woDownloadBlob(blob, name) {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
-}
-function __woShowReadyModal(file, text) {
-    let m = document.getElementById('wo-pdf-ready-modal');
-    if (!m) {
-        m = document.createElement('div');
-        m.id = 'wo-pdf-ready-modal';
-        m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:100001;display:flex;align-items:center;justify-content:center;padding:14px;';
-        document.body.appendChild(m);
-    }
-    m.style.display = 'flex';
-    m.innerHTML = `<div dir="rtl" style="background:#fff;color:#333;width:100%;max-width:340px;border-radius:14px;padding:18px;text-align:center;">
-        <div style="font-weight:bold;margin-bottom:12px;">✅ تم إصدار أمر الشغل — ملف PDF جاهز</div>
-        <button type="button" id="wo-pdf-ready-btn" style="width:100%;border:none;border-radius:10px;padding:14px 6px;background:#25d366;color:#fff;font-weight:bold;font-size:1.05rem;cursor:pointer;">📤 مشاركة ملف PDF</button>
-        <button type="button" id="wo-pdf-ready-close" style="width:100%;margin-top:10px;background:#ecf0f1;color:#555;border:none;padding:10px;border-radius:6px;cursor:pointer;">إغلاق</button>
-    </div>`;
-    document.getElementById('wo-pdf-ready-close').onclick = () => { m.style.display = 'none'; };
-    document.getElementById('wo-pdf-ready-btn').onclick = () => {
-        // الضغطة مباشرة والملف جاهز → المشاركة مسموحة
-        if (navigator.canShare && navigator.canShare({ files: [file] })) {
-            navigator.share({ files: [file], text: text, title: 'أمر شغل' })
-                .then(() => { m.style.display = 'none'; })
-                .catch(e => { if (!e || e.name !== 'AbortError') { __woDownloadBlob(file, file.name); m.style.display = 'none'; } });
-        } else { __woDownloadBlob(file, file.name); m.style.display = 'none'; }
-    };
 }
 function __woSendModal() {
     let m = document.getElementById('wo-pdf-ready-modal');
@@ -36082,9 +34763,6 @@ function openFreezeModal(orderId) {
     };
 }
 
- function closeModal(modalId) {
-    document.getElementById(modalId).classList.remove('show');
-}
 // دالة لإظهار زر الحذف بناءً على صلاحية المستخدم
 function updateDeleteButtonVisibility() {
     const deleteBtn = document.getElementById('btn-delete-history');
@@ -36123,34 +34801,6 @@ window.openStationLogs = function() {
 };
 
 // دالة تنسيق تفاصيل سبب تعليق أمر الشغل
-function formatStationLogFreezeDetails(order) {
-    const rawReason = String(order.freezeReason || '').trim();
-    let displayReason = rawReason || 'معلق';
-    let extractedNotes = '';
-
-    if (rawReason.startsWith('قطع غيار')) {
-        displayReason = 'قطع غيار';
-        extractedNotes = rawReason.replace(/^قطع غيار[\s\-–—:]*/, '').trim();
-    } else if (rawReason.startsWith('جاري الاصلاح') || rawReason.startsWith('جاري الإصلاح')) {
-        displayReason = 'جاري الاصلاح';
-        extractedNotes = rawReason.replace(/^جاري ال[إا]صلاح[\s\-–—:]*/, '').trim();
-    } else if (rawReason.includes('تحويل')) {
-        const targetDepts = ['كهرباء', 'ميكانيكا', 'I&C', 'تكييف', 'تجهيزات', 'تبريد'];
-        let matchedDept = targetDepts.find(d => rawReason.includes(d));
-        if (!matchedDept && Array.isArray(order.departments) && order.departments[0]) {
-            matchedDept = order.departments[0];
-        }
-        if (matchedDept === 'تبريد') matchedDept = 'تكييف';
-        displayReason = matchedDept ? `تحويل قسم اخر (${matchedDept})` : 'تحويل قسم اخر';
-        extractedNotes = rawReason.replace(/^تحويل\s*(قسم\s*اخر)?\s*(\([^\)]+\))?[\s\-–—:]*/, '').trim();
-    } else if (rawReason.startsWith('أخرى') || rawReason.startsWith('اخرى')) {
-        displayReason = 'أخرى';
-        extractedNotes = rawReason.replace(/^أ?خرى[\s\-–—:]*/, '').trim();
-    }
-
-    const notes = String(order.freezeNotes || '').trim() || extractedNotes;
-    return { reason: displayReason, notes: notes };
-}
 
 // دالة تعبئة بيانات السجل الموحد للمحطة (عرض فوري بدون فلاش المحطة السابقة وبأقل استهلاك للبيانات)
 window.renderStationSpecificLogs = function(stationId, forceReload = false) {
@@ -37224,9 +35874,6 @@ async function confirmDeleteHistory() {
 }
 
 // دالة إغلاق النافذة
-function closeModal(modalId) {
-    document.getElementById(modalId).classList.remove('show');
-}
 
 // إضافة مستمع الأحداث لزر الحذف
 document.addEventListener('DOMContentLoaded', function() {
@@ -38036,220 +36683,14 @@ function addZone() {
     }).catch(() => alert('❌ فشل الاتصال بالسيرفر'));
 }
 
-function deleteZone(zoneName) {
-    alert('⚠️ تم إلغاء ميزة حذف المناطق من شاشة الإعدادات');
-}
 
-function addStationFromSettings() {
-    const nameInput = document.getElementById('settings-new-station-name');
-    const zoneSelect = document.getElementById('settings-new-station-zone');
-    const pumpsInput = document.getElementById('settings-new-station-pumps');
-    const transformersInput = document.getElementById('settings-new-station-transformers');
-    const sName = nameInput ? toEnglishDigits(nameInput.value || '').trim() : '';
-    const zone = zoneSelect ? zoneSelect.value : '';
-    const pumpCount = Math.max(1, Math.min(20, parseInt(pumpsInput ? pumpsInput.value : '4') || 4));
-    const transformerCount = Math.max(1, Math.min(20, parseInt(transformersInput ? transformersInput.value : '2') || 2));
-    if (!sName || !zone) return;
-    if (appData.stations && appData.stations[sName]) {
-        alert('⚠️ هذه المحطة موجودة بالفعل');
-        return;
-    }
-    const nowStd = getStandardDateTime();
-    const stationObj = {
-        name: sName,
-        zone: zone,
-        status: 'متوقفة',
-        pressure: 0,
-        maxPressure: 8.0,
-        activePumps: 0,
-        voltage: 380,
-        waterFlow: 0,
-        systemMode: 'SCADA',
-        operatorName: 'النظام',
-        lastUpdate: nowStd.full,
-        comments: '',
-        commentsLastUpdate: '',
-        startTime: '',
-        stopTime: '',
-        currentFault: null,
-        secondaryFault: null,
-        pumps: Array(pumpCount).fill().map((_, index) => ({
-            id: index + 1,
-            status: 'متوقفة',
-            operatingHours: 0,
-            suctionPressure: null,
-            dischargePressure: null,
-            frequency: null
-        })),
-        transformers: Array(transformerCount).fill().map((_, index) => ({
-            id: index + 1
-        })),
-        consumption: { t1: '', t2: '', m3: '', lastUpdate: '' }
-    };
-    db.ref('stations/' + sName).set(stationObj).then(() => {
-        if (!appData.stations) appData.stations = {};
-        appData.stations[sName] = stationObj;
-        if (typeof touchStationSync === 'function') touchStationSync(sName);
-        setStationsCache(appData.stations);
-        if (nameInput) nameInput.value = '';
-        if (pumpsInput) pumpsInput.value = '4';
-        if (transformersInput) transformersInput.value = '2';
-        renderSettingsScreen();
-        if (document.getElementById('stations-screen').classList.contains('active')) {
-            renderZonesTabs();
-            const at = document.querySelector('.nav-tab.active');
-            renderStations(at ? at.dataset.zone : 'all');
-        }
-        alert('✅ تم إضافة المحطة');
-    }).catch(() => alert('❌ فشل الاتصال بالسيرفر'));
-}
 
-function deleteStationFromSettings() {
-    const sel = document.getElementById('settings-delete-station-select');
-    const sName = sel ? sel.value : '';
-    if (!sName) return;
-    if (!confirm(`هل أنت متأكد من حذف المحطة: ${sName} ؟`)) return;
-    db.ref('stations/' + sName).remove().then(() => {
-        if (appData.stations && appData.stations[sName]) delete appData.stations[sName];
-        if (typeof removeStationSync === 'function') removeStationSync(sName);
-        setStationsCache(appData.stations);
-        if (appData.currentStation === sName) {
-            appData.currentStation = null;
-            showScreen('stations');
-        }
-        renderSettingsScreen();
-        if (document.getElementById('stations-screen').classList.contains('active')) {
-            renderZonesTabs();
-            const at = document.querySelector('.nav-tab.active');
-            renderStations(at ? at.dataset.zone : 'all');
-        }
-        alert('✅ تم حذف المحطة');
-    }).catch(() => alert('❌ فشل الاتصال بالسيرفر'));
-}
 
-function populateEditStationForm() {
-    const sel = document.getElementById('settings-edit-station-select');
-    const nameInput = document.getElementById('settings-edit-station-name');
-    const zoneSelect = document.getElementById('settings-edit-station-zone');
-    const pumpsInput = document.getElementById('settings-edit-station-pumps');
-    const transformersInput = document.getElementById('settings-edit-station-transformers');
-    const sName = sel ? sel.value : '';
-    const s = (appData.stations && sName) ? appData.stations[sName] : null;
-    if (!s) {
-        if (nameInput) nameInput.value = '';
-        if (pumpsInput) pumpsInput.value = '4';
-        if (transformersInput) transformersInput.value = '2';
-        return;
-    }
-    if (nameInput) nameInput.value = s.name || sName;
-    if (zoneSelect) zoneSelect.value = s.zone || '';
-    const pumpCount = (s.pumps && Array.isArray(s.pumps)) ? s.pumps.length : (parseInt(s.activePumps) || 4);
-    if (pumpsInput) pumpsInput.value = String(pumpCount || 4);
-    const transformerCount = getStationTransformerCount(s);
-    if (transformersInput) transformersInput.value = String(transformerCount || 2);
-}
 
 function normalizeStationName(name) {
     return toEnglishDigits(String(name || '')).trim();
 }
 
-function updateStationFromSettings() {
-    const sel = document.getElementById('settings-edit-station-select');
-    const nameInput = document.getElementById('settings-edit-station-name');
-    const zoneSelect = document.getElementById('settings-edit-station-zone');
-    const pumpsInput = document.getElementById('settings-edit-station-pumps');
-    const transformersInput = document.getElementById('settings-edit-station-transformers');
-    const oldName = sel ? sel.value : '';
-    if (!oldName || !appData.stations || !appData.stations[oldName]) return;
-
-    const newName = normalizeStationName(nameInput ? nameInput.value : '');
-    const newZone = zoneSelect ? zoneSelect.value : '';
-    const newPumpCount = Math.max(1, Math.min(20, parseInt(pumpsInput ? pumpsInput.value : '4') || 4));
-    const newTransformerCount = Math.max(1, Math.min(20, parseInt(transformersInput ? transformersInput.value : '2') || 2));
-    if (!newName || !newZone) {
-        alert('⚠️ برجاء إدخال اسم المحطة واختيار المنطقة');
-        return;
-    }
-    if (newName !== oldName && appData.stations[newName]) {
-        alert('⚠️ يوجد محطة بنفس الاسم الجديد بالفعل');
-        return;
-    }
-
-    const oldStation = appData.stations[oldName];
-    const updatedStation = JSON.parse(JSON.stringify(oldStation || {}));
-    updatedStation.name = newName;
-    updatedStation.zone = newZone;
-
-    if (!Array.isArray(updatedStation.pumps)) {
-        updatedStation.pumps = (typeof updatedStation.pumps === 'object' && updatedStation.pumps !== null) ? Object.values(updatedStation.pumps) : [];
-    }
-    const currentLen = updatedStation.pumps.length;
-    if (newPumpCount > currentLen) {
-        for (let i = currentLen; i < newPumpCount; i++) {
-            updatedStation.pumps.push({
-                id: i + 1,
-                status: 'متوقفة',
-                operatingHours: 0,
-                suctionPressure: null,
-                dischargePressure: null,
-                frequency: null
-            });
-        }
-    } else if (newPumpCount < currentLen) {
-        updatedStation.pumps = updatedStation.pumps.slice(0, newPumpCount);
-    }
-    updatedStation.pumps = updatedStation.pumps.map((p, idx) => ({ ...(p || {}), id: idx + 1 }));
-    if (typeof updatedStation.activePumps === 'number') updatedStation.activePumps = Math.min(updatedStation.activePumps, newPumpCount);
-    else updatedStation.activePumps = Math.min(parseInt(updatedStation.activePumps) || 0, newPumpCount);
-
-    if (!Array.isArray(updatedStation.transformers)) {
-        updatedStation.transformers = (typeof updatedStation.transformers === 'object' && updatedStation.transformers !== null) ? Object.values(updatedStation.transformers) : [];
-    }
-    const currentTransLen = updatedStation.transformers.length;
-    if (currentTransLen === 0) {
-        updatedStation.transformers = Array(newTransformerCount).fill().map((_, idx) => ({ id: idx + 1 }));
-    } else if (newTransformerCount > currentTransLen) {
-        for (let i = currentTransLen; i < newTransformerCount; i++) {
-            updatedStation.transformers.push({ id: i + 1 });
-        }
-    } else if (newTransformerCount < currentTransLen) {
-        updatedStation.transformers = updatedStation.transformers.slice(0, newTransformerCount);
-    }
-    updatedStation.transformers = updatedStation.transformers.map((t, idx) => ({ ...(t || {}), id: idx + 1 }));
-
-    const updates = buildStationEditUpdates(oldName, newName, oldStation, updatedStation);
-
-    const profileUpdates = {};
-    Object.keys(appData.userProfiles || {}).forEach(username => {
-        const prof = appData.userProfiles[username];
-        if (prof && prof.station === oldName) {
-            profileUpdates['userProfiles/' + username + '/station'] = newName;
-            prof.station = newName;
-        }
-    });
-    Object.assign(updates, profileUpdates);
-
-    db.ref().update(updates).then(() => {
-        if (newName !== oldName) {
-            delete appData.stations[oldName];
-            if (typeof removeStationSync === 'function') removeStationSync(oldName);
-        }
-        appData.stations[newName] = updatedStation;
-        if (typeof touchStationSync === 'function') touchStationSync(newName);
-        if (appData.currentStation === oldName) appData.currentStation = newName;
-        setStationsCache(appData.stations);
-        renderSettingsScreen();
-        if (document.getElementById('stations-screen').classList.contains('active')) {
-            renderZonesTabs();
-            const at = document.querySelector('.nav-tab.active');
-            renderStations(at ? at.dataset.zone : 'all');
-        }
-        alert('✅ تم تعديل المحطة بنجاح');
-    }).catch((err) => {
-        console.error('updateStationFromSettings error:', err);
-        alert('❌ حدث خطأ أثناء الحفظ أو تحديث الشاشة (قد يكون الحفظ تم بالفعل، حدّث الصفحة للتأكد)\n' + (err && err.message ? err.message : err));
-    });
-}
 
 // رفع صورة الإعلان (تُحفظ على Firebase مع مسح الصورة القديمة عند الحفظ)
 function uploadAnnouncementImage() {
@@ -38606,20 +37047,6 @@ function savePendingChanges() {
 }
 
 // إضافة تعديل إلى قائمة الانتظار
-function addPendingChange(operation, path, data) {
-    const change = {
-        id: Date.now() + Math.random(),
-        timestamp: Date.now(),
-        operation: operation,
-        path: path,
-        data: data
-    };
-    
-    pendingChanges.push(change);
-    savePendingChanges();
-    
-    showPersistentToast('warning', 'عمليات محفوظة محلياً', `لديك ${pendingChanges.length} عملية محفوظة. سيتم رفعها عند عودة الاتصال`);
-}
 
 // تحديث عداد التعديلات المعلقة
 function updatePendingChangesBadge() {
@@ -38699,45 +37126,6 @@ async function syncPendingChanges() {
 // دالة الكتابة في قاعدة البيانات مع دعم الوضع دون اتصال
 // ═══════════════════════════════════════════════════════
 
-async function dbWrite(operation, path, data, buttonElement = null) {
-    if (buttonElement) {
-        disableButton(buttonElement);
-    }
-
-    try {
-        if (!navigator.onLine) {
-            addPendingChange(operation, path, data);
-            return { success: true, offline: true };
-        }
-
-        const ref = db.ref(path);
-        
-        switch (operation) {
-            case 'set':
-                await ref.set(data);
-                break;
-            case 'update':
-                await ref.update(data);
-                break;
-            case 'delete':
-                await ref.remove();
-                break;
-        }
-
-        showToast('success', 'تم الحفظ', 'تم حفظ التعديلات بنجاح');
-        return { success: true, offline: false };
-
-    } catch (error) {
-        console.error('Database write error:', error);
-        addPendingChange(operation, path, data);
-        return { success: false, offline: true, error: error };
-
-    } finally {
-        if (buttonElement) {
-            enableButton(buttonElement);
-        }
-    }
-}
 
 // ═══════════════════════════════════════════════════════
 // إدارة الأزرار - تعطيل وتفعيل
@@ -40516,19 +38904,6 @@ window.addEventListener('offline', function() {
         return map;
     }
 
-    function findLastCompletedWeekInCurrentMonth(year, monthIndex) {
-        const weeks = getWeeksInMonth(year, monthIndex);
-        const now = new Date();
-        for (let i = weeks.length - 1; i >= 0; i--) {
-            const w = weeks[i];
-            const end = new Date(w.end);
-            end.setHours(23,59,59,999);
-            if (end < now && end.getMonth() === monthIndex && end.getFullYear() === year) {
-                return w;
-            }
-        }
-        return null;
-    }
 
     function initCompletionFilters() {
         const zoneSel = document.getElementById('completion-filter-zone');
@@ -41444,160 +39819,24 @@ window.addEventListener('offline', function() {
      * تنزيل نسخة احتياطية كاملة من جذر قاعدة البيانات كملف JSON
      * يمكن رفع هذا الملف مباشرةً عبر Firebase Console → Realtime Database → Import JSON
      */
-    function backupDatabase() {
-        const btn = event && event.target ? event.target : document.querySelector('[onclick="backupDatabase()"]');
-        if (btn) { btn.disabled = true; btn.textContent = '⏳ جاري التحميل...'; }
-
-        db.ref('/').once('value')
-            .then(snapshot => {
-                const data = snapshot.val();
-                if (!data) {
-                    alert('⚠️ لا توجد بيانات في قاعدة البيانات!');
-                    return;
-                }
-                _downloadJsonFile(data, 'toshka_full_backup');
-                showToast('success', 'نسخة احتياطية', '✅ تم تنزيل النسخة الاحتياطية الكاملة بنجاح');
-            })
-            .catch(err => {
-                console.error('Backup error:', err);
-                alert('❌ حدث خطأ أثناء جلب البيانات:\n' + err.message);
-            })
-            .finally(() => {
-                if (btn) { btn.disabled = false; btn.innerHTML = '📥 تنزيل نسخة احتياطية كاملة'; }
-            });
-    }
 
     /**
      * تنزيل نسخة احتياطية لمحطات فقط (stations node)
      */
-    function backupDatabasePartial() {
-        const btn = event && event.target ? event.target : null;
-        if (btn) { btn.disabled = true; btn.textContent = '⏳ جاري التحميل...'; }
-
-        db.ref('/stations').once('value')
-            .then(snapshot => {
-                const data = snapshot.val();
-                if (!data) {
-                    alert('⚠️ لا توجد بيانات للمحطات!');
-                    return;
-                }
-                // نلفّها بنفس الهيكل حتى يمكن استعادتها بسهولة
-                _downloadJsonFile({ stations: data }, 'toshka_stations_backup');
-                showToast('success', 'نسخة احتياطية', '✅ تم تنزيل نسخة المحطات بنجاح');
-            })
-            .catch(err => {
-                console.error('Backup partial error:', err);
-                alert('❌ حدث خطأ:\n' + err.message);
-            })
-            .finally(() => {
-                if (btn) { btn.disabled = false; btn.innerHTML = '📦 نسخ المحطات فقط'; }
-            });
-    }
 
     /**
      * دالة مساعدة داخلية: تنزيل كائن JS كملف JSON
      */
-    function _downloadJsonFile(data, filenamePrefix) {
-        const now = new Date();
-        const dateStr = now.toISOString().replace(/[:.]/g, '-').slice(0, 19);
-        const filename = `${filenamePrefix}_${dateStr}.json`;
-
-        const jsonStr = JSON.stringify(data, null, 2);
-        const blob = new Blob([jsonStr], { type: 'application/json' });
-        const url = URL.createObjectURL(blob);
-
-        const a = document.createElement('a');
-        a.href = url;
-        a.download = filename;
-        document.body.appendChild(a);
-        a.click();
-        document.body.removeChild(a);
-        URL.revokeObjectURL(url);
-    }
 
     /**
      * استعادة البيانات من ملف JSON ورفعها إلى Firebase
      * يقبل الملف بنفس الصيغة التي أنتجتها backupDatabase()
      * أو الصيغة المصدَّرة مباشرةً من Firebase Console
      */
-    function restoreDatabase(inputEl) {
-        const file = inputEl.files[0];
-        if (!file) return;
-
-        // إعادة تعيين الـ input حتى يمكن اختيار نفس الملف مرة أخرى
-        inputEl.value = '';
-
-        const restorePath = (document.getElementById('restore-path-select')?.value || '/').trim();
-        const statusDiv = document.getElementById('restore-status');
-
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            let parsedData;
-            try {
-                parsedData = JSON.parse(e.target.result);
-            } catch (parseErr) {
-                _showRestoreStatus(statusDiv, 'error', '❌ الملف المحدد ليس JSON صحيحاً: ' + parseErr.message);
-                return;
-            }
-
-            const pathLabel = restorePath === '/' ? 'الجذر الكامل' : restorePath;
-            const confirmed = confirm(
-                `⚠️ تحذير: سيتم استبدال بيانات "${pathLabel}" الحالية ببيانات الملف المحدد.\n\n` +
-                `اسم الملف: ${file.name}\n` +
-                `حجم البيانات: ${(e.target.result.length / 1024).toFixed(1)} كيلوبايت\n\n` +
-                `هل أنت متأكد؟ لا يمكن التراجع عن هذا الإجراء.`
-            );
-            if (!confirmed) {
-                _showRestoreStatus(statusDiv, 'info', 'ℹ️ تم إلغاء عملية الاستعادة.');
-                return;
-            }
-
-            _showRestoreStatus(statusDiv, 'loading', '⏳ جاري رفع البيانات إلى Firebase...');
-
-            const targetRef = restorePath === '/' ? db.ref('/') : db.ref(restorePath);
-
-            targetRef.set(parsedData)
-                .then(() => {
-                    if (typeof rebuildStationsSyncIndex === 'function') {
-                        if (restorePath === '/' && parsedData && parsedData.stations && typeof parsedData.stations === 'object') {
-                            rebuildStationsSyncIndex(parsedData.stations);
-                        } else if ((restorePath === '/stations' || restorePath === 'stations') && parsedData && typeof parsedData === 'object') {
-                            rebuildStationsSyncIndex(parsedData);
-                        }
-                    }
-                    _showRestoreStatus(statusDiv, 'success',
-                        `✅ تمت الاستعادة بنجاح! تم رفع بيانات "${file.name}" إلى "${pathLabel}".\n` +
-                        `يُنصح بتحديث الصفحة الآن.`
-                    );
-                    showToast('success', 'استعادة البيانات', `✅ تمت استعادة البيانات بنجاح إلى ${pathLabel}`);
-                })
-                .catch(err => {
-                    console.error('Restore error:', err);
-                    _showRestoreStatus(statusDiv, 'error', '❌ فشلت عملية الاستعادة: ' + err.message);
-                });
-        };
-
-        reader.onerror = function() {
-            _showRestoreStatus(statusDiv, 'error', '❌ تعذّر قراءة الملف. حاول مرة أخرى.');
-        };
-
-        reader.readAsText(file, 'UTF-8');
-    }
 
     /**
      * دالة مساعدة: عرض حالة عملية الاستعادة
      */
-    function _showRestoreStatus(div, type, message) {
-        if (!div) return;
-        const styles = {
-            success: 'background:#d4edda; color:#155724; border:1px solid #c3e6cb;',
-            error:   'background:#f8d7da; color:#721c24; border:1px solid #f5c6cb;',
-            loading: 'background:#d1ecf1; color:#0c5460; border:1px solid #bee5eb;',
-            info:    'background:#fff3cd; color:#856404; border:1px solid #ffc107;'
-        };
-        div.style.cssText = `display:block; padding:12px 15px; border-radius:8px; font-weight:bold; font-size:0.9rem; white-space:pre-line; ${styles[type] || styles.info}`;
-        div.textContent = message;
-    }
 
     // ======================= نهاية وظائف النسخ الاحتياطي =======================
 
@@ -45756,13 +43995,6 @@ function saveOperatorsForSpecificZone(targetZoneId, list) {
         renderSerkiAttendanceWaitingPrompt();
     }
 
-    function getTodayDateString() {
-        const now = new Date();
-        const yyyy = now.getFullYear();
-        const mm = String(now.getMonth() + 1).padStart(2, '0');
-        const dd = String(now.getDate()).padStart(2, '0');
-        return `${yyyy}-${mm}-${dd}`;
-    }
 
     function serkiCloneStyle(styleObj) {
         return JSON.parse(JSON.stringify(styleObj || {}));
@@ -46369,45 +44601,6 @@ function renderAttendanceTable(dateStr) {
         }
     }
 
-    function syncAttendanceFromLiveDOM(dateStr) {
-        const attendance = getAttendanceRecord(dateStr);
-        if (serkiIsLocked(dateStr)) return attendance;
-        const box = document.getElementById('serki-att-cards');
-        if (box) {
-            box.querySelectorAll('.att-card').forEach(card => {
-                const opKey = card.getAttribute('data-op-key');
-                if (!opKey) return;
-                const dayChk = card.querySelector('input[data-shift="day"]');
-                const nightChk = card.querySelector('input[data-shift="night"]');
-                const penSel = card.querySelector('.att-pen');
-                const noteInp = card.querySelector('.att-note');
-                const stoppedInp = card.querySelector('.att-stopped12');
-                if (!attendance[opKey]) attendance[opKey] = {};
-                if (dayChk) attendance[opKey].day = !!dayChk.checked;
-                if (nightChk) attendance[opKey].night = !!nightChk.checked;
-                if (penSel) attendance[opKey].penalties = penSel.value;
-                if (noteInp) attendance[opKey].notes = noteInp.value.trim();
-                if (stoppedInp) attendance[opKey].stopped12h = !!stoppedInp.checked;
-            });
-        }
-        const badge = document.getElementById('serki-approval-status-badge');
-        if ((!attendance._approval || !attendance._approval.approved) && badge && badge.style.display !== 'none') {
-            if (badge._approvalData && badge._approvalData.approved) {
-                attendance._approval = Object.assign({}, badge._approvalData);
-            } else {
-                const nameEl = badge.querySelector('.serki-stamp-name');
-                const dateEl = badge.querySelector('.serki-stamp-date');
-                if (nameEl) {
-                    attendance._approval = {
-                        approved: true,
-                        byName: nameEl.textContent.trim() || 'المهندس',
-                        displayDate: dateEl ? dateEl.textContent.trim() : ''
-                    };
-                }
-            }
-        }
-        return attendance;
-    }
     function saveSingleAttendanceChange(dateStr, opKey, shift, isChecked) {
         if (!serkiGuardEdit(dateStr)) return;
         const attendance = getAttendanceRecord(dateStr);
@@ -46424,16 +44617,6 @@ function renderAttendanceTable(dateStr) {
         showUnsavedIndicator();
     }
 
-    function saveSingleStationChange(dateStr, opKey, stationVal) {
-        if (!serkiGuardEdit(dateStr)) return;
-        const attendance = getAttendanceRecord(dateStr);
-        if (!attendance[opKey]) attendance[opKey] = {};
-        attendance[opKey].station = String(stationVal || '').trim();
-        attendance[opKey].updatedAt = new Date().toISOString();
-        serkiMarkEditor(attendance);
-        serkiStageAttendance(dateStr, attendance);
-        showUnsavedIndicator();
-    }
 
     function saveSinglePenaltiesChange(dateStr, opKey, penaltiesVal) {
         if (!serkiGuardEdit(dateStr)) return;
@@ -46552,111 +44735,6 @@ function renderAttendanceTable(dateStr) {
         alert(`تم الاعتماد بنجاح!\nتم الاعتماد: ${uName} - ${displayDate}`);
     }
 
-    function generateSerkiExcelWorkbook(dateStr) {
-        if (typeof XLSX === 'undefined') {
-            alert('عذراً، مكتبة إكسيل غير متوفرة.');
-            return null;
-        }
-
-        const zoneName = getZoneName();
-        const operators = getOperatorsList();
-        const attendance = getAttendanceRecord(dateStr);
-        const appInfo = attendance._approval || {};
-        const approvalText = appInfo.approved
-            ? `تم الاعتماد: ${appInfo.byName || 'المهندس'} - ${appInfo.displayDate || formatDisplayDate(dateStr)}`
-            : 'قيد الاعتماد';
-
-        const displayDate = formatDisplayDate(dateStr);
-
-        const headerRows = [
-            ['📋 كشف سركي حضور وانصراف مشغلي المحطات اليومي'],
-            [`منطقة الإشراف: ${zoneName}`, '', `تاريخ السركي: ${displayDate}`, '', `حالة الاعتماد: ${approvalText}`],
-            [''],
-            ['م', 'اسم المشغل', 'الوظيفة', 'محطة الحضور الفعلية', 'نهاري', 'ليلي', 'جزاءات (خصم)', 'ملاحظات']
-        ];
-
-        let dayCount = 0;
-        let nightCount = 0;
-        let penSum = 0;
-
-        operators.forEach((op, idx) => {
-            const opKey = op.id || ('op_' + idx);
-            const att = attendance[opKey] || {};
-            const isDay = att.day ? '✓ حضور' : '-';
-            const isNight = att.night ? '✓ حضور' : '-';
-            const pen = att.penalties ? (att.penalties + ' يوم') : '-';
-            const notes = att.notes || '-';
-
-            if (att.day) dayCount++;
-            if (att.night) nightCount++;
-            if (att.penalties && att.penalties.trim()) {
-                const num = parseFloat(att.penalties);
-                if (!isNaN(num)) penSum += num;
-            }
-
-            headerRows.push([
-                idx + 1,
-                op.name || '',
-                op.jobTitle ? String(op.jobTitle) : '',
-                att.station || op.station || '',
-                isDay,
-                isNight,
-                pen,
-                notes
-            ]);
-        });
-
-        headerRows.push(['']);
-        headerRows.push([
-            'الإجمالي',
-            `إجمالي المشغلين: ${operators.length}`,
-            '',
-            '',
-            `حضور نهاري: ${dayCount}`,
-            `حضور ليلي: ${nightCount}`,
-            `إجمالي الخصومات: ${penSum} يوم`,
-            ''
-        ]);
-        headerRows.push(['']);
-        headerRows.push([
-            `اعتماد مهندس التشغيل: ${approvalText}`,
-            '',
-            '',
-            `مشرف المنطقة: ${zoneName}`,
-            '',
-            `تاريخ التصدير: ${new Date().toLocaleDateString('ar-EG')}`
-        ]);
-
-        const ws = XLSX.utils.aoa_to_sheet(headerRows);
-
-        ws['!cols'] = [
-            { wch: 8 },
-            { wch: 30 },
-            { wch: 20 },
-            { wch: 18 },
-            { wch: 14 },
-            { wch: 14 },
-            { wch: 22 },
-            { wch: 28 }
-        ];
-        styleSerkiDailyWorksheet(ws, 4, 3 + operators.length, 5 + operators.length, 7 + operators.length);
-
-        const wb = XLSX.utils.book_new();
-        wb.Workbook = { Views: [{ RTL: true }] };
-        XLSX.utils.book_append_sheet(wb, ws, 'سركي اليوم');
-
-        return {
-            workbook: wb,
-            filename: `سركي_حضور_${zoneName.replace(/[\/\\?%*:|"<>]/g, '_')}_${dateStr}.xlsx`,
-            dayCount,
-            nightCount,
-            penSum,
-            totalCount: operators.length,
-            zoneName,
-            displayDate,
-            approvalText
-        };
-    }
 
     function generateMonthSummaryExcel() {
         if (typeof XLSX === 'undefined') {
@@ -46820,33 +44898,6 @@ function renderAttendanceTable(dateStr) {
 // يحتوي هذا الملف على دالة حساب النبطشيات وإصدار ملف جدول النوباتجات الشهري
 // كما هو مطلوب من المستخدم
 
-function getZoneOperatorsForCalc() {
-    const zid = getZoneId();
-    if (zid === 'zone_all_stations') {
-        const set = new Map();
-        const allZones = getAllSupervisionZones();
-        allZones.forEach(z => {
-            if (z && z.id && z.id !== 'zone_all_stations') {
-                let list = [];
-                if (window.appData && window.appData.serkiOperators && Array.isArray(window.appData.serkiOperators[z.id])) {
-                    list = window.appData.serkiOperators[z.id];
-                } else {
-                    try {
-                        const raw = localStorage.getItem('toshka_serki_operators_' + z.id);
-                        if (raw) list = JSON.parse(raw) || [];
-                    } catch (_) {}
-                }
-                list.forEach(op => {
-                    if (op && op.name && !set.has(op.id || op.name)) {
-                        set.set(op.id || op.name, op);
-                    }
-                });
-            }
-        });
-        return Array.from(set.values());
-    }
-    return getOperatorsList();
-}
 
 // === إعدادات الأحواض: التكوين منفصل عن بيانات السركي ولا يغيّر سجلات الحضور القديمة ===
 const BASIN_DB_PATH = 'basinSettings';
@@ -47114,15 +45165,6 @@ function basinRender() {
     basinUpdateRulesSaveButton();
 }
 
-function basinRenderLifting(){
-    const config=basinGet().lifting;
-    if(!basinLiftingDirty)basinLiftingDraft={...config};
-    for(const shift of ['day','night']){
-        const el=document.getElementById('basin-lifting-'+shift);
-        if(el && document.activeElement!==el)el.value=basinLiftingDraft[shift]??'';
-    }
-    basinUpdateLiftingSaveButton();
-}
 function basinLiftingChanged(){
     const d=document.getElementById('basin-lifting-day'),n=document.getElementById('basin-lifting-night');
     if(!d||!n)return;
@@ -47682,15 +45724,6 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
         } finally {
             if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
         }
-    }
-    function escapeHtml(text) {
-        if (!text) return '';
-        return String(text)
-            .replace(/&/g, '&amp;')
-            .replace(/</g, '&lt;')
-            .replace(/>/g, '&gt;')
-            .replace(/"/g, '&quot;')
-            .replace(/'/g, '&#039;');
     }
 
     // ------------------------------------------
@@ -48295,80 +46328,6 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
     }
 
     // جلب المشغلين مجمعين حسب مناطق المحطات الجغرافية (فقط مشغلي سركي المشرفين موزعين على المحطات)
-    function getOperatorsGroupedByStationZones() {
-        const stationZones = getAllStationZonesList();
-        const supMap = (typeof getStationOwnerMap === 'function') ? getStationOwnerMap() : {};
-        
-        // تجميع مشغلي سركي المشرفين المسجلين فقط
-        const allSupervisorGroups = getOperatorsGroupedBySupervisorZones();
-        const allKnownOps = [];
-        const seenOpKeys = new Set();
-
-        allSupervisorGroups.forEach(grp => {
-            grp.operators.forEach(op => {
-                const k = (op.id || '') + '_' + (op.name || '');
-                if (!seenOpKeys.has(k)) {
-                    seenOpKeys.add(k);
-                    allKnownOps.push(op);
-                }
-            });
-        });
-
-        // توزيع المشغلين حسب منطقة كل محطة (بدون إضافة أي مستخدمين خارجيين)
-        const result = [];
-        stationZones.forEach(sz => {
-            const opsInZone = [];
-            allKnownOps.forEach(op => {
-                const stZone = op.stationZone || getStationZoneName(op.station);
-                if (stZone === sz) {
-                    const supInfo = supMap[op.station] || {};
-                    opsInZone.push(Object.assign({}, op, {
-                        stationZone: sz,
-                        supervisorName: op.supervisorName || supInfo.supervisorName || 'مشرف المحطة',
-                        supervisorZoneName: op.supervisorZoneName || supInfo.zoneName || 'سركي الإشراف',
-                        supervisorZoneId: op.supervisorZoneId || supInfo.zoneId || ''
-                    }));
-                }
-            });
-
-            opsInZone.sort((a, b) => String(a.station || '').localeCompare(String(b.station || ''), 'ar', { numeric: true }));
-
-            // تضمين منطقة المحطات إذا وجد بها مشغلون مسجلون في سركي الإشراف
-            if (opsInZone.length > 0) {
-                result.push({
-                    zone: {
-                        id: sz,
-                        name: sz,
-                        type: 'station_zone',
-                        displayName: `منطقة محطات (${sz})`
-                    },
-                    operators: opsInZone,
-                    stationsCount: new Set(opsInZone.map(o => o.station).filter(Boolean)).size
-                });
-            }
-        });
-
-        // إضافة المشغلين المسجلين في سركي الإشراف بمحطات أخرى
-        const otherOps = allKnownOps.filter(op => {
-            const stZone = op.stationZone || getStationZoneName(op.station);
-            return !stationZones.includes(stZone);
-        });
-
-        if (otherOps.length > 0) {
-            result.push({
-                zone: {
-                    id: 'Zone_Other',
-                    name: 'Zone_Other',
-                    type: 'station_zone',
-                    displayName: 'محطات ومناطق أخرى'
-                },
-                operators: otherOps,
-                stationsCount: new Set(otherOps.map(o => o.station).filter(Boolean)).size
-            });
-        }
-
-        return result;
-    }
 
     
 
@@ -49498,465 +47457,23 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
     // =========================================================================
     // نظام الأرشفة التلقائية في OneDrive يوم 2 من كل شهر وحفظ ومسح Firebase
     // =========================================================================
-    async function checkAndRunAutoDay2SerkiArchive(forceManual = false, manualMonthKey = null) {
-        if (window.__serkiAutoArchiveRunning) return;
-        const now = new Date();
-
-        // الأرشفة التلقائية تبدأ من يوم 2 من الشهر الحالي
-        if (!forceManual && now.getDate() < 2) return;
-
-        // تحديد الشهر المستهدف (الشهر السابق افتراضياً: في 2 نوفمبر مثلاً يؤرشف أكتوبر 2026-10)
-        let targetMonthKey = manualMonthKey;
-        if (!targetMonthKey) {
-            let pYear = now.getFullYear();
-            let pMonthIdx = now.getMonth() - 1;
-            if (pMonthIdx < 0) {
-                pMonthIdx = 11;
-                pYear -= 1;
-            }
-            targetMonthKey = `${pYear}-${String(pMonthIdx + 1).padStart(2, '0')}`;
-        }
-
-        const bannerEl = document.getElementById('serki-view-auto-archive-banner');
-
-        // فحص هل الشهر مؤرشف مسبقاً
-        if (!forceManual) {
-            let alreadyArchived = false;
-            let existingRec = null;
-            try {
-                if (typeof db !== 'undefined' && navigator.onLine) {
-                    const snap = await db.ref(`serki_monthly_archives/${targetMonthKey}`).once('value');
-                    const val = snap.val();
-                    if (val && val.archived) {
-                        alreadyArchived = true;
-                        existingRec = val;
-                    }
-                }
-            } catch (_) {}
-            if (!alreadyArchived) {
-                const lsRaw = localStorage.getItem('toshka_serki_archived_' + targetMonthKey);
-                if (lsRaw) {
-                    try {
-                        const parsed = JSON.parse(lsRaw);
-                        if (parsed && parsed.archived) {
-                            alreadyArchived = true;
-                            existingRec = parsed;
-                        }
-                    } catch (_) {}
-                }
-            }
-            if (alreadyArchived) {
-                updateSerkiArchiveBannerStatus(targetMonthKey, true, existingRec);
-                return;
-            }
-        }
-
-        try {
-            window.__serkiAutoArchiveRunning = true;
-            if (bannerEl) {
-                bannerEl.style.display = 'block';
-                bannerEl.style.background = '#fefce8';
-                bannerEl.style.border = '1.5px solid #fde047';
-                bannerEl.style.color = '#854d0e';
-                bannerEl.innerHTML = `
-                    <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:space-between;">
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <span>⏳</span>
-                            <span>جاري أرشفة سركي شهر (<b>${targetMonthKey}</b>) في OneDrive وتفريغ سعة Firebase...</span>
-                        </div>
-                    </div>
-                `;
-            }
-
-            // التأكد من استدعاء بيانات السركي للشهر المستهدف فقط
-            await new Promise(resolve => syncAllSerkiRemoteData(resolve, { startDate: `${targetMonthKey}-01`, endDate: `${targetMonthKey}-31` }));
-
-            if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
-                await window.ensureXlsxLoaded();
-            }
-            const buildRes = buildSerkiMonthlyExcelWorkbook(targetMonthKey, 'all');
-            if (!buildRes) {
-                throw new Error('تعذر بناء ملف السركي الشهري.');
-            }
-
-            const { wb, year, monthNum, monthTitle, totals, snapshotObj } = buildRes;
-
-            // تحويل كتاب الإكسيل إلى Blob
-            const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-            const excelBlob = new Blob([excelBuffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
-
-            // تحويل Snapshot إلى JSON Blob
-            const jsonBlob = new Blob([JSON.stringify(snapshotObj, null, 2)], { type: 'application/json' });
-
-            let driveFolderId = '';
-            let driveFolderUrl = '';
-            let excelFileId = '';
-            let excelFileUrl = '';
-            let jsonFileId = '';
-            let jsonFileUrl = '';
-            let previousArchive = null;
-            try {
-                if (typeof db !== 'undefined' && navigator.onLine) {
-                    const previousSnap = await db.ref(`serki_monthly_archives/${targetMonthKey}`).once('value');
-                    previousArchive = previousSnap.val() || null;
-                }
-            } catch (e) {
-                console.warn('Previous serki archive lookup warning:', e);
-            }
-
-            // فحص وتجهيز OneDrive
-            const driveOk = await ensureSupDriveReady();
-            if (driveOk && navigator.onLine) {
-                // التأكد من مسار المجلد: ملف السركي / [السنة]
-                const folderRes = await driveCall({
-                    action: 'ensurePath',
-                    path: ['ملف السركي', String(year)]
-                });
-                driveFolderId = folderRes.folderId || '';
-                driveFolderUrl = folderRes.folderUrl || (driveFolderId ? `https://drive.google.com/drive/folders/${driveFolderId}` : '');
-
-                // رفع مستند سركي الشهر (إكسيل)
-                const excelUpName = `سركي_شهر_${monthNum}_${year}.xlsx`;
-                const upExcel = await uploadFileToDrive(excelBlob, excelUpName, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', driveFolderId);
-                excelFileId = (upExcel && upExcel.id) || '';
-                excelFileUrl = (upExcel && upExcel.url) || (excelFileId ? `https://drive.google.com/file/d/${excelFileId}/view` : '');
-
-                // رفع مستند بيانات السركي (JSON)
-                const jsonUpName = `بيانات_سركي_شهر_${monthNum}_${year}.json`;
-                const upJson = await uploadFileToDrive(jsonBlob, jsonUpName, 'application/json', driveFolderId);
-                jsonFileId = (upJson && upJson.id) || '';
-                jsonFileUrl = (upJson && upJson.url) || (jsonFileId ? `https://drive.google.com/file/d/${jsonFileId}/view` : '');
-
-                // بعد نجاح رفع النسختين الجديدتين، احذف النسخ القديمة المرتبطة بنفس الشهر لمنع تراكم نسخ متكررة.
-                const oldIds = [previousArchive && previousArchive.excelFileId, previousArchive && previousArchive.jsonFileId]
-                    .filter((id, idx, arr) => id && id !== excelFileId && id !== jsonFileId && arr.indexOf(id) === idx);
-                if (oldIds.length) {
-                    await driveCall({ action: 'deleteReportData', folderId: '', fileIds: oldIds, key: '' }).catch(e => {
-                        console.warn('Old monthly serki Drive backup cleanup warning:', e);
-                    });
-                }
-            }
-
-            // حفظ سجل الأرشيف والفهرس في Firebase
-            const archiveRecord = {
-                archived: true,
-                backupVersion: '1.1',
-                includesDailyAttendanceStation: true,
-                archivedAt: (typeof getStandardDateTime === 'function' ? getStandardDateTime().full : new Date().toLocaleString('ar-EG')),
-                year: year,
-                month: monthNum,
-                monthKey: targetMonthKey,
-                monthTitle: monthTitle,
-                driveFolderId: driveFolderId,
-                driveFolderUrl: driveFolderUrl,
-                excelFileId: excelFileId,
-                excelFileUrl: excelFileUrl,
-                jsonFileId: jsonFileId,
-                jsonFileUrl: jsonFileUrl,
-                operatorsCount: totals.operatorsCount || 0,
-                stationsCount: totals.stationsCount || 0,
-                totalAttendance: totals.attendance || 0,
-                totalNabatshiat: totals.nabatshiat || 0,
-                totalPenalties: totals.penalties || 0,
-                snapshot: snapshotObj
-            };
-
-            if (typeof db !== 'undefined' && navigator.onLine) {
-                await db.ref(`serki_monthly_archives/${targetMonthKey}`).set(archiveRecord);
-            }
-            try {
-                localStorage.setItem('toshka_serki_archived_' + targetMonthKey, JSON.stringify(archiveRecord));
-            } catch (_) {}
-
-            // مسح بيانات الحضور اليومية للشهر السابق من Firebase للحفاظ على سعة قاعدة البيانات
-            if (typeof db !== 'undefined' && navigator.onLine) {
-                try {
-                    const monthPrefix = `${year}-${String(monthNum).padStart(2, '0')}`;
-                    const delPromises = [];
-                    const attSnap = await db.ref('serkiAttendance').once('value');
-                    const attVal = attSnap.val();
-                    if (attVal && typeof attVal === 'object') {
-                        Object.keys(attVal).forEach(zid => {
-                            const zoneDates = attVal[zid];
-                            if (zoneDates && typeof zoneDates === 'object') {
-                                Object.keys(zoneDates).forEach(dStr => {
-                                    if (dStr.startsWith(monthPrefix)) {
-                                        delPromises.push(db.ref(`serkiAttendance/${zid}/${dStr}`).remove());
-                                        try { localStorage.removeItem(`toshka_serki_att_${zid}_${dStr}`); } catch (_) {}
-                                    }
-                                });
-                            }
-                        });
-                    }
-                    const allSupZones = getAllDiscoveredSupervisorZones();
-                    const daysInMonth = new Date(year, monthNum, 0).getDate();
-                    for (let d = 1; d <= daysInMonth; d++) {
-                        const dStr = `${year}-${String(monthNum).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-                        allSupZones.forEach(z => {
-                            delPromises.push(db.ref(`serkiAttendance/${z.id}/${dStr}`).remove());
-                            try { localStorage.removeItem(`toshka_serki_att_${z.id}_${dStr}`); } catch (_) {}
-                        });
-                    }
-                    await Promise.all(delPromises);
-                } catch(e) {
-                    console.warn('Firebase serki pruning error:', e);
-                }
-            }
-
-            updateSerkiArchiveBannerStatus(targetMonthKey, true, archiveRecord);
-            if (forceManual) {
-                alert(`✅ تم بنجاح أرشفة سركي شهر (${monthTitle}) في OneDrive بمسار: ملف السركي / ${year} / مستند سركي الشهر.\nوتم مسح بيانات الحضور اليومية من Firebase لتوفير سعة قاعدة البيانات.\nيمكنك استدعاء البيانات في أي وقت من زر (أرشيف OneDrive).`);
-                if (document.getElementById('serki-archive-modal') && document.getElementById('serki-archive-modal').style.display !== 'none') {
-                    loadAndRenderSerkiArchiveList();
-                }
-            }
-        } catch (err) {
-            console.error('Serki Drive Archive Error:', err);
-            if (bannerEl) {
-                bannerEl.style.display = 'block';
-                bannerEl.style.background = '#fef2f2';
-                bannerEl.style.border = '1.5px solid #fca5a5';
-                bannerEl.style.color = '#991b1b';
-                bannerEl.innerHTML = `⚠️ تعذر إتمام أرشفة سركي شهر (${targetMonthKey}): ${err.message || err}`;
-            }
-            if (forceManual) {
-                alert(`⚠️ تعذر إتمام أرشفة السركي: ${err.message || err}`);
-            }
-        } finally {
-            window.__serkiAutoArchiveRunning = false;
-        }
-    }
 
     // تحديث شريط حالة الأرشفة في الشاشة
-    function updateSerkiArchiveBannerStatus(monthKey, isArchived, record) {
-        const bannerEl = document.getElementById('serki-view-auto-archive-banner');
-        if (bannerEl) bannerEl.style.display = 'none';
-    }
 
-    window.openSerkiDriveArchiveModal = function() {
-        const modal = document.getElementById('serki-archive-modal');
-        if (modal) {
-            modal.style.display = 'flex';
-            // تعيين الشهر السابق في خانة الأرشفة اليدوية
-            const manualInp = document.getElementById('serki-manual-archive-month-input');
-            if (manualInp && !manualInp.value) {
-                const now = new Date();
-                let pYear = now.getFullYear();
-                let pMonthIdx = now.getMonth() - 1;
-                if (pMonthIdx < 0) {
-                    pMonthIdx = 11;
-                    pYear -= 1;
-                }
-                manualInp.value = `${pYear}-${String(pMonthIdx + 1).padStart(2, '0')}`;
-            }
-            loadAndRenderSerkiArchiveList();
-        }
-    };
 
     // إغلاق نافذة أرشيف OneDrive
-    window.closeSerkiArchiveModal = function() {
-        const modal = document.getElementById('serki-archive-modal');
-        if (modal) modal.style.display = 'none';
-    };
 
     // تشغيل الأرشفة اليدوية للشهر المختار
-    window.triggerManualSerkiArchive = function() {
-        const manualInp = document.getElementById('serki-manual-archive-month-input');
-        const val = manualInp ? manualInp.value : '';
-        if (!val) {
-            alert('يرجى تحديد الشهر المراد أرشفته.');
-            return;
-        }
-        if (!confirm(`هل أنت متأكد من أرشفة سركي شهر (${val}) في OneDrive ومسح بيانات حضوره اليومية من Firebase للحفاظ على السعة؟`)) {
-            return;
-        }
-        checkAndRunAutoDay2SerkiArchive(true, val);
-    };
 
     // تحميل وعرض قائمة الشهور المؤرشفة
-    window.loadAndRenderSerkiArchiveList = async function() {
-        const container = document.getElementById('serki-archive-list-container');
-        if (!container) return;
-        container.innerHTML = '<div style="text-align:center; padding:20px; color:#64748b;">جاري استرجاع سجلات الأرشيف...</div>';
-
-        const archives = {};
-
-        // جلب من Firebase
-        if (typeof db !== 'undefined' && navigator.onLine) {
-            try {
-                const snap = await db.ref('serki_monthly_archives').once('value');
-                const val = snap.val();
-                if (val && typeof val === 'object') {
-                    Object.assign(archives, val);
-                }
-            } catch (e) {
-                console.warn('Load serki archives from firebase error:', e);
-            }
-        }
-
-        // دمج من localStorage
-        try {
-            for (let i = 0; i < localStorage.length; i++) {
-                const k = localStorage.key(i);
-                if (k && k.startsWith('toshka_serki_archived_')) {
-                    const mKey = k.replace('toshka_serki_archived_', '');
-                    if (!archives[mKey]) {
-                        try {
-                            const parsed = JSON.parse(localStorage.getItem(k));
-                            if (parsed) archives[mKey] = parsed;
-                        } catch (_) {}
-                    }
-                }
-            }
-        } catch (_) {}
-
-        const keys = Object.keys(archives).sort().reverse();
-        if (keys.length === 0) {
-            container.innerHTML = `
-                <div style="text-align:center; padding:30px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:10px; color:#64748b;">
-                    <div style="font-size:2rem; margin-bottom:8px;">📁</div>
-                    <div style="font-weight:700;">لا توجد شهور سركي مؤرشفة بعد</div>
-                    <div style="font-size:0.85rem; margin-top:4px;">سيتم الأرشفة تلقائياً في يوم 2 من كل شهر أو يمكنك الأرشفة يدوياً من الأعلى.</div>
-                </div>
-            `;
-            return;
-        }
-
-        let html = '';
-        keys.forEach(k => {
-            const item = archives[k];
-            const mTitle = item.monthTitle || k;
-            const folderUrl = item.driveFolderUrl || '';
-            const excelUrl = item.excelFileUrl || '';
-            const opsCount = item.operatorsCount || (item.snapshot && item.snapshot.totals ? item.snapshot.totals.operatorsCount : 0);
-            const attCount = item.totalAttendance || (item.snapshot && item.snapshot.totals ? item.snapshot.totals.attendance : 0);
-            const nabCount = item.totalNabatshiat || (item.snapshot && item.snapshot.totals ? item.snapshot.totals.nabatshiat : 0);
-            const penCount = item.totalPenalties || (item.snapshot && item.snapshot.totals ? item.snapshot.totals.penalties : 0);
-
-            html += `
-                <div style="background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; padding:14px 18px; box-shadow:0 1px 4px rgba(0,0,0,0.03); display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
-                    <div>
-                        <div style="display:flex; align-items:center; gap:8px;">
-                            <span style="font-size:1.3rem;">📅</span>
-                            <span style="font-size:1.05rem; font-weight:800; color:#0f2942;">سركي شهر: ${escapeHtml(mTitle)}</span>
-                            <span class="badge" style="background:#e0f2fe; color:#0369a1; padding:3px 10px; border-radius:20px; font-weight:700; font-size:0.8rem;">مؤرشف بـ Drive</span>
-                        </div>
-                        <div style="display:flex; gap:14px; align-items:center; flex-wrap:wrap; margin-top:6px; font-size:0.85rem; color:#475569;">
-                            <span>👥 المشغلون: <b>${opsCount}</b></span>
-                            <span>☀️🌙 الورديات: <b>${attCount}</b></span>
-                            <span>⚡ النبطشيات: <b>${nabCount}</b></span>
-                            <span>⚠️ الجزاءات: <b>${penCount}</b></span>
-                            <span style="color:#94a3b8;">🕒 تاريخ الحفظ: ${escapeHtml(item.archivedAt || '-')}</span>
-                        </div>
-                    </div>
-                    <div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap;">
-                        <button type="button" class="btn btn-sm btn-primary" onclick="retrieveArchivedSerkiMonth('${escapeHtml(k)}')" style="font-weight:800; padding:6px 14px; display:inline-flex; align-items:center; gap:5px;">
-                            <span>👁️</span> استدعاء وعرض بالشاشة
-                        </button>
-                        ${excelUrl ? `<a href="${excelUrl}" target="_blank" rel="noopener" class="btn btn-sm btn-excel" style="background:#15803d; color:#fff; font-weight:800; padding:6px 12px; text-decoration:none; display:inline-flex; align-items:center; gap:5px;"><span>📥</span> تحميل الإكسيل</a>` : `<button type="button" class="btn btn-sm btn-excel" onclick="downloadArchivedSerkiExcel('${escapeHtml(k)}')" style="background:#15803d; color:#fff; font-weight:800; padding:6px 12px;"><span>📥</span> تصدير إكسيل</button>`}
-                        ${folderUrl ? `<a href="${folderUrl}" target="_blank" rel="noopener" class="btn btn-sm btn-outline" style="font-weight:700; padding:6px 12px; text-decoration:none;">📁 مجلد Drive ↗</a>` : ''}
-                    </div>
-                </div>
-            `;
-        });
-
-        container.innerHTML = html;
-    };
 
     // استدعاء وعرض بيانات الشهر المؤرشف مباشرة بالشاشة
-    window.retrieveArchivedSerkiMonth = async function(monthKey) {
-        let archiveRec = null;
-
-        if (typeof db !== 'undefined' && navigator.onLine) {
-            try {
-                const snap = await db.ref(`serki_monthly_archives/${monthKey}`).once('value');
-                archiveRec = snap.val();
-            } catch (_) {}
-        }
-        if (!archiveRec) {
-            try {
-                const raw = localStorage.getItem('toshka_serki_archived_' + monthKey);
-                if (raw) archiveRec = JSON.parse(raw);
-            } catch (_) {}
-        }
-
-        if (!archiveRec || !archiveRec.snapshot) {
-            alert('⚠️ تعذر العثور على بيانات هذا الشهر المؤرشف في الذاكرة أو قاعدة البيانات.');
-            return;
-        }
-
-        // تفعيل السناب شوت في الذاكرة
-        window.__activeArchivedSerkiSnapshot = archiveRec.snapshot;
-        window.__activeArchivedSerkiMonthKey = monthKey;
-
-        // ضبط التاريخ والفلتر على الشهر المؤرشف
-        const refDateInp = document.getElementById('serki-view-ref-date');
-        if (refDateInp) {
-            refDateInp.value = `${archiveRec.year}-${String(archiveRec.month).padStart(2, '0')}-01`;
-        }
-        const exportMonthInp = document.getElementById('serki-view-export-month');
-        if (exportMonthInp) {
-            exportMonthInp.value = monthKey;
-        }
-
-        // تحديث وإعادة عرض الشاشة بالبيانات المستدعاة
-        populateSerkiViewZoneFilter();
-        renderSerkiWeeklyView();
-
-        // إغلاق النافذة المنبثقة
-        closeSerkiArchiveModal();
-
-        // إظهار شريط التنبيه الدائم للشهر المستدعى
-        showSerkiRetrievedBanner(archiveRec);
-    };
 
     // إظهار شريط التنبيه عند استدعاء شهر مؤرشف
-    function showSerkiRetrievedBanner(archiveRec) {
-        const banner = document.getElementById('serki-view-retrieved-banner');
-        const textEl = document.getElementById('serki-view-retrieved-text');
-        if (!banner || !textEl) return;
-        const mTitle = archiveRec.monthTitle || archiveRec.monthKey;
-        textEl.innerHTML = `
-            <span style="font-size:1.3rem;">ℹ️</span>
-            <span>يتم الآن استدعاء وعرض بيانات سركي شهر (<b>${escapeHtml(mTitle)}</b>) المحفوظة في <b>OneDrive</b> بمسار: ملف السركي / ${archiveRec.year}</span>
-        `;
-        banner.style.display = 'block';
-    }
 
     // العودة إلى بيانات السركي للشهر الحالي
-    window.resetSerkiToCurrentMonth = function() {
-        window.__activeArchivedSerkiSnapshot = null;
-        window.__activeArchivedSerkiMonthKey = null;
-
-        const banner = document.getElementById('serki-view-retrieved-banner');
-        if (banner) banner.style.display = 'none';
-
-        const refDateInp = document.getElementById('serki-view-ref-date');
-        if (refDateInp) refDateInp.value = getTodayDateString();
-
-        const exportMonthInp = document.getElementById('serki-view-export-month');
-        if (exportMonthInp) {
-            const now = new Date();
-            exportMonthInp.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-        }
-
-        populateSerkiViewZoneFilter();
-        renderSerkiWeeklyView();
-    };
 
     // تحميل ملف إكسيل لشهر مؤرشف
-    window.downloadArchivedSerkiExcel = function(monthKey) {
-        if (typeof XLSX === 'undefined' && typeof window.ensureXlsxLoaded === 'function') {
-            window.ensureXlsxLoaded(() => window.downloadArchivedSerkiExcel(monthKey));
-            return;
-        }
-        const res = buildSerkiMonthlyExcelWorkbook(monthKey);
-        if (res && res.wb) {
-            XLSX.writeFile(res.wb, res.filename);
-        } else {
-            alert('تعذر تصدير ملف الإكسيل لهذا الشهر.');
-        }
-    };
 
 
     
@@ -49965,7 +47482,6 @@ function basinValidateAttendance(dateStr,opKey,shift,checked,attendance) {
     window.renderSerkiWeeklyView = renderSerkiWeeklyView;
     window.exportSerkiMonthlyExcelWorkbook = exportSerkiMonthlyExcelWorkbook;
     window.buildSerkiMonthlyExcelWorkbook = buildSerkiMonthlyExcelWorkbook;
-    window.checkAndRunAutoDay2SerkiArchive = checkAndRunAutoDay2SerkiArchive;
     window.exportSerkiMasterExcelWorkbook = exportSerkiMonthlyExcelWorkbook;
 
 
