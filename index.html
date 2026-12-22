@@ -9351,6 +9351,136 @@ html.legacy-browser .urgent-order-card.is-checked .urgent-switch-thumb { right: 
 .announcement-content { animation: slideDown .25s ease; }
 .announcement-image { content-visibility: auto; }
 </style>
+<style id="stations-sync-indicator-style">
+/* ===== مؤشر تحديث بيانات المحطات بعد الدخول / التحديث ===== */
+@keyframes ticker-sync-bg {
+    0% { background-position: 0% 50%; }
+    100% { background-position: 200% 50%; }
+}
+@keyframes ticker-sync-dots {
+    0%   { content: ''; }
+    25%  { content: '.'; }
+    50%  { content: '..'; }
+    75%  { content: '...'; }
+    100% { content: ''; }
+}
+@keyframes sync-value-pulse {
+    0%, 100% { opacity: 0.45; }
+    50%      { opacity: 0.9; }
+}
+
+.ticker-container.is-syncing {
+    background: linear-gradient(90deg, #1a5276 0%, #2e86c1 50%, #1a5276 100%) !important;
+    background-size: 200% 100% !important;
+    border-color: #154360 !important;
+    animation: ticker-sync-bg 2.2s linear infinite;
+}
+[data-theme="dark"] .ticker-container.is-syncing {
+    background: linear-gradient(90deg, #0f3a5c 0%, #0284c7 50%, #0f3a5c 100%) !important;
+    background-size: 200% 100% !important;
+    border-color: #38bdf8 !important;
+}
+.ticker-container.is-syncing .ticker-label {
+    min-width: 40px;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.25);
+}
+.ticker-sync-spinner {
+    display: inline-block;
+    width: 16px;
+    height: 16px;
+    border: 2.5px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #ffffff;
+    border-radius: 50%;
+    animation: spin 0.85s linear infinite;
+}
+.ticker-container.is-syncing .ticker {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    padding-right: 0 !important;
+    animation: none !important;
+}
+.ticker-sync-text {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 1rem;
+    color: #ffffff !important;
+    letter-spacing: 0.2px;
+}
+.ticker-sync-dots::after {
+    content: '';
+    display: inline-block;
+    width: 1.4em;
+    text-align: right;
+    animation: ticker-sync-dots 1.4s steps(4, end) infinite;
+}
+
+.stat-value.stat-value-syncing {
+    color: #94a3b8 !important;
+    animation: sync-value-pulse 1.5s ease-in-out infinite;
+}
+[data-theme="dark"] .stat-value.stat-value-syncing {
+    color: #64748b !important;
+}
+
+.station-card.status-syncing-card {
+    border-top: 4px solid #2e86c1 !important;
+    cursor: progress;
+}
+[data-theme="dark"] .station-card.status-syncing-card {
+    border-top: 4px solid #38bdf8 !important;
+    cursor: progress;
+}
+.station-status.status-syncing-badge {
+    background-color: #eef2f6 !important;
+    color: #94a3b8 !important;
+    border: 1px solid #cbd5e1 !important;
+    min-width: 46px;
+    text-align: center;
+}
+[data-theme="dark"] .station-status.status-syncing-badge {
+    background-color: rgba(148, 163, 184, 0.14) !important;
+    color: #64748b !important;
+    border: 1px solid rgba(148, 163, 184, 0.28) !important;
+}
+.sync-cleared-val {
+    display: inline-block;
+    min-width: 18px;
+    color: #94a3b8;
+    font-weight: 600;
+}
+[data-theme="dark"] .sync-cleared-val {
+    color: #64748b;
+}
+
+.refresh-btn.is-auto-syncing {
+    animation: spin 1s linear infinite;
+}
+
+body.perf-paused .ticker-container.is-syncing,
+body.perf-paused .ticker-sync-spinner,
+body.perf-paused .ticker-sync-dots::after,
+body.perf-paused .stat-value.stat-value-syncing,
+body.perf-paused .refresh-btn.is-auto-syncing {
+    animation-play-state: paused !important;
+}
+html.low-end-device .ticker-container.is-syncing {
+    animation: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    .ticker-container.is-syncing,
+    .ticker-sync-spinner,
+    .stat-value.stat-value-syncing,
+    .refresh-btn.is-auto-syncing {
+        animation-duration: 0.01ms !important;
+        animation-iteration-count: 1 !important;
+    }
+}
+</style>
 </head>
 <body>
     <div class="toast-container" id="toastContainer"></div>
@@ -9455,7 +9585,7 @@ html.legacy-browser .urgent-order-card.is-checked .urgent-switch-thumb { right: 
                     <label for="remember-me">تذكرني</label>
                 </div>
                 <button id="login-btn" class="btn" style="width: 100%; background-color: #bdc3c7; color: #fff; cursor: not-allowed;" disabled>جاري الاتصال بالنظام...</button>
-                <div class="signature">Implemented by Ahmed Salah Ibrahim 2025 V1.6.6.3</div>
+                <div class="signature">Implemented by Ahmed Salah Ibrahim 2025 V1.6.6.4</div>
             </div>
         </div>
 
@@ -12844,6 +12974,10 @@ document.querySelectorAll('.menu-item').forEach(item => {
             historyOldestKey: null,
             historyFullyLoaded: false,
             stationsLoadedInSession: false,
+            stationsSyncing: false,
+            stationsNeedsLoginSync: false,
+            _stationsSyncStartedAt: 0,
+            _stationsSyncFinishTimer: null,
             appConfigLoadedInSession: false,
             userProfilesLoadedInSession: false,
             faultsLimit: 100,
@@ -13313,6 +13447,31 @@ function tryRecoverConnection() {
     // نتأكد أن دالة processOfflineQueue موجودة قبل استدعائها
     if (typeof processOfflineQueue === 'function') {
         processOfflineQueue(); 
+    }
+
+    // إذا تم الدخول أثناء انقطاع الاتصال ولم تُحدّث بيانات المحطات بعد في هذه الجلسة، نحدّثها فور عودة الاتصال
+    if (navigator.onLine && isFirebaseConnected && appData && appData.currentUser && appData.stationsNeedsLoginSync && !appData.stationsLoadedInSession && !appData._stationsFetching) {
+        var stScr = document.getElementById('stations-screen');
+        var onStations = !!(stScr && stScr.classList.contains('active'));
+        if (onStations && typeof setStationsSyncingState === 'function') {
+            setStationsSyncingState(true);
+            if (typeof renderZonesTabs === 'function') renderZonesTabs();
+            var atRec = document.querySelector('.nav-tab.active');
+            if (typeof renderStations === 'function') renderStations(atRec ? atRec.dataset.zone : (appData.currentZone || 'all'));
+        }
+        if (typeof window.mrPreloadStatus === 'function') window.mrPreloadStatus(true);
+        if (typeof loadStations === 'function') {
+            loadStations(function() {
+                var stScrNow = document.getElementById('stations-screen');
+                if (stScrNow && stScrNow.classList.contains('active')) {
+                    if (typeof renderZonesTabs === 'function') renderZonesTabs();
+                    var atNow = document.querySelector('.nav-tab.active');
+                    if (typeof renderStations === 'function') renderStations(atNow ? atNow.dataset.zone : (appData.currentZone || 'all'));
+                    if (typeof window.syncTickerAnimationSpeed === 'function') window.syncTickerAnimationSpeed(true);
+                    if (typeof window.syncPendingFaultReportsFromServer === 'function') window.syncPendingFaultReportsFromServer();
+                }
+            }, { forceReload: true, isLoginSync: true });
+        }
     }
 }
 
@@ -14520,10 +14679,304 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
         // تحميل الشعار والإعدادات عند بدء التطبيق ليظهر لوجو صفحة الدخول من أول مرة
         (function(){ function initLoginLogo(){ try { loadAppConfig(function(){ if (typeof applyAppLogo === 'function') applyAppLogo(appData.logoUrl || null); }); } catch(e) {} } if (document.readyState === 'complete') initLoginLogo(); else window.addEventListener('load', initLoginLogo); })();
 
-        // --- تحميل عند استدعاء الشاشة فقط (Lazy) مع الحفاظ على التحديث اللحظي ---
+        // --- محرك التزامن التفاضلي السريع لمحطات توشكى (Delta Sync + ضغط Gzip عبر REST لتقليل استهلاك الباقة وسرعة الاستجابة) ---
+        var STATIONS_SYNC_STORAGE_KEY = 'toshka_stations_sync_map';
+        var STATIONS_DELTA_MAX_KEYS = 30;
+        var __localStationsSyncMap = null;
+        var __stationsSilentRetryTimer = null;
+        var __lastManualStationsRefreshTs = 0;
+        var __lastManualStationsDeltaCount = -1;
+
+        function __isSyncMetaKey(k) {
+            return !k || k.charAt(0) === '_';
+        }
+        function __generateStationSyncRev(prevRev) {
+            var base = Date.now() * 1000 + Math.floor(Math.random() * 1000);
+            var prev = Number(prevRev) || 0;
+            return base === prev ? (base + 1) : base;
+        }
+        function readLocalStationsSyncMap() {
+            if (__localStationsSyncMap && typeof __localStationsSyncMap === 'object') return __localStationsSyncMap;
+            try {
+                var raw = localStorage.getItem(STATIONS_SYNC_STORAGE_KEY);
+                if (raw) {
+                    var parsed = JSON.parse(raw);
+                    if (parsed && typeof parsed === 'object') {
+                        __localStationsSyncMap = parsed;
+                        return __localStationsSyncMap;
+                    }
+                }
+            } catch (_) {}
+            __localStationsSyncMap = {};
+            return __localStationsSyncMap;
+        }
+        function saveLocalStationsSyncMap(map) {
+            __localStationsSyncMap = (map && typeof map === 'object') ? map : {};
+            try { localStorage.setItem(STATIONS_SYNC_STORAGE_KEY, JSON.stringify(__localStationsSyncMap)); } catch (_) {}
+        }
+        function touchStationSync(stationKeys) {
+            try {
+                var list = Array.isArray(stationKeys) ? stationKeys : [stationKeys];
+                var clean = [];
+                for (var i = 0; i < list.length; i++) {
+                    var k = String(list[i] || '').trim();
+                    if (k && !__isSyncMetaKey(k)) clean.push(k);
+                }
+                if (clean.length === 0) return;
+                var localMap = readLocalStationsSyncMap();
+                var patch = {};
+                var latestRev = 0;
+                for (var j = 0; j < clean.length; j++) {
+                    var sk = clean[j];
+                    var rev = __generateStationSyncRev(localMap[sk]);
+                    localMap[sk] = rev;
+                    patch[sk] = rev;
+                    if (rev > latestRev) latestRev = rev;
+                }
+                patch._globalRev = latestRev || __generateStationSyncRev(0);
+                saveLocalStationsSyncMap(localMap);
+                if (typeof db !== 'undefined' && db && typeof db.ref === 'function' && navigator.onLine) {
+                    db.ref('stations_sync').update(patch).catch(function() {});
+                }
+            } catch (_) {}
+        }
+        window.touchStationSync = touchStationSync;
+
+        function removeStationSync(stationKey) {
+            try {
+                var k = String(stationKey || '').trim();
+                if (!k || __isSyncMetaKey(k)) return;
+                var localMap = readLocalStationsSyncMap();
+                delete localMap[k];
+                saveLocalStationsSyncMap(localMap);
+                if (typeof db !== 'undefined' && db && typeof db.ref === 'function' && navigator.onLine) {
+                    var patch = {};
+                    patch[k] = null;
+                    patch._globalRev = __generateStationSyncRev(0);
+                    db.ref('stations_sync').update(patch).catch(function() {});
+                }
+            } catch (_) {}
+        }
+        window.removeStationSync = removeStationSync;
+
+        function seedStationsSyncIndexIfNeeded(stationsObj, remoteSyncMap) {
+            try {
+                var stKeys = Object.keys(stationsObj || {});
+                if (stKeys.length === 0) return;
+                var remote = (remoteSyncMap && typeof remoteSyncMap === 'object') ? remoteSyncMap : {};
+                var nextLocal = {};
+                var missingPatch = {};
+                var missingCount = 0;
+                var seedRev = __generateStationSyncRev(0);
+                for (var i = 0; i < stKeys.length; i++) {
+                    var k = stKeys[i];
+                    if (__isSyncMetaKey(k)) continue;
+                    if (remote[k] !== undefined && remote[k] !== null) {
+                        nextLocal[k] = remote[k];
+                    } else {
+                        nextLocal[k] = seedRev;
+                        missingPatch[k] = seedRev;
+                        missingCount++;
+                    }
+                }
+                saveLocalStationsSyncMap(nextLocal);
+                if (missingCount > 0 && typeof db !== 'undefined' && db && typeof db.ref === 'function' && navigator.onLine) {
+                    missingPatch._globalRev = seedRev;
+                    db.ref('stations_sync').update(missingPatch).catch(function() {});
+                }
+            } catch (_) {}
+        }
+        function rebuildStationsSyncIndex(stationsObj) {
+            try {
+                var stKeys = Object.keys(stationsObj || {});
+                var rev = __generateStationSyncRev(0);
+                var nextLocal = {};
+                var remotePayload = { _globalRev: rev };
+                for (var i = 0; i < stKeys.length; i++) {
+                    var k = stKeys[i];
+                    if (__isSyncMetaKey(k)) continue;
+                    nextLocal[k] = rev;
+                    remotePayload[k] = rev;
+                }
+                saveLocalStationsSyncMap(nextLocal);
+                if (typeof db !== 'undefined' && db && typeof db.ref === 'function' && navigator.onLine) {
+                    db.ref('stations_sync').set(remotePayload).catch(function() {});
+                }
+            } catch (_) {}
+        }
+        window.rebuildStationsSyncIndex = rebuildStationsSyncIndex;
+
+        function __promiseWithTimeout(promise, ms) {
+            return new Promise(function(resolve, reject) {
+                var done = false;
+                var tid = setTimeout(function() {
+                    if (done) return;
+                    done = true;
+                    reject(new Error('Timeout'));
+                }, ms);
+                promise.then(function(v) {
+                    if (done) return;
+                    done = true;
+                    clearTimeout(tid);
+                    resolve(v);
+                }).catch(function(err) {
+                    if (done) return;
+                    done = true;
+                    clearTimeout(tid);
+                    reject(err);
+                });
+            });
+        }
+
+        function fetchFirebaseJsonFast(relPath, timeoutMs, externalAbort) {
+            if (typeof fetch !== 'function' || !firebaseConfig || !firebaseConfig.databaseURL) {
+                return Promise.reject(new Error('NoFetch'));
+            }
+            var base = firebaseConfig.databaseURL.replace(/\/+$/, '');
+            var cleanPath = String(relPath || '').replace(/^\/+/, '');
+            var restUrl = base + '/' + cleanPath + '.json';
+            var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+            var tid = null;
+            var onExtAbort = null;
+            if (ctrl) {
+                tid = setTimeout(function() { try { ctrl.abort(); } catch (_) {} }, timeoutMs || 10000);
+                if (externalAbort && typeof externalAbort.add === 'function') {
+                    onExtAbort = function() { try { ctrl.abort(); } catch (_) {} };
+                    externalAbort.add(onExtAbort);
+                }
+            }
+            var cleanup = function() {
+                if (tid) { clearTimeout(tid); tid = null; }
+                if (onExtAbort && externalAbort && typeof externalAbort.delete === 'function') {
+                    externalAbort.delete(onExtAbort);
+                }
+            };
+            return fetch(restUrl, ctrl ? { cache: 'no-store', signal: ctrl.signal } : { cache: 'no-store' })
+                .then(function(res) {
+                    if (!res.ok) throw new Error('HTTP ' + res.status);
+                    return res.json();
+                })
+                .then(function(data) { cleanup(); return data; })
+                .catch(function(err) { cleanup(); throw err; });
+        }
+
+        function fetchStationsSyncIndexFromServer(abortBag) {
+            return fetchFirebaseJsonFast('stations_sync', 7000, abortBag).catch(function() {
+                if (!navigator.onLine || (abortBag && abortBag.aborted)) return Promise.reject(new Error('Offline'));
+                if (!db || typeof db.ref !== 'function') return Promise.reject(new Error('NoDb'));
+                return __promiseWithTimeout(db.ref('stations_sync').once('value').then(function(snap) { return snap.val(); }), 7000);
+            });
+        }
+
+        function fetchSingleStationFromServer(stationKey, abortBag) {
+            var encodedPath = 'stations/' + encodeURIComponent(stationKey);
+            return fetchFirebaseJsonFast(encodedPath, 8500, abortBag).catch(function() {
+                if (!navigator.onLine || (abortBag && abortBag.aborted)) return Promise.reject(new Error('Offline'));
+                if (!db || typeof db.ref !== 'function') return Promise.reject(new Error('NoDb'));
+                return __promiseWithTimeout(db.ref('stations/' + stationKey).once('value').then(function(snap) { return snap.val(); }), 8500);
+            });
+        }
+
+        function fetchStationsBatchFromServer(keys, abortBag) {
+            var list = Array.isArray(keys) ? keys.slice() : [];
+            var fetched = {};
+            var deleted = [];
+            var failed = [];
+            if (list.length === 0) return Promise.resolve({ fetched: fetched, deleted: deleted, failed: failed });
+            var idx = 0;
+            var concurrency = Math.min(6, list.length);
+            function worker() {
+                if (idx >= list.length || (abortBag && abortBag.aborted) || !navigator.onLine) return Promise.resolve();
+                var key = list[idx++];
+                return fetchSingleStationFromServer(key, abortBag).then(function(val) {
+                    if (val && typeof val === 'object') fetched[key] = val;
+                    else deleted.push(key);
+                }).catch(function() {
+                    failed.push(key);
+                }).then(worker);
+            }
+            var workers = [];
+            for (var w = 0; w < concurrency; w++) workers.push(worker());
+            return Promise.all(workers).then(function() {
+                return { fetched: fetched, deleted: deleted, failed: failed };
+            });
+        }
+
+        function fetchAllStationsFullFromServer(abortBag) {
+            // مسار واحد مضغوط (HTTPS REST + Gzip/Brotli) لتوفير 80-88% من الباقة ومنع التحميل المزدوج؛ واللجوء إلى SDK فقط عند الفشل الصريح
+            return fetchFirebaseJsonFast('stations', 25000, abortBag).catch(function() {
+                if (!navigator.onLine || (abortBag && abortBag.aborted)) return Promise.reject(new Error('Offline'));
+                if (!db || typeof db.ref !== 'function') return Promise.reject(new Error('NoDb'));
+                if (!isFirebaseConnected && typeof db.goOnline === 'function') {
+                    try { db.goOnline(); } catch (_) {}
+                }
+                return __promiseWithTimeout(db.ref('stations').once('value').then(function(snap) { return snap.val() || {}; }), 20000);
+            });
+        }
+
+        function __cancelSilentStationsRetry() {
+            if (__stationsSilentRetryTimer) {
+                clearTimeout(__stationsSilentRetryTimer);
+                __stationsSilentRetryTimer = null;
+            }
+        }
+        function __scheduleSilentStationsRetry() {
+            __cancelSilentStationsRetry();
+            if (!appData || !appData.currentUser) return;
+            __stationsSilentRetryTimer = setTimeout(function() {
+                __stationsSilentRetryTimer = null;
+                if (!appData || !appData.currentUser || !navigator.onLine || appData._stationsFetching) return;
+                if (!appData.stationsNeedsLoginSync && appData.stationsLoadedInSession) return;
+                loadStations(function() {
+                    var stScr = document.getElementById('stations-screen');
+                    if (stScr && stScr.classList.contains('active') && typeof renderStations === 'function') {
+                        if (typeof renderZonesTabs === 'function') renderZonesTabs();
+                        var at = document.querySelector('.nav-tab.active');
+                        renderStations(at ? at.dataset.zone : (appData.currentZone || 'all'));
+                        if (typeof window.syncTickerAnimationSpeed === 'function') window.syncTickerAnimationSpeed(true);
+                    }
+                }, { forceReload: true, silent: true });
+            }, 8000);
+        }
+
+        // --- إدارة حالة تحديث بيانات المحطات (مؤشر جاري تحديث البيانات) ---
+        function isStationsSyncing() {
+            return !!(appData && appData.stationsSyncing);
+        }
+        window.isStationsSyncing = isStationsSyncing;
+
+        function setStationsSyncingState(syncing) {
+            var next = !!syncing;
+            if (next) {
+                if (!appData.stationsSyncing) {
+                    appData._stationsSyncStartedAt = Date.now();
+                }
+                if (appData._stationsSyncFinishTimer) {
+                    clearTimeout(appData._stationsSyncFinishTimer);
+                    appData._stationsSyncFinishTimer = null;
+                }
+            } else {
+                appData._stationsSyncStartedAt = 0;
+                if (appData._stationsSyncFinishTimer) {
+                    clearTimeout(appData._stationsSyncFinishTimer);
+                    appData._stationsSyncFinishTimer = null;
+                }
+            }
+            appData.stationsSyncing = next;
+            var stScr = document.getElementById('stations-screen');
+            if (stScr) stScr.classList.toggle('stations-syncing', next);
+            var refBtn = document.getElementById('refresh-btn');
+            if (refBtn) refBtn.classList.toggle('is-auto-syncing', next);
+        }
+        window.setStationsSyncingState = setStationsSyncingState;
+
+        // --- تحميل عند استدعاء الشاشة فقط (Lazy) مع مزامنة تفاضلية سريعة (Delta Sync) بأقل استهلاك لبيانات Firebase والباقة ---
         function loadStations(cb, options) {
             var opts = options || {};
             var forceReload = !!opts.forceReload;
+            var forceFull = !!opts.forceFull;
+            var isLoginSync = !!opts.isLoginSync;
+            var isSilent = !!opts.silent;
             var hasMemStations = appData.stations && Object.keys(appData.stations).length > 0;
             if (!hasMemStations && !__idbStationsLoaded && typeof preloadStationsCacheFromIDB === 'function') {
                 preloadStationsCacheFromIDB().then(function() {
@@ -14539,24 +14992,35 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             var hasStations = appData.stations && Object.keys(appData.stations).length > 0;
             if (hasStations) setLastUpdateLabel(getStoredFirebaseUpdate());
 
-            // التأكد من تشغيل المستمع اللحظي (child_changed) ليحافظ على تزامن المحطات لحظياً بأقل استهلاك بيانات
-            if (appData.currentUser && typeof window.attachStationsLive === 'function') {
-                window.attachStationsLive();
-            }
-
-            var liveListenerActive = !!(appData.listeners && appData.listeners.stationsRef);
-            if (!forceReload && hasStations && (appData.stationsLoadedInSession || cacheFresh || !navigator.onLine)) {
-                if (cacheFresh) appData.stationsLoadedInSession = true;
+            if (!navigator.onLine) {
+                if (isStationsSyncing()) setStationsSyncingState(false);
                 if (cb) cb();
                 return;
             }
 
-            // إذا كانت هناك بيانات محفوظة محلياً ونحتاج لتحديثها أول مرة في الجلسة، نعرض الكاش فوراً لو كانت شاشة المحطات مفتوحة
-            if (!forceReload && hasStations) {
+            var needsFreshFromServer = forceReload || forceFull || isLoginSync || !!appData.stationsNeedsLoginSync;
+            if (!needsFreshFromServer && hasStations && (appData.stationsLoadedInSession || cacheFresh)) {
+                if (cacheFresh) appData.stationsLoadedInSession = true;
+                if (isStationsSyncing()) setStationsSyncingState(false);
+                if (appData.currentUser && typeof window.attachStationsLive === 'function') {
+                    window.attachStationsLive();
+                }
+                if (cb) cb();
+                return;
+            }
+
+            // تفعيل حالة التحديث فوراً (كتابة جاري تحديث البيانات في شريط الأعطال + إضاءة جميع علامات الإشعار + مسح القيم)
+            if (!isSilent) {
+                var wasAlreadySyncing = isStationsSyncing();
+                setStationsSyncingState(true);
                 var stationsScreen = document.getElementById('stations-screen');
                 if (stationsScreen && stationsScreen.classList.contains('active') && typeof renderStations === 'function') {
-                    var at = document.querySelector('.nav-tab.active');
-                    renderStations(at ? at.dataset.zone : 'all');
+                    var needsSyncRender = !wasAlreadySyncing || !window.__stationCardMap || window.__stationCardMap.size === 0 || window.__lastTickerSig !== '__SYNCING__';
+                    if (needsSyncRender) {
+                        if (typeof renderZonesTabs === 'function') renderZonesTabs();
+                        var at = document.querySelector('.nav-tab.active');
+                        renderStations(at ? at.dataset.zone : (appData.currentZone || 'all'));
+                    }
                 }
             }
 
@@ -14567,45 +15031,190 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             }
             appData._stationsFetching = true;
             appData._stationsFetchCallbacks = cb ? [cb] : [];
+            __cancelSilentStationsRetry();
 
             var stSettled = false;
-            var stRestTimer = null;
-            var finishStationsFetch = function(d, ok) {
+            var abortBag = new Set();
+            abortBag.aborted = false;
+            var triggerAllAborts = function() {
+                abortBag.aborted = true;
+                abortBag.forEach(function(fn) { try { fn(); } catch (_) {} });
+                abortBag.clear();
+            };
+            var onOfflineDuringFetch = function() {
+                if (stSettled) return;
+                triggerAllAborts();
+                finishStationsFetch(null, false, null);
+            };
+            window.addEventListener('offline', onOfflineDuringFetch);
+
+            var finishStationsFetch = function(d, ok, meta) {
                 if (stSettled) return;
                 stSettled = true;
-                if (stRestTimer) { clearTimeout(stRestTimer); stRestTimer = null; }
-                if (ok && d && typeof d === 'object') {
-                    appData.stations = d;
-                    appData.stationsLoadedInSession = true;
-                    setStationsCache(appData.stations);
-                    forceRepairStations();
-                    refreshStationsLastUpdate();
+                window.removeEventListener('offline', onOfflineDuringFetch);
+
+                var applyFinish = function() {
+                    appData._stationsSyncFinishTimer = null;
+                    if (ok && d && typeof d === 'object') {
+                        appData.stations = d;
+                        appData.stationsLoadedInSession = true;
+                        appData.stationsNeedsLoginSync = false;
+                        __cancelSilentStationsRetry();
+                        if (!meta || !meta.isDelta || meta.deltaCount > 0) {
+                            setStationsCache(appData.stations);
+                            forceRepairStations();
+                        }
+                        if (meta && meta.isManualRefresh) {
+                            __lastManualStationsDeltaCount = (typeof meta.deltaCount === 'number') ? meta.deltaCount : -1;
+                        }
+                        refreshStationsLastUpdate();
+                    }
+                    if (!isSilent) setStationsSyncingState(false);
+                    var cbs = (appData._stationsFetchCallbacks || []).slice();
+                    appData._stationsFetching = false;
+                    appData._stationsFetchCallbacks = [];
+                    if (!appData.currentUser) return;
+                    // تشغيل المستمع اللحظي الخفيف على stations_sync (~6KB فقط بدلاً من تنزيل كامل المحطات)
+                    if (typeof window.attachStationsLive === 'function') {
+                        window.attachStationsLive();
+                    }
+                    cbs.forEach(function(fn) { try { fn(); } catch(e) { console.error(e); } });
+                    if (!ok) {
+                        __scheduleSilentStationsRetry();
+                        if (!isSilent) {
+                            var stScrFail = document.getElementById('stations-screen');
+                            if (stScrFail && stScrFail.classList.contains('active') && typeof renderStations === 'function') {
+                                var atFail = document.querySelector('.nav-tab.active');
+                                renderStations(atFail ? atFail.dataset.zone : (appData.currentZone || 'all'));
+                            }
+                            if (typeof showToast === 'function') {
+                                var hasFallback = appData.stations && Object.keys(appData.stations).length > 0;
+                                showToast('warning', 'تعذر تحديث البيانات', hasFallback ? 'تأخر الاتصال بالخادم، تم عرض آخر بيانات محفوظة وسيتم التحديث تلقائياً فور الاستقرار' : 'تعذر الاتصال بالخادم لتحميل بيانات المحطات', 4500);
+                            }
+                        }
+                    }
+                };
+
+                var stScrNow = document.getElementById('stations-screen');
+                var isStationsVisible = !!(stScrNow && stScrNow.classList.contains('active'));
+                var elapsed = Date.now() - (appData._stationsSyncStartedAt || 0);
+                var minDisplayMs = (!isSilent && ok && isStationsVisible) ? 450 : 0;
+                if (minDisplayMs > 0 && elapsed < minDisplayMs) {
+                    appData._stationsSyncFinishTimer = setTimeout(applyFinish, minDisplayMs - elapsed);
+                } else {
+                    applyFinish();
                 }
-                var cbs = (appData._stationsFetchCallbacks || []).slice();
-                appData._stationsFetching = false;
-                appData._stationsFetchCallbacks = [];
-                cbs.forEach(function(fn) { try { fn(); } catch(e) { console.error(e); } });
             };
 
-            var fetchStationsViaRest = function() {
-                if (stSettled || typeof fetch !== 'function' || !firebaseConfig || !firebaseConfig.databaseURL) return;
-                var restUrl = firebaseConfig.databaseURL.replace(/\/+$/, '') + '/stations.json';
-                fetch(restUrl, { cache: 'no-store' })
-                    .then(function(res) { return res.ok ? res.json() : Promise.reject(new Error('HTTP ' + res.status)); })
-                    .then(function(d) { finishStationsFetch(d || {}, true); })
-                    .catch(function() {});
+            var runFullCompressedSync = function(remoteSyncSnapshot) {
+                fetchAllStationsFullFromServer(abortBag).then(function(fullData) {
+                    var validData = (fullData && typeof fullData === 'object') ? fullData : {};
+                    if (Object.keys(validData).length > 0) {
+                        seedStationsSyncIndexIfNeeded(validData, remoteSyncSnapshot);
+                    }
+                    finishStationsFetch(validData, true, { isDelta: false, isManualRefresh: !!opts.isManualRefresh });
+                }).catch(function() {
+                    finishStationsFetch(null, false, null);
+                });
             };
 
-            if (!isFirebaseConnected && db && typeof db.goOnline === 'function') {
-                try { db.goOnline(); } catch (_) {}
+            // إذا طُلب تحديث كامل صريح أو لا يوجد كاش محلي بعد، نجلب نسخة مضغوطة واحدة فقط عبر REST
+            var localSyncMap = readLocalStationsSyncMap();
+            var hasLocalSyncIndex = Object.keys(localSyncMap).length > 0;
+            if (forceFull || !hasStations || !hasLocalSyncIndex) {
+                if (hasStations && !hasLocalSyncIndex && !forceFull) {
+                    // أول ترقية من نسخة قديمة: نقرأ فهرس التزامن أولاً (إن وجد) مع التحديث الكامل المضغوط مرة واحدة فقط
+                    fetchStationsSyncIndexFromServer(abortBag).catch(function() { return null; }).then(function(remMap) {
+                        runFullCompressedSync(remMap);
+                    });
+                } else {
+                    runFullCompressedSync(null);
+                }
+                return;
             }
-            // إذا تأخر WebSocket عند أول فتح على شبكة الموبايل، نستكمل التحميل فوراً عبر HTTPS REST دون انتظار
-            stRestTimer = setTimeout(fetchStationsViaRest, isFirebaseConnected ? 4000 : 1500);
 
-            db.ref('stations').once('value').then(function(snap) {
-                finishStationsFetch(snap.val() || {}, true);
-            }).catch(function(){
-                finishStationsFetch(null, false);
+            // المسار السريع (Delta Sync): جلب فهرس المراجعات الصغير (~1.5KB مضغوط) ثم جلب المحطات المتغيرة فقط!
+            fetchStationsSyncIndexFromServer(abortBag).then(function(remoteSyncMap) {
+                if (!remoteSyncMap || typeof remoteSyncMap !== 'object') {
+                    runFullCompressedSync(null);
+                    return;
+                }
+                var remoteKeys = Object.keys(remoteSyncMap).filter(function(k) { return !__isSyncMetaKey(k) && remoteSyncMap[k] !== null && remoteSyncMap[k] !== undefined; });
+                var localStationKeys = Object.keys(appData.stations || {});
+                // التأكد أن الفهرس على الخادم مكتمل (يغطي المحطات الموجودة) وإلا نقوم بتحديث كامل مرة واحدة وبناء الفهرس
+                if (remoteKeys.length === 0 || (localStationKeys.length > 0 && remoteKeys.length < Math.floor(localStationKeys.length * 0.7))) {
+                    runFullCompressedSync(remoteSyncMap);
+                    return;
+                }
+
+                var remoteKeySet = {};
+                var changedKeys = [];
+                for (var i = 0; i < remoteKeys.length; i++) {
+                    var rk = remoteKeys[i];
+                    remoteKeySet[rk] = true;
+                    if (!appData.stations[rk] || String(localSyncMap[rk]) !== String(remoteSyncMap[rk])) {
+                        changedKeys.push(rk);
+                    }
+                }
+                var removedKeys = [];
+                for (var j = 0; j < localStationKeys.length; j++) {
+                    var lk = localStationKeys[j];
+                    if (!remoteKeySet[lk] && localSyncMap[lk] !== undefined) {
+                        removedKeys.push(lk);
+                    }
+                }
+
+                // لا توجد أي محطات تغيّرت: استهلاك ~1.5KB فقط وسرعة فورية!
+                if (changedKeys.length === 0 && removedKeys.length === 0) {
+                    finishStationsFetch(appData.stations, true, { isDelta: true, deltaCount: 0, isManualRefresh: !!opts.isManualRefresh });
+                    return;
+                }
+
+                // إذا تغيّر عدد كبير من المحطات (>30)، فإن طلباً واحداً مضغوطاً لـ /stations.json أسرع وأوفر في الباقة
+                if (changedKeys.length > STATIONS_DELTA_MAX_KEYS) {
+                    runFullCompressedSync(remoteSyncMap);
+                    return;
+                }
+
+                // جلب المحطات المتغيرة فقط على دفعات متوازية (بحد أقصى 6 طلبات متزامنة)
+                fetchStationsBatchFromServer(changedKeys, abortBag).then(function(res) {
+                    if (res.failed.length > 0) {
+                        // محاولة أخيرة سريعة للمحطات التي فشلت فقط قبل التراجع
+                        return fetchStationsBatchFromServer(res.failed, abortBag).then(function(retryRes) {
+                            Object.assign(res.fetched, retryRes.fetched);
+                            res.deleted = res.deleted.concat(retryRes.deleted);
+                            res.failed = retryRes.failed;
+                            return res;
+                        });
+                    }
+                    return res;
+                }).then(function(res) {
+                    if (res.failed.length > 0) {
+                        finishStationsFetch(null, false, null);
+                        return;
+                    }
+                    var nextStations = appData.stations || {};
+                    var nextSyncMap = Object.assign({}, localSyncMap);
+                    Object.keys(res.fetched).forEach(function(k) {
+                        nextStations[k] = res.fetched[k];
+                        nextSyncMap[k] = remoteSyncMap[k];
+                        if (!appData.pendingReportsByStation) appData.pendingReportsByStation = {};
+                        appData.pendingReportsByStation[k] = (res.fetched[k].pendingReports && typeof res.fetched[k].pendingReports === 'object')
+                            ? Object.assign({}, res.fetched[k].pendingReports)
+                            : {};
+                    });
+                    res.deleted.concat(removedKeys).forEach(function(k) {
+                        delete nextStations[k];
+                        delete nextSyncMap[k];
+                        if (appData.pendingReportsByStation) delete appData.pendingReportsByStation[k];
+                    });
+                    saveLocalStationsSyncMap(nextSyncMap);
+                    finishStationsFetch(nextStations, true, { isDelta: true, deltaCount: changedKeys.length + removedKeys.length, isManualRefresh: !!opts.isManualRefresh });
+                }).catch(function() {
+                    finishStationsFetch(null, false, null);
+                });
+            }).catch(function() {
+                finishStationsFetch(null, false, null);
             });
         }
         function loadUserProfiles(cb, forceReload) {
@@ -14925,7 +15534,8 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             if (!appData.currentUser) return;
             if (!appData.listeners) appData.listeners = {};
             if (appData.listeners.stationsRef) return;
-            var ref = db.ref('stations');
+            // الاشتراك على العقدة الخفيفة stations_sync (~6KB فقط) بدلاً من stations (~5MB) لتوفير أكثر من 99% من استهلاك Firebase والباقة
+            var ref = db.ref('stations_sync');
             appData.listeners.stationsRef = ref;
             var cacheObj = readStationsCacheLazy();
             var hasStations = appData.stations && Object.keys(appData.stations).length > 0;
@@ -14937,25 +15547,32 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             }
             
             // تحسين أداء الأجهزة الضعيفة: دمج التحديثات في إطار رسم واحد وتحديث الكارت المتغير فقط بدلاً من إعادة بناء 282 كارت.
-            // لا يتم تأخير تحديث بيانات الذاكرة أو Firebase؛ الدمج يخص رسم الواجهة فقط.
             var stationRenderQueued = false;
             var stationCacheTimer = null;
             var pendingChangedKeys = new Set();
             var lastUpdatedStationKey = null;
-            function scheduleStationRender(changedKey) {
+            var needsFullRenderFlag = false;
+            var liveDeltaQueue = new Set();
+            var liveRemoteRevs = {};
+            var liveDeltaTimer = null;
+
+            function scheduleStationRender(changedKey, forceFullRender) {
                 if (changedKey) {
                     lastUpdatedStationKey = changedKey;
                     pendingChangedKeys.add(changedKey);
                 }
+                if (forceFullRender) needsFullRenderFlag = true;
                 if (stationRenderQueued) return;
                 stationRenderQueued = true;
                 requestAnimationFrame(function() {
                     stationRenderQueued = false;
                     var keysBatch = Array.from(pendingChangedKeys);
+                    var doFull = needsFullRenderFlag;
                     pendingChangedKeys.clear();
+                    needsFullRenderFlag = false;
                     var stationsScreen = document.getElementById('stations-screen');
                     if (stationsScreen && stationsScreen.classList.contains('active')) {
-                        if (keysBatch.length > 0 && typeof window.patchStationCards === 'function') {
+                        if (!doFull && keysBatch.length > 0 && typeof window.patchStationCards === 'function') {
                             window.patchStationCards(keysBatch);
                         } else {
                             var at = document.querySelector('.nav-tab.active');
@@ -14991,26 +15608,125 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                     setStationsCache(appData.stations);
                 }
             };
-            // استخدام child_changed مع تحديث فوري للذاكرة، ورسم موضعي فوري للكارت المتغير فقط.
-            ref.on('child_changed', function(snap) {
-                var stationData = snap.val();
-                // إصلاح: استخدام snap.key بدلاً من stationData.name لضمان دقة المفتاح
+            appData.listeners.clearDeltaTimer = function() {
+                if (liveDeltaTimer !== null) {
+                    clearTimeout(liveDeltaTimer);
+                    liveDeltaTimer = null;
+                }
+                liveDeltaQueue.clear();
+            };
+
+            function flushLiveDeltaQueue() {
+                liveDeltaTimer = null;
+                if (!appData.currentUser || !appData.listeners || appData.listeners.stationsRef !== ref) {
+                    liveDeltaQueue.clear();
+                    return;
+                }
+                if (appData._stationsFetching) {
+                    // التحديث الرئيسي جارٍ بالفعل وسيتولى المزامنة الكاملة؛ نؤجل الطابور قليلاً
+                    liveDeltaQueue.clear();
+                    return;
+                }
+                var keys = Array.from(liveDeltaQueue);
+                liveDeltaQueue.clear();
+                if (keys.length === 0) return;
+
+                // إذا تغيّر أكثر من 30 محطة دفعة واحدة (مثل استعادة نسخة احتياطية)، نجلب نسخة مضغوطة واحدة بدلاً من 31+ طلباً منفرداً
+                if (keys.length > STATIONS_DELTA_MAX_KEYS) {
+                    loadStations(function() {
+                        scheduleStationRender(null, true);
+                    }, { forceReload: true, forceFull: true, silent: true });
+                    return;
+                }
+
+                fetchStationsBatchFromServer(keys, null).then(function(res) {
+                    if (!appData.currentUser) return;
+                    if (!appData.stations) appData.stations = {};
+                    var localMap = readLocalStationsSyncMap();
+                    var mapDirty = false;
+                    var anyDeleted = false;
+                    var latestTs = '';
+                    Object.keys(res.fetched).forEach(function(stKey) {
+                        var stData = res.fetched[stKey];
+                        if (!stData) return;
+                        appData.stations[stKey] = stData;
+                        if (!appData.pendingReportsByStation) appData.pendingReportsByStation = {};
+                        appData.pendingReportsByStation[stKey] = (stData.pendingReports && typeof stData.pendingReports === 'object')
+                            ? Object.assign({}, stData.pendingReports)
+                            : {};
+                        if (liveRemoteRevs[stKey] !== undefined) {
+                            localMap[stKey] = liveRemoteRevs[stKey];
+                            mapDirty = true;
+                        }
+                        if (stData.lastUpdate) latestTs = stData.lastUpdate;
+                        scheduleStationRender(stKey, false);
+                    });
+                    res.deleted.forEach(function(stKey) {
+                        if (appData.stations[stKey]) {
+                            delete appData.stations[stKey];
+                            anyDeleted = true;
+                        }
+                        if (appData.pendingReportsByStation) delete appData.pendingReportsByStation[stKey];
+                        if (localMap[stKey] !== undefined) {
+                            delete localMap[stKey];
+                            mapDirty = true;
+                        }
+                    });
+                    if (mapDirty) saveLocalStationsSyncMap(localMap);
+                    if (Object.keys(res.fetched).length > 0 || anyDeleted) {
+                        scheduleStationsCache();
+                        if (latestTs) applyStationsUpdateTime(latestTs);
+                        if (anyDeleted) scheduleStationRender(null, true);
+                    }
+                }).catch(function() {});
+            }
+
+            function onSyncKeyEvent(snap) {
                 var stationKey = snap.key;
-                if (stationData && stationKey) {
-                    appData.stations[stationKey] = stationData;
-                    if (!appData.pendingReportsByStation) appData.pendingReportsByStation = {};
-                    appData.pendingReportsByStation[stationKey] = (stationData.pendingReports && typeof stationData.pendingReports === 'object')
-                        ? Object.assign({}, stationData.pendingReports)
-                        : {};
+                if (!stationKey || __isSyncMetaKey(stationKey)) return;
+                if (appData._stationsFetching) return;
+                var remoteRev = snap.val();
+                if (remoteRev === null || remoteRev === undefined) return;
+                var localMap = readLocalStationsSyncMap();
+                // تجاهل المحطات المطابقة تماماً للنسخة المحلية (بما فيها التعديلات التي حفظها هذا الجهاز للتو: 0 بايت تحميل!)
+                if (appData.stations && appData.stations[stationKey] && String(localMap[stationKey]) === String(remoteRev)) {
+                    return;
+                }
+                liveRemoteRevs[stationKey] = remoteRev;
+                liveDeltaQueue.add(stationKey);
+                if (liveDeltaTimer !== null) clearTimeout(liveDeltaTimer);
+                liveDeltaTimer = setTimeout(flushLiveDeltaQueue, 120);
+            }
+
+            ref.on('child_changed', onSyncKeyEvent);
+            ref.on('child_added', onSyncKeyEvent);
+            ref.on('child_removed', function(snap) {
+                var stationKey = snap.key;
+                if (!stationKey || __isSyncMetaKey(stationKey)) return;
+                var localMap = readLocalStationsSyncMap();
+                var changed = false;
+                if (appData.stations && appData.stations[stationKey]) {
+                    delete appData.stations[stationKey];
+                    changed = true;
+                }
+                if (appData.pendingReportsByStation) delete appData.pendingReportsByStation[stationKey];
+                if (localMap[stationKey] !== undefined) {
+                    delete localMap[stationKey];
+                    saveLocalStationsSyncMap(localMap);
+                }
+                if (changed) {
                     scheduleStationsCache();
-                    applyStationsUpdateTime(stationData.lastUpdate);
-                    scheduleStationRender(stationKey);
+                    scheduleStationRender(null, true);
                 }
             });
         };
         window.detachStationsLive = function() {
             var ref = appData.listeners && appData.listeners.stationsRef;
             if (ref) ref.off();
+            if (appData.listeners && appData.listeners.clearDeltaTimer) {
+                appData.listeners.clearDeltaTimer();
+                delete appData.listeners.clearDeltaTimer;
+            }
             if (appData.listeners && appData.listeners.flushStationCache) {
                 appData.listeners.flushStationCache();
                 delete appData.listeners.flushStationCache;
@@ -15126,7 +15842,9 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 }
                 if (!localOnly && typeof db !== 'undefined' && db && typeof db.ref === 'function') {
                     const flagRef = db.ref('stations/' + stKey + '/pendingReports/' + reportKey);
-                    (normalizedState ? flagRef.set(normalizedState) : flagRef.remove()).catch(() => {});
+                    (normalizedState ? flagRef.set(normalizedState) : flagRef.remove()).then(() => {
+                        if (typeof touchStationSync === 'function') touchStationSync(stKey);
+                    }).catch(() => {});
                 }
             }
             __rerenderStationsForPendingAlert(stKey);
@@ -15205,7 +15923,10 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                     }
                 }
             });
-            if (changedKeys.length > 0) __rerenderStationsForPendingAlert(changedKeys);
+            if (changedKeys.length > 0) {
+                if (typeof touchStationSync === 'function') touchStationSync(changedKeys);
+                __rerenderStationsForPendingAlert(changedKeys);
+            }
         };
         window.syncPendingFaultReportsFromServer = function(force = false) {
             if (!appData.currentUser) return;
@@ -15365,14 +16086,27 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             const screenId = activeScreen.id.replace('-screen', '');
 
             if (screenId === 'stations') {
+                var nowRefMs = Date.now();
+                // الضغط الأول يجري مزامنة تفاضلية فورية (~1.5KB + المحطات المتغيرة فقط)، والضغط الثاني خلال 15 ثانية (إذا لم توجد تغييرات) يجري مطابقة كاملة مضغوطة
+                var wantFullReconcile = (__lastManualStationsDeltaCount === 0 && (nowRefMs - __lastManualStationsRefreshTs) < 15000);
+                __lastManualStationsRefreshTs = nowRefMs;
+                if (navigator.onLine) {
+                    setStationsSyncingState(true);
+                    renderZonesTabs();
+                    var curAt = document.querySelector('.nav-tab.active');
+                    renderStations(curAt ? curAt.dataset.zone : (appData.currentZone || 'all'));
+                    if (typeof window.mrPreloadStatus === 'function') window.mrPreloadStatus(true);
+                }
                 loadAppConfig(function() {
                     loadStations(function() {
                         renderZonesTabs();
                         var at = document.querySelector('.nav-tab.active');
-                        renderStations(at ? at.dataset.zone : 'all');
+                        renderStations(at ? at.dataset.zone : (appData.currentZone || 'all'));
+                        if (typeof window.syncTickerAnimationSpeed === 'function') window.syncTickerAnimationSpeed(true);
+                        if (typeof window.syncPendingFaultReportsFromServer === 'function') window.syncPendingFaultReportsFromServer(false);
                         finishRefresh();
-                    }, { forceReload: true });
-                }, true);
+                    }, { forceReload: true, forceFull: wantFullReconcile, isManualRefresh: true });
+                }, false);
                 return;
             }
 
@@ -15670,6 +16404,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             stopAutoRefresh();
             
             if (screenId === 'login') {
+                if (typeof setStationsSyncingState === 'function') setStationsSyncingState(false);
                 detachStationsLive();
                 if (typeof detachWorkOrdersLive === 'function') detachWorkOrdersLive();
                 if (typeof detachFaultReportsLive === 'function') detachFaultReportsLive();
@@ -15709,8 +16444,22 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 }
             }
             if(screenId === 'stations') {
-                loadAppConfig(function() { loadStations(function() { renderZonesTabs(); var at = document.querySelector('.nav-tab.active'); renderStations(at ? at.dataset.zone : 'all'); if (typeof window.syncTickerAnimationSpeed === 'function') window.syncTickerAnimationSpeed(true); if (typeof window.syncPendingFaultReportsFromServer === 'function') window.syncPendingFaultReportsFromServer(); }); });
-                attachStationsLive();
+                var needFreshSync = !!(appData.stationsNeedsLoginSync && navigator.onLine);
+                if (needFreshSync || appData._stationsFetching) {
+                    setStationsSyncingState(true);
+                    renderZonesTabs();
+                    var curAt = document.querySelector('.nav-tab.active');
+                    renderStations(curAt ? curAt.dataset.zone : (appData.currentZone || 'all'));
+                }
+                loadAppConfig(function() {
+                    loadStations(function() {
+                        renderZonesTabs();
+                        var at = document.querySelector('.nav-tab.active');
+                        renderStations(at ? at.dataset.zone : (appData.currentZone || 'all'));
+                        if (typeof window.syncTickerAnimationSpeed === 'function') window.syncTickerAnimationSpeed(true);
+                        if (typeof window.syncPendingFaultReportsFromServer === 'function') window.syncPendingFaultReportsFromServer();
+                    }, needFreshSync ? { forceReload: true, isLoginSync: true } : undefined);
+                });
             }
             if(screenId === 'users') {
                 loadUsersOnly(function() {
@@ -15945,6 +16694,12 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
         // تسجيل الدخول
         document.getElementById('logout-btn').addEventListener('click', () => { 
             appData.currentUser = null; 
+            appData.stationsLoadedInSession = false;
+            appData.stationsNeedsLoginSync = false;
+            appData._stationsFetching = false;
+            appData._stationsFetchCallbacks = [];
+            if (typeof __cancelSilentStationsRetry === 'function') __cancelSilentStationsRetry();
+            if (typeof setStationsSyncingState === 'function') setStationsSyncingState(false);
             
             const rememberMe = document.getElementById('remember-me').checked;
             if (!rememberMe) {
@@ -16009,6 +16764,16 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                     type: user.type,
                     permissions: appData.userTypes[user.type] ? appData.userTypes[user.type].permissions : {}
                 };
+
+                // تفعيل تحديث بيانات المحطات بعد تسجيل الدخول مع إظهار مؤشر التحديث حتى اكتمال جلب البيانات
+                appData.stationsLoadedInSession = false;
+                appData.stationsNeedsLoginSync = true;
+                if (navigator.onLine) {
+                    if (typeof setStationsSyncingState === 'function') setStationsSyncingState(true);
+                    if (typeof window.mrPreloadStatus === 'function') window.mrPreloadStatus(false);
+                } else {
+                    if (typeof setStationsSyncingState === 'function') setStationsSyncingState(false);
+                }
 
                 // تحديث آخر تاريخ دخول للمستخدم (محلياً + على Firebase)
                 try {
@@ -16549,11 +17314,39 @@ function __bindStationsContainerDelegation(container) {
     container.addEventListener('click', function(e) {
         const card = e.target && e.target.closest ? e.target.closest('.station-card') : null;
         if (!card || !container.contains(card)) return;
+        if (typeof window.isStationsSyncing === 'function' && window.isStationsSyncing()) {
+            if (typeof showToast === 'function') {
+                showToast('info', 'جاري تحديث البيانات', 'يرجى الانتظار لحين اكتمال تحديث بيانات المحطات...', 2000);
+            }
+            return;
+        }
         const stName = card.getAttribute('data-station-name');
         const stKey = card.getAttribute('data-station-key');
         const targetId = (stName && appData.stations && appData.stations[stName]) ? stName : (stKey || stName);
         if (targetId) showStationDetails(targetId);
     });
+}
+
+function __inferZoneFromStationNameForSync(stName) {
+    const s = String(stName || '').trim().toUpperCase();
+    if (s.startsWith('LIFTING-57S') || s.startsWith('LIFTING-8S') || s.startsWith('LIFTING-17S') || s.startsWith('S')) return 'Zone_S';
+    if (s.startsWith('LIFTING')) return 'Zone_O8';
+    if (s.startsWith('O1')) return 'Zone_O1';
+    if (s.startsWith('O2')) return 'Zone_O2';
+    if (s.startsWith('O3')) return 'Zone_O3';
+    if (s.startsWith('O4')) return 'Zone_O4';
+    if (s.startsWith('O5')) return 'Zone_O5';
+    if (s.startsWith('O6')) return 'Zone_O2dashO6';
+    if (s.startsWith('O8')) return 'Zone_O8';
+    if (s.startsWith('R')) return 'Zone_R';
+    const first = s.charAt(0);
+    if (first >= 'A' && first <= 'L') return 'Zone_' + first;
+    return (appData.zones && appData.zones[0]) || 'Zone_A';
+}
+
+function __getSyncPlaceholderStationEntries() {
+    if (typeof pumpsData !== 'object' || !pumpsData) return [];
+    return Object.keys(pumpsData).map(name => [name, { name: name, zone: __inferZoneFromStationNameForSync(name) }]);
 }
 
 function __createStationRenderCtx() {
@@ -16579,6 +17372,7 @@ function __createStationRenderCtx() {
         weekStartMs: weekStart.getTime(),
         alarmStartMs: alarmStart.getTime(),
         previousWeekStartMs: previousWeekStart.getTime(),
+        isSyncing: (typeof window.isStationsSyncing === 'function' && window.isStationsSyncing()),
         hasMr: typeof window.mrCardAlertHtml === 'function',
         hasPendingSummary: typeof window.getStationPendingReportsSummary === 'function',
         hasPendingCount: typeof window.getStationPendingReportsCount === 'function'
@@ -16623,6 +17417,34 @@ function __fastPendingApproval(insData) {
 }
 
 function __buildStationCardData(s, ctx) {
+    if (ctx && ctx.isSyncing) {
+        const cardClass = 'station-card status-syncing-card';
+        const innerHTML =
+            `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;">` +
+                `<div style="font-weight:bold; color:var(--primary-color); flex-grow:1;">${s.name || ''}</div>` +
+            `</div>` +
+            `<div style="display:flex; gap:5px; margin-bottom:5px;">` +
+                `<span class="station-status status-syncing-badge">—</span>` +
+                `<span class="station-status station-system-mode status-syncing-badge">—</span>` +
+            `</div>` +
+            `<div style="margin-top:5px;">` +
+                `<div class="station-card-readings" style="font-size:13px; line-height:1.25;">` +
+                    `<div>الضغط: <span class="sync-cleared-val">—</span></div>` +
+                    `<div>الجهد: <span class="sync-cleared-val">—</span></div>` +
+                    `<div style="color:var(--secondary-color);">التدفق: <span class="sync-cleared-val">—</span></div>` +
+                    `<div>المضخات: <span class="sync-cleared-val">—</span></div>` +
+                `</div>` +
+            `</div>` +
+            `<div class="station-alerts-bar">` +
+                `<div class="alert-slot slot-has-alert slot-pulse-red" title="جاري تحديث البيانات"><span class="missed-update-icon" title="جاري تحديث البيانات">!</span></div>` +
+                `<div class="alert-slot slot-has-alert slot-pulse-orange" title="جاري تحديث البيانات"><span class="missed-update-icon alert-glow-orange" title="جاري تحديث البيانات">🔧</span></div>` +
+                `<div class="alert-slot slot-has-alert slot-pulse-hourglass" title="جاري تحديث البيانات"><span class="pending-approval-badge-glow" title="جاري تحديث البيانات">⏳</span></div>` +
+                `<div class="alert-slot slot-has-alert slot-pulse-purple" title="جاري تحديث البيانات"><span class="missed-update-icon alert-glow-purple" title="جاري تحديث البيانات">🔢</span></div>` +
+                `<div class="alert-slot slot-has-alert slot-pulse-sky" title="جاري تحديث البيانات"><span class="missed-update-icon alert-glow-sky" title="جاري تحديث البيانات">📢</span></div>` +
+            `</div>`;
+        return { cardClass, innerHTML, sig: cardClass + '\n' + innerHTML };
+    }
+
     const isFault = !!(s.currentFault || s.secondaryFault);
     const isActive = (s.status === 'نشطة');
     let cardClass = isActive
@@ -16732,13 +17554,13 @@ window.syncTickerAnimationSpeed = function(force) {
     const tickerContainer = document.getElementById('ticker-container');
     const tickerContent = document.getElementById('ticker-content');
     if (!tickerContainer || !tickerContent) return;
-    if (!stationsScreen || !stationsScreen.classList.contains('active') || !tickerContainer.classList.contains('active')) {
-        // الشاشة مخفية حالياً (display:none): لا نكتب مدة خاطئة (5 ثوانٍ) ونؤجل القياس حتى العودة للشاشة الرئيسية
+    if (!stationsScreen || !stationsScreen.classList.contains('active') || !tickerContainer.classList.contains('active') || tickerContainer.classList.contains('is-syncing')) {
+        // الشاشة مخفية حالياً (display:none) أو في وضع جاري تحديث البيانات: لا نكتب مدة خاطئة ونؤجل القياس
         window.__tickerDurationValid = false;
         return;
     }
     const measureNow = () => {
-        if (!stationsScreen.classList.contains('active') || !tickerContainer.classList.contains('active')) {
+        if (!stationsScreen.classList.contains('active') || !tickerContainer.classList.contains('active') || tickerContainer.classList.contains('is-syncing')) {
             window.__tickerDurationValid = false;
             return;
         }
@@ -16790,6 +17612,49 @@ if (!window.__tickerResizeBound) {
 window.updateStationsHeaderAndTicker = function(zoneFilter = 'all') {
     const stationsObj = appData.stations || {};
     const allStations = Object.values(stationsObj);
+
+    const elTot = document.getElementById('total-stations');
+    const elAct = document.getElementById('active-stations');
+    const elIna = document.getElementById('inactive-stations');
+    const tickerContainer = document.getElementById('ticker-container');
+    const tickerContent = document.getElementById('ticker-content');
+    const tickerLabel = tickerContainer ? tickerContainer.querySelector('.ticker-label') : null;
+    const alarmBtn = document.getElementById('alarm-btn');
+    const alarmCount = document.getElementById('alarm-count');
+
+    if (typeof window.isStationsSyncing === 'function' && window.isStationsSyncing()) {
+        if (elTot) { elTot.textContent = '—'; elTot.classList.add('stat-value-syncing'); }
+        if (elAct) { elAct.textContent = '—'; elAct.classList.add('stat-value-syncing'); }
+        if (elIna) { elIna.textContent = '—'; elIna.classList.add('stat-value-syncing'); }
+        if (tickerContainer) {
+            tickerContainer.classList.add('active', 'is-syncing');
+        }
+        if (tickerLabel && !tickerLabel.querySelector('.ticker-sync-spinner')) {
+            tickerLabel.innerHTML = '<span class="ticker-sync-spinner" aria-hidden="true"></span>';
+        }
+        const syncSig = '__SYNCING__';
+        if (tickerContent && window.__lastTickerSig !== syncSig) {
+            window.__lastTickerSig = syncSig;
+            window.__tickerDurationValid = false;
+            tickerContent.style.animationDuration = '';
+            tickerContent.innerHTML = '<span class="ticker-sync-text">جاري تحديث البيانات<span class="ticker-sync-dots" aria-hidden="true"></span></span>';
+        }
+        if (alarmBtn) alarmBtn.classList.remove('flashing');
+        if (alarmCount) {
+            alarmCount.style.display = 'none';
+            alarmCount.textContent = '0';
+        }
+        return allStations;
+    }
+
+    if (elTot) elTot.classList.remove('stat-value-syncing');
+    if (elAct) elAct.classList.remove('stat-value-syncing');
+    if (elIna) elIna.classList.remove('stat-value-syncing');
+    if (tickerContainer) tickerContainer.classList.remove('is-syncing');
+    if (tickerLabel && tickerLabel.querySelector('.ticker-sync-spinner')) {
+        tickerLabel.textContent = '⚠️';
+    }
+
     let totalCount = 0;
     let activeCount = 0;
     let totalActiveFaults = 0;
@@ -16810,17 +17675,9 @@ window.updateStationsHeaderAndTicker = function(zoneFilter = 'all') {
     }
     const inactiveCount = totalCount - activeCount;
 
-    const elTot = document.getElementById('total-stations');
-    const elAct = document.getElementById('active-stations');
-    const elIna = document.getElementById('inactive-stations');
     if (elTot && elTot.textContent !== String(totalCount)) elTot.textContent = totalCount;
     if (elAct && elAct.textContent !== String(activeCount)) elAct.textContent = activeCount;
     if (elIna && elIna.textContent !== String(inactiveCount)) elIna.textContent = inactiveCount;
-
-    const tickerContainer = document.getElementById('ticker-container');
-    const tickerContent = document.getElementById('ticker-content');
-    const alarmBtn = document.getElementById('alarm-btn');
-    const alarmCount = document.getElementById('alarm-count');
 
     if (totalActiveFaults > 0) {
         const tickerParts = [];
@@ -16857,6 +17714,10 @@ window.updateStationsHeaderAndTicker = function(zoneFilter = 'all') {
             window.__lastTickerSig = '';
             window.__tickerDurationValid = false;
             if (tickerContainer) tickerContainer.classList.remove('active');
+            if (tickerContent) {
+                tickerContent.innerHTML = '';
+                tickerContent.style.animationDuration = '';
+            }
             if (alarmBtn) alarmBtn.classList.remove('flashing');
             if (alarmCount) {
                 alarmCount.style.display = 'none';
@@ -16876,6 +17737,9 @@ window.patchStationCards = function(stationKeys) {
     }
     const currentZone = window.__renderedStationsZone || 'all';
     window.updateStationsHeaderAndTicker(currentZone);
+    if (typeof window.isStationsSyncing === 'function' && window.isStationsSyncing()) {
+        return;
+    }
     const ctx = __createStationRenderCtx();
     const list = Array.isArray(stationKeys) ? stationKeys : Array.from(stationKeys || []);
     let needsFullRerender = false;
@@ -16925,16 +17789,20 @@ window.renderStations = (zoneFilter = 'all') => {
     if (io) io.disconnect();
     window.__stationCardMap.clear();
 
+    // تحديث الإحصائيات وشريط الأخبار والجرس أولاً دائماً (حتى لو كانت المحطات فارغة أثناء التحديث الأولي)
+    window.updateStationsHeaderAndTicker(zoneFilter);
+
+    const isSyncing = (typeof window.isStationsSyncing === 'function' && window.isStationsSyncing());
     const stationsObj = appData.stations || {};
-    const stationEntries = Object.entries(stationsObj);
+    let stationEntries = Object.entries(stationsObj);
+    if (stationEntries.length === 0 && isSyncing) {
+        stationEntries = __getSyncPlaceholderStationEntries();
+    }
     if (stationEntries.length === 0) {
         window.__stationsRenderDone = true;
         container.innerHTML = '<div style="text-align:center; padding:20px;">جاري تحميل البيانات...</div>';
         return;
     }
-
-    // تحديث الإحصائيات وشريط الأخبار والجرس في تمريرة واحدة بدون إعادة بناء غير ضرورية للشريط
-    window.updateStationsHeaderAndTicker(zoneFilter);
 
     // تجميع المحطات حسب المنطقة في تمريرة واحدة O(N) بدلاً من O(Z × N)
     const zoneBuckets = new Map();
@@ -16970,7 +17838,9 @@ window.renderStations = (zoneFilter = 'all') => {
             const zGroup = nonEmptyZones[zIdx];
             const separator = document.createElement('div');
             separator.className = 'zone-separator';
-            separator.innerHTML = `<span>${zGroup.name}</span> <span style="font-size:0.9rem; opacity:0.8;">(${zGroup.items.length})</span>`;
+            separator.innerHTML = ctx.isSyncing
+                ? `<span>${zGroup.name}</span>`
+                : `<span>${zGroup.name}</span> <span style="font-size:0.9rem; opacity:0.8;">(${zGroup.items.length})</span>`;
             frag.appendChild(separator);
 
             const grid = document.createElement('div');
@@ -16979,7 +17849,7 @@ window.renderStations = (zoneFilter = 'all') => {
             const items = zGroup.items;
             for (let j = 0; j < items.length; j++) {
                 const stKey = items[j].key;
-                const s = (appData.stations && appData.stations[stKey]) || items[j].data;
+                const s = (!ctx.isSyncing && appData.stations && appData.stations[stKey]) || items[j].data;
                 if (!s) continue;
                 const built = __buildStationCardData(s, ctx);
                 const card = document.createElement('div');
@@ -17634,7 +18504,8 @@ function saveDataInternal(options = {}) {
                 isWeakSignal = false;
                 updateNetworkStatus();
                 Object.assign(appData.stations[sName], updates);
-                // تم إزالة الحفظ المحلي localStorage
+                if (typeof touchStationSync === 'function') touchStationSync(sName);
+                setStationsCache(appData.stations);
                 
                 showSuccessFeedback(sName, stationFullDateTime); 
             })
@@ -18430,6 +19301,7 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
                 const updatedAfterInsp = hasWeeklyInspectionInWeek(insData, new Date());
                 await db.ref(`stations/${sName}/inspectionData/photos/${slotKey}`).set(record);
                 await db.ref(`stations/${sName}/inspectionData/photosUpdatedAfterInspection/${slotKey}`).set(updatedAfterInsp);
+                if (typeof touchStationSync === 'function') touchStationSync(sName);
                 if (!insData.photos) insData.photos = {};
                 insData.photos[slotKey] = record;
                 if (!insData.photosUpdatedAfterInspection) insData.photosUpdatedAfterInspection = {};
@@ -18535,6 +19407,8 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             });
 
             const savePromise = db.ref(`stations/${sName}/inspectionData`).update(newInsData).then(() => {
+                if (typeof touchStationSync === 'function') touchStationSync(sName);
+                setStationsCache(appData.stations);
                 db.ref('history').push(log);
                 if (typeof updateEvaluationAggregates === 'function') {
                     updateEvaluationAggregates(log);
@@ -18858,6 +19732,8 @@ if (idx === 5) { // الرقم 5 يمثل "المضخه" في مصفوفة ال�
             });
 
             const savePromise = db.ref(`stations/${sName}/inspectionData`).update(newInsData).then(() => { 
+                if (typeof touchStationSync === 'function') touchStationSync(sName);
+                setStationsCache(appData.stations);
                 db.ref('history').push(log); 
                 updateEvaluationAggregates(log);
                 return "Success";
@@ -21703,7 +22579,9 @@ function processOfflineQueue() {
         try {
             if (item.action === 'update_station') {
                 const d = item.data;
-                db.ref('stations/' + d.stationId).update(d.updates);
+                db.ref('stations/' + d.stationId).update(d.updates).then(() => {
+                    if (typeof touchStationSync === 'function') touchStationSync(d.stationId);
+                }).catch(() => {});
                 if(d.log) { db.ref('history').push(d.log); updateEvaluationAggregates(d.log); }
                 if(d.consLog) db.ref('consumption_logs').push(d.consLog);
                 // معالجة سجل الأعطال (newFaults / resolvedFaults)
@@ -21714,7 +22592,9 @@ function processOfflineQueue() {
             }
             else if (item.action === 'update_inspection') {
                 const d = item.data;
-                db.ref(`stations/${d.stationId}/inspectionData`).update(d.inspectionData);
+                db.ref(`stations/${d.stationId}/inspectionData`).update(d.inspectionData).then(() => {
+                    if (typeof touchStationSync === 'function') touchStationSync(d.stationId);
+                }).catch(() => {});
                 if(d.log) { db.ref('history').push(d.log); updateEvaluationAggregates(d.log); }
             }
             else if (item.action === 'update_profile') {
@@ -36589,6 +37469,7 @@ function addStationInSelectedZone() {
     db.ref('stations/' + sName).set(stationObj).then(() => {
         if (!appData.stations) appData.stations = {};
         appData.stations[sName] = stationObj;
+        if (typeof touchStationSync === 'function') touchStationSync(sName);
         setStationsCache(appData.stations);
         if (nameInput) nameInput.value = '';
         if (pumpsInput) pumpsInput.value = '4';
@@ -36661,8 +37542,12 @@ function editStationInSelectedZone() {
     });
 
     db.ref().update(updates).then(() => {
-        if (newName !== oldName) delete appData.stations[oldName];
+        if (newName !== oldName) {
+            delete appData.stations[oldName];
+            if (typeof removeStationSync === 'function') removeStationSync(oldName);
+        }
         appData.stations[newName] = updatedStation;
+        if (typeof touchStationSync === 'function') touchStationSync(newName);
         if (appData.currentStation === oldName) appData.currentStation = newName;
         setStationsCache(appData.stations);
         renderSettingsScreen();
@@ -36687,6 +37572,7 @@ function moveStationToZone() {
     if (zone === targetZone) return;
     db.ref('stations/' + sName + '/zone').set(targetZone).then(() => {
         appData.stations[sName].zone = targetZone;
+        if (typeof touchStationSync === 'function') touchStationSync(sName);
         setStationsCache(appData.stations);
         renderSettingsScreen();
         setSettingsUiOpen(true);
@@ -36704,6 +37590,7 @@ function deleteStationInSelectedZone() {
     if (!confirm(`هل أنت متأكد من حذف المحطة: ${sName} ؟`)) return;
     db.ref('stations/' + sName).remove().then(() => {
         if (appData.stations && appData.stations[sName]) delete appData.stations[sName];
+        if (typeof removeStationSync === 'function') removeStationSync(sName);
         setStationsCache(appData.stations);
         if (appData.currentStation === sName) {
             appData.currentStation = null;
@@ -36804,6 +37691,7 @@ function addStationFromSettings() {
     db.ref('stations/' + sName).set(stationObj).then(() => {
         if (!appData.stations) appData.stations = {};
         appData.stations[sName] = stationObj;
+        if (typeof touchStationSync === 'function') touchStationSync(sName);
         setStationsCache(appData.stations);
         if (nameInput) nameInput.value = '';
         if (pumpsInput) pumpsInput.value = '4';
@@ -36825,6 +37713,7 @@ function deleteStationFromSettings() {
     if (!confirm(`هل أنت متأكد من حذف المحطة: ${sName} ؟`)) return;
     db.ref('stations/' + sName).remove().then(() => {
         if (appData.stations && appData.stations[sName]) delete appData.stations[sName];
+        if (typeof removeStationSync === 'function') removeStationSync(sName);
         setStationsCache(appData.stations);
         if (appData.currentStation === sName) {
             appData.currentStation = null;
@@ -36943,8 +37832,12 @@ function updateStationFromSettings() {
     Object.assign(updates, profileUpdates);
 
     db.ref().update(updates).then(() => {
-        if (newName !== oldName) delete appData.stations[oldName];
+        if (newName !== oldName) {
+            delete appData.stations[oldName];
+            if (typeof removeStationSync === 'function') removeStationSync(oldName);
+        }
         appData.stations[newName] = updatedStation;
+        if (typeof touchStationSync === 'function') touchStationSync(newName);
         if (appData.currentStation === oldName) appData.currentStation = newName;
         setStationsCache(appData.stations);
         renderSettingsScreen();
@@ -40267,6 +41160,13 @@ window.addEventListener('offline', function() {
 
             targetRef.set(parsedData)
                 .then(() => {
+                    if (typeof rebuildStationsSyncIndex === 'function') {
+                        if (restorePath === '/' && parsedData && parsedData.stations && typeof parsedData.stations === 'object') {
+                            rebuildStationsSyncIndex(parsedData.stations);
+                        } else if ((restorePath === '/stations' || restorePath === 'stations') && parsedData && typeof parsedData === 'object') {
+                            rebuildStationsSyncIndex(parsedData);
+                        }
+                    }
                     _showRestoreStatus(statusDiv, 'success',
                         `✅ تمت الاستعادة بنجاح! تم رفع بيانات "${file.name}" إلى "${pathLabel}".\n` +
                         `يُنصح بتحديث الصفحة الآن.`
@@ -41136,6 +42036,7 @@ window.addEventListener('offline', function() {
         });
     }
     function rerenderStations() {
+        if (typeof window.isStationsSyncing === 'function' && window.isStationsSyncing()) return;
         const scr = $('stations-screen');
         if (!scr || !scr.classList.contains('active')) return;
         // V1.8: تحديث خانة تنبيه الاستهلاكات فقط على الكروت المرسومة بدلاً من هدم وإعادة بناء 282 كارت بالكامل
@@ -41174,6 +42075,9 @@ window.addEventListener('offline', function() {
         }
     }
     // رمز التنبيه على كارت المحطة (من يوم 29 حتى إتمام التسجيل)
+    window.mrPreloadStatus = function (force) {
+        try { loadStatus(rerenderStations, !!force); } catch (e) {}
+    };
     window.mrCardAlertHtml = function (s) {
         try {
             const mk = alertTargetCached();
