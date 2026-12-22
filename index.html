@@ -9524,6 +9524,261 @@ html.low-end-device .ticker-container.is-syncing {
         animation-iteration-count: 1 !important;
     }
 }
+
+/* ===== تحسين احترافي متجاوب لشريط إحصائيات المحطات وتبويبات المناطق (موبايل / تابلت / لاب / كمبيوتر) ===== */
+#stations-screen .dashboard-stats {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 14px !important;
+    margin: 0 0 14px 0 !important;
+    width: 100%;
+}
+#stations-screen .dashboard-stats .stat-card {
+    position: relative;
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    justify-content: flex-start !important;
+    gap: 14px !important;
+    padding: 14px 18px !important;
+    margin: 0 !important;
+    border-radius: 12px !important;
+    background: #ffffff;
+    border: 1px solid #e2e8f0 !important;
+    border-right-width: 4px !important;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.05) !important;
+    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    text-align: right !important;
+    min-width: 0;
+}
+#stations-screen .dashboard-stats .stat-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.09) !important;
+}
+#stations-screen .dashboard-stats .stat-card.stat-total    { border-right-color: #2e86c1 !important; }
+#stations-screen .dashboard-stats .stat-card.stat-active   { border-right-color: #27ae60 !important; }
+#stations-screen .dashboard-stats .stat-card.stat-inactive { border-right-color: #e74c3c !important; }
+
+#stations-screen .dashboard-stats .stat-kpi-icon {
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+#stations-screen .dashboard-stats .stat-kpi-icon svg {
+    width: 22px;
+    height: 22px;
+    display: block;
+}
+#stations-screen .dashboard-stats .stat-total .stat-kpi-icon    { background: rgba(46, 134, 193, 0.12); color: #1a5276; }
+#stations-screen .dashboard-stats .stat-active .stat-kpi-icon   { background: rgba(39, 174, 96, 0.13);  color: #1e8449; }
+#stations-screen .dashboard-stats .stat-inactive .stat-kpi-icon { background: rgba(231, 76, 60, 0.12);  color: #c0392b; }
+
+#stations-screen .dashboard-stats .stat-kpi-body {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    justify-content: center;
+    min-width: 0;
+    flex: 1;
+}
+#stations-screen .dashboard-stats .stat-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.86rem !important;
+    font-weight: 600;
+    color: #64748b;
+    line-height: 1.25;
+    margin-bottom: 2px;
+    white-space: nowrap;
+}
+#stations-screen .dashboard-stats .stat-dot {
+    display: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+#stations-screen .dashboard-stats .stat-total .stat-dot    { background: #2e86c1; }
+#stations-screen .dashboard-stats .stat-active .stat-dot   { background: #27ae60; }
+#stations-screen .dashboard-stats .stat-inactive .stat-dot { background: #e74c3c; }
+
+#stations-screen .dashboard-stats .stat-value {
+    font-size: 1.75rem !important;
+    font-weight: 800 !important;
+    line-height: 1.15 !important;
+    margin: 0 !important;
+    font-variant-numeric: tabular-nums;
+}
+#stations-screen .dashboard-stats .stat-total .stat-value    { color: #1a5276; }
+#stations-screen .dashboard-stats .stat-active .stat-value   { color: #1e8449; }
+#stations-screen .dashboard-stats .stat-inactive .stat-value { color: #c0392b; }
+
+/* شريط تبويبات المناطق */
+#stations-screen #zones-tabs.nav-tabs {
+    display: flex !important;
+    flex-wrap: wrap !important;
+    align-items: center;
+    gap: 7px !important;
+    padding: 10px 12px !important;
+    margin: 0 0 16px 0 !important;
+    background: #ffffff;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
+    overflow-x: visible !important;
+}
+#stations-screen #zones-tabs .nav-tab {
+    padding: 6px 13px !important;
+    border-radius: 999px !important;
+    background: #f1f5f9 !important;
+    color: #334155 !important;
+    border: 1px solid #dbe4ee !important;
+    font-size: 0.84rem !important;
+    font-weight: 600 !important;
+    line-height: 1.3 !important;
+    white-space: nowrap;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+    flex-shrink: 0;
+}
+#stations-screen #zones-tabs .nav-tab:hover {
+    background: #e2e8f0 !important;
+    border-color: #cbd5e1 !important;
+    color: #0f172a !important;
+}
+#stations-screen #zones-tabs .nav-tab.active {
+    background: linear-gradient(135deg, #1a5276, #2e86c1) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 3px 10px rgba(46, 134, 193, 0.32) !important;
+}
+
+/* الوضع الليلي (Dark Mode) */
+[data-theme="dark"] #stations-screen .dashboard-stats .stat-card {
+    background: #162133 !important;
+    border-color: rgba(148, 163, 184, 0.18) !important;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.28) !important;
+}
+[data-theme="dark"] #stations-screen .dashboard-stats .stat-card.stat-total    { border-right-color: #38bdf8 !important; }
+[data-theme="dark"] #stations-screen .dashboard-stats .stat-card.stat-active   { border-right-color: #4ade80 !important; }
+[data-theme="dark"] #stations-screen .dashboard-stats .stat-card.stat-inactive { border-right-color: #f87171 !important; }
+[data-theme="dark"] #stations-screen .dashboard-stats .stat-total .stat-kpi-icon    { background: rgba(56, 189, 248, 0.16); color: #38bdf8; }
+[data-theme="dark"] #stations-screen .dashboard-stats .stat-active .stat-kpi-icon   { background: rgba(74, 222, 128, 0.16); color: #4ade80; }
+[data-theme="dark"] #stations-screen .dashboard-stats .stat-inactive .stat-kpi-icon { background: rgba(248, 113, 113, 0.16); color: #f87171; }
+[data-theme="dark"] #stations-screen .dashboard-stats .stat-label { color: #94a3b8 !important; }
+[data-theme="dark"] #stations-screen .dashboard-stats .stat-total .stat-value    { color: #38bdf8 !important; }
+[data-theme="dark"] #stations-screen .dashboard-stats .stat-active .stat-value   { color: #4ade80 !important; }
+[data-theme="dark"] #stations-screen .dashboard-stats .stat-inactive .stat-value { color: #f87171 !important; }
+
+[data-theme="dark"] #stations-screen #zones-tabs.nav-tabs {
+    background: #111c2d !important;
+    border-color: rgba(148, 163, 184, 0.18) !important;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.25);
+}
+[data-theme="dark"] #stations-screen #zones-tabs .nav-tab {
+    background: #1c2a40 !important;
+    color: #cbd5e1 !important;
+    border-color: #2d405e !important;
+}
+[data-theme="dark"] #stations-screen #zones-tabs .nav-tab:hover {
+    background: #243652 !important;
+    color: #f8fafc !important;
+}
+[data-theme="dark"] #stations-screen #zones-tabs .nav-tab.active {
+    background: linear-gradient(135deg, #0284c7, #0ea5e9) !important;
+    color: #ffffff !important;
+    border-color: transparent !important;
+    box-shadow: 0 3px 12px rgba(14, 165, 233, 0.35) !important;
+}
+
+/* تابلت (769px - 1024px) */
+@media (max-width: 1024px) and (min-width: 769px) {
+    #stations-screen .dashboard-stats {
+        gap: 10px !important;
+    }
+    #stations-screen .dashboard-stats .stat-card {
+        padding: 12px 14px !important;
+        gap: 10px !important;
+    }
+    #stations-screen .dashboard-stats .stat-kpi-icon {
+        width: 38px;
+        height: 38px;
+    }
+    #stations-screen .dashboard-stats .stat-value {
+        font-size: 1.5rem !important;
+    }
+    #stations-screen #zones-tabs .nav-tab {
+        padding: 5px 11px !important;
+        font-size: 0.8rem !important;
+    }
+}
+
+/* موبايل (<= 768px): كروت KPI عمودية أنيقة + شريط مناطق انسيابي بدون سكرول بار مزعج */
+@media (max-width: 768px) {
+    #stations-screen .dashboard-stats {
+        gap: 7px !important;
+        margin: 0 0 10px 0 !important;
+    }
+    #stations-screen .dashboard-stats .stat-card {
+        flex-direction: column !important;
+        align-items: center !important;
+        justify-content: center !important;
+        text-align: center !important;
+        gap: 3px !important;
+        padding: 9px 6px !important;
+        border-radius: 10px !important;
+        border-right-width: 1px !important;
+        border-top-width: 3px !important;
+    }
+    #stations-screen .dashboard-stats .stat-card.stat-total    { border-right-color: #e2e8f0 !important; border-top-color: #2e86c1 !important; }
+    #stations-screen .dashboard-stats .stat-card.stat-active   { border-right-color: #e2e8f0 !important; border-top-color: #27ae60 !important; }
+    #stations-screen .dashboard-stats .stat-card.stat-inactive { border-right-color: #e2e8f0 !important; border-top-color: #e74c3c !important; }
+    [data-theme="dark"] #stations-screen .dashboard-stats .stat-card.stat-total    { border-right-color: rgba(148, 163, 184, 0.18) !important; border-top-color: #38bdf8 !important; }
+    [data-theme="dark"] #stations-screen .dashboard-stats .stat-card.stat-active   { border-right-color: rgba(148, 163, 184, 0.18) !important; border-top-color: #4ade80 !important; }
+    [data-theme="dark"] #stations-screen .dashboard-stats .stat-card.stat-inactive { border-right-color: rgba(148, 163, 184, 0.18) !important; border-top-color: #f87171 !important; }
+
+    #stations-screen .dashboard-stats .stat-kpi-icon {
+        display: none !important;
+    }
+    #stations-screen .dashboard-stats .stat-kpi-body {
+        align-items: center !important;
+    }
+    #stations-screen .dashboard-stats .stat-dot {
+        display: inline-block;
+    }
+    #stations-screen .dashboard-stats .stat-label {
+        font-size: 0.76rem !important;
+        margin-bottom: 1px;
+    }
+    #stations-screen .dashboard-stats .stat-value {
+        font-size: 1.3rem !important;
+    }
+
+    #stations-screen #zones-tabs.nav-tabs {
+        flex-wrap: nowrap !important;
+        overflow-x: auto !important;
+        -webkit-overflow-scrolling: touch;
+        scrollbar-width: none;
+        -ms-overflow-style: none;
+        gap: 6px !important;
+        padding: 8px 8px !important;
+        margin: 0 0 10px 0 !important;
+        border-radius: 10px;
+    }
+    #stations-screen #zones-tabs.nav-tabs::-webkit-scrollbar {
+        display: none;
+        height: 0;
+    }
+    #stations-screen #zones-tabs .nav-tab {
+        padding: 6px 12px !important;
+        font-size: 0.82rem !important;
+    }
+}
 </style>
 </head>
 <body>
@@ -9629,7 +9884,7 @@ html.low-end-device .ticker-container.is-syncing {
                     <label for="remember-me">تذكرني</label>
                 </div>
                 <button id="login-btn" class="btn" style="width: 100%; background-color: #bdc3c7; color: #fff; cursor: not-allowed;" disabled>جاري الاتصال بالنظام...</button>
-                <div class="signature">Implemented by Ahmed Salah Ibrahim 2025 V1.6.6.4</div>
+                <div class="signature">Implemented by Ahmed Salah Ibrahim 2025 V1.6.6.3</div>
             </div>
         </div>
 
@@ -9642,9 +9897,33 @@ html.low-end-device .ticker-container.is-syncing {
             </div>
 
             <div class="dashboard-stats">
-                <div class="stat-card"><div class="stat-label">الإجمالي</div><div class="stat-value" id="total-stations">0</div></div>
-                <div class="stat-card"><div class="stat-label">النشطة</div><div class="stat-value" id="active-stations">0</div></div>
-                <div class="stat-card"><div class="stat-label">المتوقفة</div><div class="stat-value" id="inactive-stations">0</div></div>
+                <div class="stat-card stat-total">
+                    <div class="stat-kpi-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+                    </div>
+                    <div class="stat-kpi-body">
+                        <div class="stat-label"><span class="stat-dot"></span>الإجمالي</div>
+                        <div class="stat-value" id="total-stations">0</div>
+                    </div>
+                </div>
+                <div class="stat-card stat-active">
+                    <div class="stat-kpi-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>
+                    </div>
+                    <div class="stat-kpi-body">
+                        <div class="stat-label"><span class="stat-dot"></span>النشطة</div>
+                        <div class="stat-value" id="active-stations">0</div>
+                    </div>
+                </div>
+                <div class="stat-card stat-inactive">
+                    <div class="stat-kpi-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
+                    </div>
+                    <div class="stat-kpi-body">
+                        <div class="stat-label"><span class="stat-dot"></span>المتوقفة</div>
+                        <div class="stat-value" id="inactive-stations">0</div>
+                    </div>
+                </div>
             </div>
             <div id="repair-alert" class="alert alert-success" style="display:none; margin-top:10px;"></div>
             <div class="nav-tabs" id="zones-tabs"></div>
@@ -17317,7 +17596,12 @@ window.handleTabClick = (zone, btn) => {
     // إزالة التنشيط من جميع الأزرار وتنشيط الزر المضغوط فوراً للاستجابة الفورية للمس
     const prevActive = document.querySelectorAll('#zones-tabs .nav-tab.active');
     for (let i = 0; i < prevActive.length; i++) prevActive[i].classList.remove('active');
-    if (btn) btn.classList.add('active');
+    if (btn) {
+        btn.classList.add('active');
+        if (window.innerWidth <= 768 && typeof btn.scrollIntoView === 'function') {
+            try { btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (_) {}
+        }
+    }
     // حفظ المنطقة في الذاكرة
     appData.currentZone = zone;
     if (__tabClickRaf) cancelAnimationFrame(__tabClickRaf);
