@@ -56,6 +56,7 @@
             var woKey = String(sp.get('wo') || '').trim();
             if (woKey) {
                 window.__pendingWorkOrderKey = woKey;
+                window.__persistentWorkOrderHighlightKey = woKey;
                 window.__pendingWorkOrderHighlightAttempts = 0;
             }
         } catch (_) {}
@@ -16965,6 +16966,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 const uType = appData.currentUser ? appData.currentUser.type : '';
                 if (uType !== 'admin' && uType !== 'engineer' && uType !== 'supervisor') {
                     window.__pendingWorkOrderKey = null;
+                    window.__persistentWorkOrderHighlightKey = null;
                     alert('⚠️ ليس لديك صلاحية للوصول إلى شاشة أوامر الشغل');
                     return;
                 }
@@ -17454,6 +17456,7 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                         showScreen('work-orders');
                     } else {
                         window.__pendingWorkOrderKey = null;
+                        window.__persistentWorkOrderHighlightKey = null;
                         try { window.history.replaceState(null, null, window.location.pathname); } catch (e) {}
                         alert('⚠️ ليس لديك صلاحية للوصول إلى شاشة أوامر الشغل');
                         showScreen('stations');
@@ -34133,6 +34136,7 @@ function showOrderInfoModal(reporter, date, confirmedBy, orderKey) {
         }
         if (woKey) {
             window.__pendingWorkOrderKey = woKey;
+            window.__persistentWorkOrderHighlightKey = woKey;
             window.__pendingWorkOrderHighlightAttempts = 0;
         }
     } catch (e) {}
@@ -34143,6 +34147,8 @@ document.addEventListener('click', function() {
     document.querySelectorAll('.wo-row-target-highlight').forEach(function(row) {
         row.classList.remove('wo-row-target-highlight');
     });
+    window.__persistentWorkOrderHighlightKey = null;
+    window.__pendingWorkOrderKey = null;
 }, { capture: true, once: false });
 
 function renderWorkOrdersTables(forceReload = false, silent = false) {
@@ -34541,10 +34547,13 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
         }
 
         // الوقوف على العطل نفسه إذا تم الفتح من زر (تم / تعليق)
-        if (window.__pendingWorkOrderKey && Object.keys(workOrdersMap || {}).length > 0) {
-            const targetKey = String(window.__pendingWorkOrderKey);
+        const workOrderHighlightKey = window.__pendingWorkOrderKey || window.__persistentWorkOrderHighlightKey;
+        if (workOrderHighlightKey && Object.keys(workOrdersMap || {}).length > 0) {
+            const targetKey = String(workOrderHighlightKey);
+            window.__persistentWorkOrderHighlightKey = targetKey;
             if (targetKey === '1') {
                 window.__pendingWorkOrderKey = null;
+                window.__persistentWorkOrderHighlightKey = null;
                 try {
                     window.history.replaceState({ screen: 'work-orders' }, null, window.location.pathname + '#work-orders');
                 } catch (e) {}
@@ -34588,6 +34597,7 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                         setTimeout(() => renderWorkOrdersTables(true, true), 500);
                     } else {
                         window.__pendingWorkOrderKey = null;
+                        window.__persistentWorkOrderHighlightKey = null;
                         if (typeof __woToast === 'function') {
                             __woToast('تعذر العثور على أمر الشغل المطلوب');
                         }
