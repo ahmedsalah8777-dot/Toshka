@@ -54,10 +54,15 @@
         try {
             var sp = new URLSearchParams(window.location.search || '');
             var woKey = String(sp.get('wo') || '').trim();
+            if (!woKey) {
+                try { woKey = String(sessionStorage.getItem('toshka_pending_work_order') || '').trim(); } catch (_) {}
+            }
             if (woKey) {
                 window.__pendingWorkOrderKey = woKey;
                 window.__persistentWorkOrderHighlightKey = woKey;
                 window.__pendingWorkOrderHighlightAttempts = 0;
+                try { sessionStorage.setItem('toshka_pending_work_order', woKey); } catch (_) {}
+                try { sessionStorage.setItem('toshka_pending_work_order', woKey); } catch (_) {}
             }
         } catch (_) {}
     })();
@@ -16965,6 +16970,9 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
             if (screenId === 'work-orders' || screenId === 'archive-work-orders' || screenId === 'department-dashboard') {
                 const uType = appData.currentUser ? appData.currentUser.type : '';
                 if (uType !== 'admin' && uType !== 'engineer' && uType !== 'supervisor') {
+                    if (!appData.currentUser && (window.__pendingWorkOrderKey || window.__persistentWorkOrderHighlightKey)) {
+                        return;
+                    }
                     window.__pendingWorkOrderKey = null;
                     window.__persistentWorkOrderHighlightKey = null;
                     alert('⚠️ ليس لديك صلاحية للوصول إلى شاشة أوامر الشغل');
@@ -17451,12 +17459,29 @@ document.getElementById('emergency-image-modal').addEventListener('click', funct
                 updateMenuPermissions();
 
                 const canAccessWorkOrders = (userType === 'admin' || userType === 'engineer' || userType === 'supervisor');
-                if (window.__pendingWorkOrderKey) {
+                let pendingWorkOrderKey = window.__pendingWorkOrderKey || window.__persistentWorkOrderHighlightKey;
+                if (!pendingWorkOrderKey) {
+                    try {
+                        pendingWorkOrderKey = String(sessionStorage.getItem('toshka_pending_work_order') || '').trim();
+                    } catch (_) {}
+                }
+                if (!pendingWorkOrderKey) {
+                    try {
+                        pendingWorkOrderKey = String(new URLSearchParams(window.location.search || '').get('wo') || '').trim();
+                    } catch (_) {}
+                }
+                if (pendingWorkOrderKey) {
+                    window.__pendingWorkOrderKey = pendingWorkOrderKey;
+                    window.__persistentWorkOrderHighlightKey = pendingWorkOrderKey;
+                    try { sessionStorage.setItem('toshka_pending_work_order', pendingWorkOrderKey); } catch (_) {}
                     if (canAccessWorkOrders) {
-                        showScreen('work-orders');
+                        setTimeout(function() {
+                            showScreen('work-orders');
+                        }, 100);
                     } else {
                         window.__pendingWorkOrderKey = null;
                         window.__persistentWorkOrderHighlightKey = null;
+                        try { sessionStorage.removeItem('toshka_pending_work_order'); } catch (_) {}
                         try { window.history.replaceState(null, null, window.location.pathname); } catch (e) {}
                         alert('⚠️ ليس لديك صلاحية للوصول إلى شاشة أوامر الشغل');
                         showScreen('stations');
@@ -34127,6 +34152,9 @@ function showOrderInfoModal(reporter, date, confirmedBy, orderKey) {
     try {
         const sp = new URLSearchParams(window.location.search || '');
         let woKey = sp.get('wo') || '';
+        if (!woKey) {
+            try { woKey = String(sessionStorage.getItem('toshka_pending_work_order') || '').trim(); } catch (_) {}
+        }
         if (!woKey && window.location.hash) {
             const hashStr = window.location.hash.replace(/^#/, '');
             if (hashStr.includes('wo=')) {
@@ -34149,6 +34177,7 @@ document.addEventListener('click', function() {
     });
     window.__persistentWorkOrderHighlightKey = null;
     window.__pendingWorkOrderKey = null;
+    try { sessionStorage.removeItem('toshka_pending_work_order'); } catch (_) {}
 }, { capture: true, once: false });
 
 function renderWorkOrdersTables(forceReload = false, silent = false) {
@@ -34165,7 +34194,8 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
     if (!activeBody || !archiveBody) return;
 
     // إذا كان هناك توجيه لعطل محدد من زر (تم / تعليق)، نصفر الفلاتر الجارية لضمان ظهور العطل
-    if (window.__pendingWorkOrderKey && window.__pendingWorkOrderKey !== '1') {
+    const workOrderFilterKey = window.__pendingWorkOrderKey || window.__persistentWorkOrderHighlightKey;
+    if (workOrderFilterKey && workOrderFilterKey !== '1') {
         const fz = document.getElementById('wo-filter-zone');
         const fs = document.getElementById('wo-filter-station');
         const fd = document.getElementById('wo-filter-dept');
@@ -34278,8 +34308,8 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
             if(btnLoadMore) btnLoadMore.style.display = 'none';
         } else {
             // إذا كان هناك توجيه لعطل محدد في الأوامر الجارية نتأكد أن الحد الأقصى للعرض يشمله
-            if (window.__pendingWorkOrderKey && window.__pendingWorkOrderKey !== '1') {
-                const targetIdx = activeOrders.findIndex(o => o.key === window.__pendingWorkOrderKey || o.reportId === window.__pendingWorkOrderKey);
+            if (workOrderFilterKey && workOrderFilterKey !== '1') {
+                const targetIdx = activeOrders.findIndex(o => o.key === workOrderFilterKey || o.reportId === workOrderFilterKey);
                 if (targetIdx >= appData.activeOrdersLimit) {
                     appData.activeOrdersLimit = targetIdx + 20;
                 }
@@ -34466,9 +34496,9 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                 ts: parseCustomDateMs(`${o.fixDate || '01/01/1970'} ${o.fixTime || '00:00:00'}`) || 0
             }));
             sortableArchive.sort((a, b) => b.ts - a.ts);
-            if (window.__pendingWorkOrderKey && window.__pendingWorkOrderKey !== '1') {
+            if (workOrderFilterKey && workOrderFilterKey !== '1') {
                 const targetArchiveIdx = sortableArchive.findIndex(x =>
-                    x.o.key === window.__pendingWorkOrderKey || x.o.reportId === window.__pendingWorkOrderKey
+                    x.o.key === workOrderFilterKey || x.o.reportId === workOrderFilterKey
                 );
                 if (targetArchiveIdx >= appData.archiveOrdersLimit) {
                     appData.archiveOrdersLimit = targetArchiveIdx + 20;
