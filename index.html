@@ -3673,7 +3673,7 @@
 tr.wo-row-target-highlight {
     outline: 3px solid #27ae60 !important;
     outline-offset: -2px;
-    animation: woTargetPulse 1.4s ease-in-out 5;
+    box-shadow: inset 0 0 0 3px #27ae60, 0 0 16px rgba(39, 174, 96, 0.45);
     position: relative;
     z-index: 2;
 }
@@ -34138,6 +34138,13 @@ function showOrderInfoModal(reporter, date, confirmedBy, orderKey) {
     } catch (e) {}
 })();
 
+// إزالة تظليل أمر الشغل عند أول نقرة في أي مكان بالشاشة
+document.addEventListener('click', function() {
+    document.querySelectorAll('.wo-row-target-highlight').forEach(function(row) {
+        row.classList.remove('wo-row-target-highlight');
+    });
+}, { capture: true, once: false });
+
 function renderWorkOrdersTables(forceReload = false, silent = false) {
     const activeBody = document.getElementById('active-work-orders-body');
     const archiveBody = document.getElementById('archive-work-orders-body');
@@ -34550,6 +34557,9 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                     const highlightRow = () => {
                         const rowEl = document.getElementById(rowId);
                         if (!rowEl) return false;
+                        document.querySelectorAll('.wo-row-target-highlight').forEach(function(row) {
+                            row.classList.remove('wo-row-target-highlight');
+                        });
                         rowEl.classList.add('wo-row-target-highlight');
                         rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
                         window.__pendingWorkOrderKey = null;
