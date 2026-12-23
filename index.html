@@ -48,6 +48,18 @@
             }
         } catch (_) {}
     })();
+
+    // التقاط أمر الشغل مبكراً قبل تحميل البيانات أو شاشة الدخول
+    (function(){
+        try {
+            var sp = new URLSearchParams(window.location.search || '');
+            var woKey = String(sp.get('wo') || '').trim();
+            if (woKey) {
+                window.__pendingWorkOrderKey = woKey;
+                window.__pendingWorkOrderHighlightAttempts = 0;
+            }
+        } catch (_) {}
+    })();
     </script>
     <style>
         :root {
@@ -34121,6 +34133,7 @@ function showOrderInfoModal(reporter, date, confirmedBy, orderKey) {
         }
         if (woKey) {
             window.__pendingWorkOrderKey = woKey;
+            window.__pendingWorkOrderHighlightAttempts = 0;
         }
     } catch (e) {}
 })();
@@ -34440,6 +34453,14 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                 ts: parseCustomDateMs(`${o.fixDate || '01/01/1970'} ${o.fixTime || '00:00:00'}`) || 0
             }));
             sortableArchive.sort((a, b) => b.ts - a.ts);
+            if (window.__pendingWorkOrderKey && window.__pendingWorkOrderKey !== '1') {
+                const targetArchiveIdx = sortableArchive.findIndex(x =>
+                    x.o.key === window.__pendingWorkOrderKey || x.o.reportId === window.__pendingWorkOrderKey
+                );
+                if (targetArchiveIdx >= appData.archiveOrdersLimit) {
+                    appData.archiveOrdersLimit = targetArchiveIdx + 20;
+                }
+            }
             const displayedArchive = sortableArchive.slice(0, appData.archiveOrdersLimit).map(x => x.o);
             const archiveRowsHtml = [];
             displayedArchive.forEach(order => {
@@ -34455,7 +34476,7 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
                     : '';
 
                 archiveRowsHtml.push(`
-                    <tr>
+                    <tr id="wo-archive-row-${order.key}" data-wo-key="${order.key}">
                         ${archiveSelectCell}
                         <td>
                             <div style="font-size:0.8rem">البدء: ${order.startDate || '-'}</div>
@@ -34512,27 +34533,54 @@ function renderWorkOrdersTables(forceReload = false, silent = false) {
             window.updateSelectedWorkOrdersUI();
         }
 
-        // الوقوف على العطل نفسه إذا تم الفتح من زر (تم / تعليق) ولم يتم إغلاقه وتحويله إلى الأرشيف
+        // الوقوف على العطل نفسه إذا تم الفتح من زر (تم / تعليق)
         if (window.__pendingWorkOrderKey && Object.keys(workOrdersMap || {}).length > 0) {
-            const targetKey = window.__pendingWorkOrderKey;
-            window.__pendingWorkOrderKey = null;
-            try {
-                window.history.replaceState({ screen: 'work-orders' }, null, window.location.pathname + '#work-orders');
-            } catch (e) {}
-
-            if (targetKey !== '1') {
+            const targetKey = String(window.__pendingWorkOrderKey);
+            if (targetKey === '1') {
+                window.__pendingWorkOrderKey = null;
+                try {
+                    window.history.replaceState({ screen: 'work-orders' }, null, window.location.pathname + '#work-orders');
+                } catch (e) {}
+            } else {
                 const matchedOrder = allOrders.find(o => o.key === targetKey || o.reportId === targetKey);
-                if (matchedOrder && matchedOrder.status === 'active') {
-                    setTimeout(() => {
-                        const rowEl = document.getElementById('wo-row-' + matchedOrder.key);
-                        if (rowEl) {
-                            rowEl.classList.add('wo-row-target-highlight');
-                            rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                if (matchedOrder) {
+                    const rowId = matchedOrder.status === 'fixed'
+                        ? 'wo-archive-row-' + matchedOrder.key
+                        : 'wo-row-' + matchedOrder.key;
+                    const highlightRow = () => {
+                        const rowEl = document.getElementById(rowId);
+                        if (!rowEl) return false;
+                        rowEl.classList.add('wo-row-target-highlight');
+                        rowEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                        window.__pendingWorkOrderKey = null;
+                        try {
+                            const u = new URL(window.location.href);
+                            u.searchParams.delete('wo');
+                            window.history.replaceState({ screen: 'work-orders' }, null, u.pathname + u.search + '#work-orders');
+                        } catch (e) {}
+                        return true;
+                    };
+
+                    const tryHighlight = (attempt) => {
+                        setTimeout(() => {
+                            if (highlightRow()) return;
+                            if (attempt < 8) {
+                                tryHighlight(attempt + 1);
+                            }
+                        }, attempt === 0 ? 180 : 500);
+                    };
+                    tryHighlight(0);
+                } else {
+                    // لا نلغي التوجيه حتى يكتمل تحميل أمر الشغل؛ قد يصله تحديث لحظي بعد الرسم الأول
+                    window.__pendingWorkOrderHighlightAttempts =
+                        (window.__pendingWorkOrderHighlightAttempts || 0) + 1;
+                    if (window.__pendingWorkOrderHighlightAttempts < 8) {
+                        setTimeout(() => renderWorkOrdersTables(true, true), 500);
+                    } else {
+                        window.__pendingWorkOrderKey = null;
+                        if (typeof __woToast === 'function') {
+                            __woToast('تعذر العثور على أمر الشغل المطلوب');
                         }
-                    }, 180);
-                } else if (matchedOrder && matchedOrder.status === 'fixed') {
-                    if (typeof __woToast === 'function') {
-                        __woToast('ℹ️ أمر الشغل هذا تم إغلاقه بالفعل وتحويله إلى الأرشيف');
                     }
                 }
             }
