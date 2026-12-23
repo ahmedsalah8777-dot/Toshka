@@ -6483,11 +6483,15 @@ html.theme-switching .floating-menu {
 }
 [data-theme="dark"] .stat-card:hover,
 [data-theme="dark"] .dept-stat-card:hover,
-[data-theme="dark"] .station-card:hover,
 [data-theme="dark"] .inspection-card:hover,
 [data-theme="dark"] .section-card:hover {
     transform: translateY(-3px) !important;
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5), 0 0 12px rgba(56, 189, 248, 0.15) !important;
+}
+@media (hover: hover) and (pointer: fine) {
+    [data-theme="dark"] .station-card:hover {
+        box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 10px rgba(56, 189, 248, 0.14) !important;
+    }
 }
 
 
@@ -8087,9 +8091,9 @@ html.theme-switching .floating-menu {
     color: #93c5fd !important;
 }
 
-/* تحسين رسم القوائم الطويلة دون المساس بالبيانات أو تحديثاتها اللحظية */
+/* تحسين رسم القوائم الطويلة (تم استثناء .station-card لمنع قفز التمرير العشوائي والنبض لأعلى في الشبكة) */
 @supports (content-visibility: auto) {
-  .station-card, .att-card, .cons-station-card {
+  .att-card, .cons-station-card {
     content-visibility: auto;
     contain-intrinsic-size: auto 150px;
   }
@@ -9182,15 +9186,23 @@ button, a, .btn, .nav-tab, .menu-item, .station-card, .alarm-btn, .profile-btn, 
     -webkit-tap-highlight-color: transparent;
 }
 
-/* 2. عزل تخطيط وإعادة رسم الكروت والصفوف لتجنب إعادة حساب الصفحة بالكامل عند تحديث محطة واحدة */
+/* 2. عزل تخطيط الكروت وتثبيت التمرير (منع قفز التمرير العشوائي والنبض لأعلى الناتج عن content-visibility في الشبكة) */
 .station-card, .zone-separator, .stat-card, .detail-card, .att-card, .cons-station-card {
     contain: layout style;
 }
+#stations-container,
+#stations-container .stations-grid,
+#stations-container .station-card,
+#stations-container .zone-separator {
+    overflow-anchor: none !important;
+}
 .station-card {
-    transition: transform 0.1s ease-out !important;
+    content-visibility: visible !important;
+    contain-intrinsic-size: auto !important;
+    transition: box-shadow 0.15s ease-out, border-color 0.15s ease-out !important;
 }
 @supports (content-visibility: auto) {
-    .station-card, .att-card, .cons-station-card {
+    .att-card, .cons-station-card {
         content-visibility: auto;
         contain-intrinsic-size: 145px;
         contain-intrinsic-size: auto 145px;
@@ -9657,9 +9669,11 @@ html.low-end-device .ticker-container.is-syncing {
     text-align: right !important;
     min-width: 0;
 }
-#stations-screen .dashboard-stats .stat-card:hover {
-    transform: translateY(-2px);
-    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.09) !important;
+@media (hover: hover) and (pointer: fine) {
+    #stations-screen .dashboard-stats .stat-card:hover {
+        transform: translateY(-2px);
+        box-shadow: 0 6px 16px rgba(15, 23, 42, 0.09) !important;
+    }
 }
 #stations-screen .dashboard-stats .stat-card.stat-total    { border-right-color: #2e86c1 !important; }
 #stations-screen .dashboard-stats .stat-card.stat-active   { border-right-color: #27ae60 !important; }
@@ -17840,8 +17854,15 @@ window.handleTabClick = (zone, btn) => {
     for (let i = 0; i < prevActive.length; i++) prevActive[i].classList.remove('active');
     if (btn) {
         btn.classList.add('active');
-        if (window.innerWidth <= 768 && typeof btn.scrollIntoView === 'function') {
-            try { btn.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' }); } catch (_) {}
+        // تمرير أفقي ناعم داخل شريط المناطق فقط بدون تحريك أو قفز التمرير الرأسي للصفحة
+        const tabsBar = btn.parentElement;
+        if (window.innerWidth <= 768 && tabsBar && tabsBar.scrollWidth > tabsBar.clientWidth) {
+            try {
+                const barRect = tabsBar.getBoundingClientRect();
+                const btnRect = btn.getBoundingClientRect();
+                const delta = (btnRect.left + btnRect.width / 2) - (barRect.left + barRect.width / 2);
+                tabsBar.scrollTo({ left: tabsBar.scrollLeft + delta, behavior: 'smooth' });
+            } catch (_) {}
         }
     }
     // حفظ المنطقة في الذاكرة
@@ -18353,11 +18374,9 @@ window.renderStations = (zoneFilter = 'all') => {
     if (!container) return;
     __bindStationsContainerDelegation(container);
 
-    const renderGen = ++window.__stationsRenderGen;
-    window.__renderedStationsZone = zoneFilter;
-    const io = __getStationCardIO();
-    if (io) io.disconnect();
-    window.__stationCardMap.clear();
+    const prevZone = window.__renderedStationsZone;
+    const isSameZone = (prevZone === zoneFilter);
+    const savedScrollY = isSameZone ? (window.scrollY || window.pageYOffset || 0) : 0;
 
     // تحديث الإحصائيات وشريط الأخبار والجرس أولاً دائماً (حتى لو كانت المحطات فارغة أثناء التحديث الأولي)
     window.updateStationsHeaderAndTicker(zoneFilter);
@@ -18369,6 +18388,12 @@ window.renderStations = (zoneFilter = 'all') => {
         stationEntries = __getSyncPlaceholderStationEntries();
     }
     if (stationEntries.length === 0) {
+        window.__stationsRenderGen++;
+        window.__renderedStationsZone = zoneFilter;
+        window.__renderedStationKeysSig = '';
+        const ioEmpty = __getStationCardIO();
+        if (ioEmpty) ioEmpty.disconnect();
+        window.__stationCardMap.clear();
         window.__stationsRenderDone = true;
         container.innerHTML = '<div style="text-align:center; padding:20px;">جاري تحميل البيانات...</div>';
         return;
@@ -18390,103 +18415,102 @@ window.renderStations = (zoneFilter = 'all') => {
 
     const zonesToIterate = (zoneFilter === 'all') ? (appData.zones || []) : [zoneFilter];
     const nonEmptyZones = [];
+    const sigParts = [];
     for (let i = 0; i < zonesToIterate.length; i++) {
         const zName = zonesToIterate[i];
         const list = zoneBuckets.get(zName);
-        if (list && list.length > 0) nonEmptyZones.push({ name: zName, items: list });
+        if (list && list.length > 0) {
+            nonEmptyZones.push({ name: zName, items: list });
+            sigParts.push(zName + ':' + list.map(x => x.key).join(','));
+        }
     }
-
+    const keysSig = sigParts.join('|');
     const ctx = __createStationRenderCtx();
-    container.innerHTML = '';
 
-    function appendZoneBatch(startZoneIdx, cardBudget) {
-        const frag = document.createDocumentFragment();
-        let zIdx = startZoneIdx;
-        let renderedCards = 0;
-
-        while (zIdx < nonEmptyZones.length) {
-            const zGroup = nonEmptyZones[zIdx];
-            const separator = document.createElement('div');
-            separator.className = 'zone-separator';
-            separator.innerHTML = ctx.isSyncing
-                ? `<span>${zGroup.name}</span>`
-                : `<span>${zGroup.name}</span> <span style="font-size:0.9rem; opacity:0.8;">(${zGroup.items.length})</span>`;
-            frag.appendChild(separator);
-
-            const grid = document.createElement('div');
-            grid.className = 'stations-grid';
-
+    // المسار الأسرع والأكثر ثباتاً: تحديث الكروت الموجودة في مكانها (In-Place) بدون هدم الـ DOM أو تحريك شريط التمرير نهائياً
+    if (isSameZone && window.__stationsRenderDone && window.__renderedStationKeysSig === keysSig && window.__stationCardMap && window.__stationCardMap.size > 0 && container.children.length > 0) {
+        const seps = container.querySelectorAll(':scope > .zone-separator');
+        for (let z = 0; z < nonEmptyZones.length; z++) {
+            const zGroup = nonEmptyZones[z];
+            const sep = seps[z];
+            if (sep) {
+                const wantSepHtml = ctx.isSyncing
+                    ? `<span>${zGroup.name}</span>`
+                    : `<span>${zGroup.name}</span> <span style="font-size:0.9rem; opacity:0.8;">(${zGroup.items.length})</span>`;
+                if (sep.innerHTML !== wantSepHtml) sep.innerHTML = wantSepHtml;
+            }
             const items = zGroup.items;
             for (let j = 0; j < items.length; j++) {
                 const stKey = items[j].key;
                 const s = (!ctx.isSyncing && appData.stations && appData.stations[stKey]) || items[j].data;
                 if (!s) continue;
+                const card = window.__stationCardMap.get(stKey) || (s.name ? window.__stationCardMap.get(s.name) : null);
+                if (!card) continue;
                 const built = __buildStationCardData(s, ctx);
-                const card = document.createElement('div');
-                card.className = built.cardClass;
-                card.setAttribute('data-station-key', stKey);
-                card.setAttribute('data-station-name', s.name || stKey);
-                card.setAttribute('data-station-zone', s.zone || '');
-                card.innerHTML = built.innerHTML;
-                card.__renderSig = built.sig;
-                window.__stationCardMap.set(stKey, card);
-                if (s.name && s.name !== stKey) window.__stationCardMap.set(s.name, card);
-                if (io) io.observe(card);
-                grid.appendChild(card);
+                if (card.__renderSig !== built.sig) {
+                    const wasOffscreen = card.classList.contains('perf-offscreen');
+                    card.className = wasOffscreen ? (built.cardClass + ' perf-offscreen') : built.cardClass;
+                    card.innerHTML = built.innerHTML;
+                    card.__renderSig = built.sig;
+                }
             }
-            frag.appendChild(grid);
-            renderedCards += items.length;
-            zIdx++;
-            if (cardBudget > 0 && renderedCards >= cardBudget) break;
         }
-        container.appendChild(frag);
-        return zIdx;
-    }
-
-    // رسم أول ~30 كارت (تغطي أكثر من شاشتي موبايل) فوراً للاستجابة اللحظية، ثم استكمال باقي المناطق بسلاسة على إطارات متتالية بدون تجميد اللمس
-    const isLowEnd = document.documentElement.classList.contains('low-end-device');
-    const firstBudget = (zoneFilter === 'all') ? (isLowEnd ? 24 : 36) : 0;
-    const nextBudget = isLowEnd ? 24 : 42;
-    let cursor = appendZoneBatch(0, firstBudget);
-
-    if (cursor >= nonEmptyZones.length) {
-        window.__stationsRenderDone = true;
         return;
     }
-    window.__stationsRenderDone = false;
 
-    function scheduleBatchStep(fn) {
-        let ran = false;
-        let rafId = 0;
-        let timerId = 0;
-        const run = () => {
-            if (ran) return;
-            ran = true;
-            if (rafId) cancelAnimationFrame(rafId);
-            if (timerId) clearTimeout(timerId);
-            fn();
-        };
-        if (typeof requestAnimationFrame === 'function') {
-            rafId = requestAnimationFrame(run);
+    const renderGen = ++window.__stationsRenderGen;
+    window.__renderedStationsZone = zoneFilter;
+    window.__renderedStationKeysSig = keysSig;
+    const io = __getStationCardIO();
+    if (io) io.disconnect();
+    window.__stationCardMap.clear();
+
+    // بناء جميع الكروت في Fragment واحد ذري لمنع القفز المتكرر الناتج عن الإضافة التدريجية مع تثبيت الارتفاع عند إعادة رسم نفس المنطقة
+    const prevHeight = (isSameZone && savedScrollY > 0) ? container.offsetHeight : 0;
+    if (prevHeight > 0) container.style.minHeight = prevHeight + 'px';
+
+    const frag = document.createDocumentFragment();
+    for (let zIdx = 0; zIdx < nonEmptyZones.length; zIdx++) {
+        const zGroup = nonEmptyZones[zIdx];
+        const separator = document.createElement('div');
+        separator.className = 'zone-separator';
+        separator.innerHTML = ctx.isSyncing
+            ? `<span>${zGroup.name}</span>`
+            : `<span>${zGroup.name}</span> <span style="font-size:0.9rem; opacity:0.8;">(${zGroup.items.length})</span>`;
+        frag.appendChild(separator);
+
+        const grid = document.createElement('div');
+        grid.className = 'stations-grid';
+
+        const items = zGroup.items;
+        for (let j = 0; j < items.length; j++) {
+            const stKey = items[j].key;
+            const s = (!ctx.isSyncing && appData.stations && appData.stations[stKey]) || items[j].data;
+            if (!s) continue;
+            const built = __buildStationCardData(s, ctx);
+            const card = document.createElement('div');
+            card.className = built.cardClass;
+            card.setAttribute('data-station-key', stKey);
+            card.setAttribute('data-station-name', s.name || stKey);
+            card.setAttribute('data-station-zone', s.zone || '');
+            card.innerHTML = built.innerHTML;
+            card.__renderSig = built.sig;
+            window.__stationCardMap.set(stKey, card);
+            if (s.name && s.name !== stKey) window.__stationCardMap.set(s.name, card);
+            if (io) io.observe(card);
+            grid.appendChild(card);
         }
-        timerId = setTimeout(run, 32);
+        frag.appendChild(grid);
     }
 
-    function pumpNextBatch() {
-        if (renderGen !== window.__stationsRenderGen) return;
-        const stationsScreen = document.getElementById('stations-screen');
-        if (!stationsScreen || !stationsScreen.classList.contains('active')) {
-            window.__stationsRenderDone = true;
-            return;
-        }
-        cursor = appendZoneBatch(cursor, nextBudget);
-        if (cursor < nonEmptyZones.length) {
-            scheduleBatchStep(pumpNextBatch);
-        } else {
-            window.__stationsRenderDone = true;
+    container.replaceChildren ? container.replaceChildren(frag) : (container.innerHTML = '', container.appendChild(frag));
+    window.__stationsRenderDone = true;
+    if (prevHeight > 0) {
+        container.style.minHeight = '';
+        if (Math.abs((window.scrollY || window.pageYOffset || 0) - savedScrollY) > 2) {
+            window.scrollTo(0, savedScrollY);
         }
     }
-    scheduleBatchStep(pumpNextBatch);
 };
 
         // --- STATION DETAILS ---
